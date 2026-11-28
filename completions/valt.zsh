@@ -3,6 +3,23 @@
 # Generated zsh completion for the valt CLI — DO NOT EDIT.
 # Regenerate via 'rayvn args bin/valt'.
 
+# Scan PATH for rayvn project roots (dev layout: <root>/bin/, Nix layout:
+# <prefix>/bin/ with rayvn.pkg under share/) and output their project names, one per line.
+__rayvnCompletionProjects() {
+    local dir pkg IFS=:
+    for dir in $PATH; do
+        [[ -d "${dir}" ]] || continue
+        for pkg in "${dir}/../rayvn.pkg" "${dir}/../share/"*/rayvn.pkg; do
+            [[ -f "${pkg}" ]] && gawk -F"'" '/^projectName=/{print $2; exit}' "${pkg}" 2> /dev/null
+        done
+    done | sort -u
+}
+
+_rayvn_projects() {
+    local -a projects; projects=(${(f)"$(__rayvnCompletionProjects)"})
+    _describe 'project' projects
+}
+
 _valt() {
     local curcontext="$curcontext" state line
     typeset -A opt_args
@@ -14,6 +31,7 @@ _valt() {
     case $state in
         command)
             local -a commands=(
+                'backup:Back up one or more sources into one signed, encrypted secure archive, asking every question first.'
                 'decrypt:Decrypt an encrypted file, or verify and extract a secure archive (.valt). You will be prompted'
                 'default-key:Show or set the default private key file, used by any command when no key is given.'
                 'encrypt:Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig). Your own'
@@ -24,8 +42,10 @@ _valt() {
                 'passphrase:Generate random passphrases. Passphrases are made of words chosen at random from a list of'
                 'password:Generate random passwords, using letters, digits and symbols, with a random length between'
                 'public-key:Recreate the public key file (.pub) for a private key, e.g. if it was lost. The private key contains'
+                'restore:Restore a backup made with '\''valt backup'\'': every source in it, or those named.'
                 'verify:Verify a key pair, and optionally files encrypted or archived with it. You will be prompted for the'
                 'archive:'
+                'source:'
             )
             _describe 'command' commands
             ;;
@@ -79,6 +99,42 @@ _valt() {
                             esac
                             ;;
                     esac
+                    ;;
+                source)
+                    _arguments -C \
+                        '1: :->subcommand' \
+                        '*::arg:->args'
+                    case $state in
+                        subcommand)
+                            local -a subcommands=(
+                                'list:List the backup sources of rayvn projects, with what each backs up.'
+                            )
+                            _describe 'subcommand' subcommands
+                            ;;
+                        args)
+                            case $words[1] in
+                                list)
+                                    _arguments \
+                                    '(--help -h)'{--help,-h}'[Print this help message.]' \
+                                    '*:PROJECT...:_rayvn_projects'
+                                    ;;
+                            esac
+                            ;;
+                    esac
+                    ;;
+                backup)
+                    _arguments \
+                    '(--force -f)'{--force,-f}'[Overwrite an existing backup.]' \
+                    '(--help -h)'{--help,-h}'[Print this help message.]' \
+                    '(--identity -i)'{--identity,-i}'[Your private key file, used to sign and to find your public key (the .pub file next to it); default: the default key (see '\''valt default-key'\'').]:identity:_files' \
+                    '(--name -n)'{--name,-n}'[The backup file name prefix (default: backup).]:name:' \
+                    '(--no-self)'--no-self'[Do not include your own public key as a recipient.]' \
+                    '(--output-dir -o)'{--output-dir,-o}'[The directory to write the backup to (default: the current directory).]:output-dir:_files -/' \
+                    '*'{--recipient,-r}'[Also encrypt to this recipient (an age public key). Can be repeated.]:recipient:' \
+                    '*'{--recipient-file,-R}'[Also encrypt to the recipient(s) in this file, e.g. a valt .pub file. Can be repeated.]:recipient-file:_files' \
+                    '(--yes -y)'{--yes,-y}'[Answer yes to the sources'\'' questions, e.g. whether to take a new export.]' \
+                    '(--zone -z)'{--zone,-z}'[The time zone for the timestamp in the backup'\''s name: '\''local'\'' (the system time zone), '\''UTC'\'', or a name such as '\''America/Los_Angeles'\'' (default: local).]:zone:' \
+                    '*:SOURCE...:'
                     ;;
                 decrypt)
                     _arguments \
@@ -171,6 +227,14 @@ _valt() {
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--output -o)'{--output,-o}'[The public key file to write (default: next to the private key, with a .pub suffix).]:output:' \
                     '1:KEY_FILE:_files'
+                    ;;
+                restore)
+                    _arguments \
+                    '(--help -h)'{--help,-h}'[Print this help message.]' \
+                    '(--identity -i)'{--identity,-i}'[Your private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
+                    '(--output-dir -o)'{--output-dir,-o}'[The existing directory to put restored files in, one directory per source (default: ARCHIVE-restored, next to the backup).]:output-dir:_files -/' \
+                    '1:ARCHIVE:_files' \
+                    '*:SOURCE...:'
                     ;;
                 verify)
                     _arguments \

@@ -1,6 +1,6 @@
 # Sources: backup and restore in valt
 
-Status: agreed 2026-11-27, not started. Replaces the unreleased include types (`valt/include`, `valt include ...`), and makes
+Status: agreed 2026-11-27; step 4 (valt) written, see Staging. Replaces the unreleased include types (`valt/include`, `valt include ...`), and makes
 wardn a source.
 
 ## Why
@@ -25,7 +25,7 @@ knows only how to get its own data and put it back.
 - `valt restore` restores every source in the archive, or only those named. A source whose project is not installed
   fails before anything is restored, saying which project to install.
 - `valt source list` shows the sources of the projects named, or else of valt and the projects in
-  `VALT_BACKUP_SOURCES`, with what each would back up now. There is no list of all installed projects to show (see
+  `VALT_BACKUP_SOURCES`, with what each backs up (its Describe). There is no list of all installed projects to show (see
   Finding sources).
 - A new source is made with `rayvn new backup-source NAME`, in a rayvn project (see Making a source).
 - `valt decrypt` recognizes a sources archive and offers `valt restore`, as it offers wardn today.
@@ -127,8 +127,8 @@ A source is code, so it lives in a rayvn project, as a library: `lib/source-NAME
 `rayvn lint`, git history and releases. A source of your own goes in a project of your own (`rayvn new project`).
 
 `rayvn new backup-source NAME` makes one, as `rayvn new library` does, without rayvn knowing about sources: `rayvn new`
-also looks for templates in the `templates/` of the rayvn projects the current project depends on (the `valtPkg` and
-similar in its `flake.nix`, which `rayvn/dependencies` already reads), so valt's `templates/backup-source-template.sh`
+also looks for templates in the `etc/templates/` of the rayvn projects the current project depends on (the `valtPkg` and
+similar in its `flake.nix`, which `rayvn/dependencies` already reads), so valt's `etc/templates/backup-source-template.sh`
 adds the `backup-source` kind, named from the template file, to any project that uses valt. No list of installed
 projects is needed. (Not just `source`: in rayvn, that is a valt term out of context, and bash's own command.) A kind
 that two of those projects offer, or that is one of rayvn's own (project, library, script, test), fails, naming the
@@ -136,7 +136,7 @@ projects.
 
 It writes `lib/source-NAME.sh` in the current project with every hook, each calling the snapshot functions, since a new
 source is most often an app's export: fill in `Describe`, `Find` and `Note`, and replace any call to do that step
-differently. A test template (`templates/backup-source-test-template.sh`) gives it a test too. The template is also the
+differently. A test template (`etc/templates/backup-source-test-template.sh`) gives it a test too. The template is also the
 interface's documentation.
 
 ## Archive layout
@@ -254,16 +254,17 @@ agreed; a patch of it is kept for reference outside the repo.
 
 ## Staging
 
-1. Release the fixes found along the way, without the include types: rayvn's `request` overwriting a caller's `key`.
+1. ~~Release the fixes found along the way: rayvn's `request` overwriting a caller's `key`.~~ Done: rayvn 0.5.6.
 2. ~~Agree this design.~~ Done 2026-11-27.
-3. rayvn: `rayvn new` finds templates in the `templates/` of the projects the current project depends on (see Making a
-   source). Release rayvn.
+3. rayvn: `rayvn new` finds templates in the `etc/templates/` of the projects the current project depends on (see Making a
+   source), and suggested values in `rayvn/args` so that `rayvn new TYPE` still completes. Done 2026-11-27; released
+   with valt and wardn (step 7), not before.
 4. `valt/source` and `valt/backup`, `valt backup`, `valt restore` and `valt source list`, the source templates, and the
-   `2fas` source. Tests use a test source.
+   `2fas` source. Tests use a test source. Written 2026-11-27; see Implementation notes.
 5. The Bitwarden source in wardn, `wardn backup` and `wardn restore` as wrappers, and restoring existing backups.
    Test with the dev account in `~/dev/profiles/wardn.profile`.
 6. Docs: valt and wardn READMEs, sites, and help.
-7. Release valt, then wardn.
+7. Release rayvn, then valt, then wardn.
 
 ## Decisions
 
@@ -284,3 +285,21 @@ Made 2026-11-27, and described above:
 10. **Sources are named with their project**, `PROJECT/NAME` (valt's own without it), as libraries are in `require`:
     valt finds them as rayvn.up finds any project, so there is no list of installed projects; `rayvn new` finds
     templates through the current project's dependencies.
+
+## Implementation notes
+
+Where step 4's code differs from, or adds to, the design above:
+
+- **One library**: `valt/backup` is part of `valt/source`, since the phases and the hook helpers share their state.
+  `newSourceBackup -b VAR ...` sets VAR to the backup's path (rather than outputting it), so that what it and the
+  sources show reaches the terminal; `restoreSourceBackup` restores.
+- **Snapshot functions take no name**: `snapshotOpen "$@"`, not `snapshotOpen 2fas "$@"`: they act on the running
+  source, as the helpers do. They are in `valt/snapshot`.
+- **Find's output**: a line per export found, its path; or, when its name holds a better time than its file's (as
+  2FAS's does), that time in epoch seconds, a tab, then its path. Every export found is deleted once the newest is
+  stored; the stored copy's file time is the export's, for its age.
+- **More helpers**: `sourceRestoreDir` (a source's directory for restored files, `DIR/PROJECT/NAME`), `sourceKeyFile`,
+  `sourceAssumeYes` (`valt backup --yes`, which takes new exports without asking), `sourceName`,
+  `sourceProjectInstalled`, `snapshotRestoredFile` (for a note) and `compactTimeEpoch` (for Find).
+- **Manifest**: `backupVersion: "1.0"` (the archive's own `archiveVersion` is still the secure archive format's), with
+  `restore` naming `valt restore` (so `valt decrypt` offers it, as for wardn) and `extract: "discouraged"`.

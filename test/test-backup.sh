@@ -1,0 +1,454 @@
+#!/usr/bin/env bash
+
+# Tests for backup sources (valt/source, valt/snapshot, valt/source-2fas), backups, and the 'valt backup',
+# 'valt restore' and 'valt source list' commands.
+
+main() {
+    init "$@"
+
+    testSourceList
+    testBackupAndRestore
+    testBackupNeedsSources
+    testBackupSourcesFromEnv
+    testBackup2fas
+    testBackup2fasNoExport
+    testBackup2fasKeepsStored
+    testCollectFailureClosesAndWritesNothing
+    testOpenFailureWritesNothing
+    testReservedEntryKeyFails
+    testRestoreNamedSource
+    testRestoreNotABackup
+    testRestoreNeedsProject
+    testBadSourceNames
+    testOlderExportKept
+    testSourceMissingHook
+    testSameNameSources
+    testLookupNotFound
+    testBadEntryValue
+    testBackupVarNotShadowed
+    testListSourcesNotShadowed
+
+    return 0
+}
+
+init() {
+    while (( $# )); do
+        case "$1" in
+            --debug*) setDebug "$@"; shift $? ;;
+        esac
+        shift
+    done
+
+    unset VALT_BACKUP_SOURCES # yours must not be used
+    declare -gx rayvnTest_ValtKeyPassphrase='valt-test-passphrase-12345'
+    skipKeyPassphraseAdvice=1
+    skipReadPasswordStrength=1
+    declare -g pubFile keyFile
+    newValtKeys 'test' "${ makeTempDir; }" pubFile keyFile
+    makeSourceProject
+}
+
+# Makes a throwaway rayvn project, srcproj, with a live source, thing, that logs each hook it runs to THING_LOG, and
+# fails the hook named by THING_FAIL; and puts its command on the PATH.
+
+makeSourceProject() {
+    declare -g srcRoot; srcRoot="${ makeTempDir; }/srcproj"
+    mkdir -p "${srcRoot}/bin" "${srcRoot}/lib" || fail
+    printf '#!/usr/bin/env bash\n' > "${srcRoot}/bin/srcproj" && chmod +x "${srcRoot}/bin/srcproj" || fail
+    printf "projectName='srcproj'\nprojectVersion='1.2.3'\n" > "${srcRoot}/rayvn.pkg" || fail
+    cat > "${srcRoot}/lib/source-thing.sh" << 'EOF'
+#!/usr/bin/env bash
+_thingLog() { [[ -n ${THING_LOG:-} ]] && echo "$*" >> "${THING_LOG}"; [[ ${THING_FAIL:-} != "${1%% *}" ]]; }
+sourceThingDescribe() { echo "Things"; }
+sourceThingSettings() { sourceSetting label text "Which label?"; }
+sourceThingOpen()     { _thingLog open "$@"; }
+sourceThingSize()     { echo 1; }
+sourceThingCollect()  {
+    _thingLog collect || return 1
+    [[ ${THING_FAIL:-} == reserved ]] && sourceEntry name oops
+    echo "data for ${ sourceSettingValue label; }" > "$1/thing.txt"
+    [[ ${THING_FAIL:-} == badnumber ]] && sourceEntry -n count many
+    sourceEntry -n count 3
+    sourceEntry -b checked true
+    sourceEntry -j nothing false
+    sourceEntry label "${ sourceSettingValue label; }"
+    sourceSummary "3 things"
+}
+sourceThingRestore()  {
+    _thingLog restore || return 1
+    cp "$1/thing.txt" "${ sourceRestoreDir; }/" || return 1
+    sourceSummary "${ sourceEntryValue count; } things back"
+}
+sourceThingNote()     { echo "Count the ${ sourceEntryValue count; } things."; }
+sourceThingLookup()   { [[ $1 == vault-item && $2 == '2FAS export' ]] && echo "in the folder Recovery"; }
+sourceThingClose()    { _thingLog close "$@"; }
+EOF
+
+    # A source lacking a hook, and another project with a source of the same NAME as thing
+
+    gsed -e 's/sourceThing/sourceNohook/g' -e '/^sourceNohookClose()/d' "${srcRoot}/lib/source-thing.sh" \
+        > "${srcRoot}/lib/source-nohook.sh" || fail
+    declare -g otherRoot; otherRoot="${ makeTempDir; }/otherproj"
+    mkdir -p "${otherRoot}/bin" "${otherRoot}/lib" || fail
+    printf '#!/usr/bin/env bash\n' > "${otherRoot}/bin/otherproj" && chmod +x "${otherRoot}/bin/otherproj" || fail
+    printf "projectName='otherproj'\nprojectVersion='0.1.0'\n" > "${otherRoot}/rayvn.pkg" || fail
+    cp "${srcRoot}/lib/source-thing.sh" "${otherRoot}/lib/" || fail
+    PATH="${srcRoot}/bin:${otherRoot}/bin:${PATH}"
+}
+
+# Makes a fresh HOME, with ~/Downloads and the sources' settings saved, setting the named var to its path.
+
+newHome() {
+    local -n _nhRef=$1
+    _nhRef="${ makeTempDir; }"
+    mkdir -p "${_nhRef}/Downloads" "${_nhRef}/.config/valt"
+    echo '{"valt/2fas": {"passwordItem": "2FAS export"}, "srcproj/thing": {"label": "blue"}}' \
+        > "${_nhRef}/.config/valt/sources.json"
+}
+
+# Runs valt with HOME as given, in UTC (so that file names are predictable), without a terminal.
+
+valtIn() {
+    local home="$1"; shift
+    env HOME="${home}" TZ=UTC valt "$@" < /dev/null
+}
+
+# Outputs the one backup in a directory, failing unless there is exactly one.
+
+theBackup() {
+    local -a backups=("$1"/*.valt)
+    (( ${#backups[@]} == 1 )) && [[ -f ${backups[0]} ]] || fail "expected one backup in $1: ${backups[*]}"
+    echo "${backups[0]}"
+}
+
+testSourceList() {
+    local home; newHome home
+    local output; output="${ stripAnsi "${ valtIn "${home}" source list 2>&1; }"; }" || fail "${output}"
+    assertContains 'valt/2fas' "${output}"
+    assertContains '2FAS authenticator tokens' "${output}"
+    [[ ${output} != *srcproj* ]] || fail "only valt's own sources by default: ${output}"
+    output="${ stripAnsi "${ valtIn "${home}" source list srcproj valt 2>&1; }"; }" || fail "${output}"
+    assertContains 'srcproj/thing' "${output}"
+    assertContains 'Things' "${output}"
+}
+
+# A backup holds each source's data and manifest entry; restoring puts it back, shows its note and looks up what its
+# settings name
+
+testBackupAndRestore() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local log="${home}/thing.log"
+    local output; output="${ THING_LOG="${log}" valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" 2>&1; }" ||
+        fail "${output}"
+    assertContains "Things (srcproj/thing): 3 things" "${ stripAnsi "${output}"; }"
+    local backup; backup="${ theBackup "${dir}"; }"
+    assertFile "${backup}.pub"
+    assertEqual $'open backup\ncollect\nclose backup' "${ cat "${log}"; }" "the phases, in order"
+
+    local out="${dir}/out"
+    mkdir "${out}" || fail
+    : > "${log}"
+    output="${ THING_LOG="${log}" valtIn "${home}" restore "${backup}" -i "${keyFile}" -o "${out}" 2>&1; }" || fail "${output}"
+    output="${ stripAnsi "${output}"; }"
+    assertEqual 'data for blue' "${ cat "${out}/srcproj/thing/thing.txt"; }"
+    assertContains "Things (srcproj/thing): 3 things back" "${output}"
+    assertContains "Count the 3 things." "${output}"
+    [[ ${ head -n 1 "${log}"; } == "open restore "*/sources/srcproj/thing ]] ||
+        fail "restore must open with its part: ${ head -n 1 "${log}"; }"
+    assertEqual $'restore\nclose restore' "${ tail -n 2 "${log}"; }"
+
+    # The manifest, from the archive
+
+    local manifest; manifest="${ backupManifestOf "${backup}"; }"
+    assertEqual 'valt backup' "${ jq -r '.kind' <<< "${manifest}"; }"
+    assertEqual 'restore' "${ jq -r '.restore.args[0]' <<< "${manifest}"; }"
+    assertEqual 'srcproj/thing' "${ jq -r '.sources[0].name' <<< "${manifest}"; }"
+    assertEqual '1.2.3' "${ jq -r '.sources[0].projectVersion' <<< "${manifest}"; }"
+    assertEqual '3' "${ jq -r '.sources[0].count | tostring' <<< "${manifest}"; }"
+    assertEqual 'number' "${ jq -r '.sources[0].count | type' <<< "${manifest}"; }"
+    assertEqual 'boolean' "${ jq -r '.sources[0].checked | type' <<< "${manifest}"; }"
+    assertEqual 'blue' "${ jq -r '.sources[0].settings.label.value' <<< "${manifest}"; }"
+    assertEqual 'text' "${ jq -r '.sources[0].settings.label.kind' <<< "${manifest}"; }"
+}
+
+# Outputs a backup's manifest: its manifest handler prints it, and stops the extract.
+
+backupManifestOf() {
+    local dir; dir="${ makeTempDir; }"
+    extractSecureArchive -i "${keyFile}" -o "${dir}" --manifest-handler printManifest "$1" > "${dir}/manifest.out" 2> /dev/null ||
+        fail "could not read the manifest of $1"
+    cat "${dir}/manifest.out"
+}
+
+printManifest() { cat "$1"; return 1; }
+
+testBackupNeedsSources() {
+    local home; newHome home
+    local output; output="${ valtIn "${home}" backup -i "${keyFile}" 2>&1; }" && fail "a backup with no sources must fail"
+    assertContains "name the sources to back up" "${ stripAnsi "${output}"; }"
+}
+
+testBackupSourcesFromEnv() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local output; output="${ VALT_BACKUP_SOURCES='srcproj/thing' valtIn "${home}" backup -i "${keyFile}" -o "${dir}" 2>&1; }" ||
+        fail "${output}"
+    assertContains "Things (srcproj/thing)" "${ stripAnsi "${output}"; }"
+    theBackup "${dir}" > /dev/null
+}
+
+# The newest 2FAS export is encrypted into the store, every export is deleted, and it is backed up and restored still
+# encrypted, with a note naming its password's item, which the thing source finds
+
+testBackup2fas() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'older tokens' > "${home}/Downloads/2fas-backup-20261001090000.2fas"
+    echo 'newest tokens' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    local output; output="${ valtIn "${home}" backup 2fas srcproj/thing -y -i "${keyFile}" -o "${dir}" 2>&1; }" || fail "${output}"
+
+    local stored="${home}/valt-sources/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
+    assertFile "${stored}"
+    assertFile "${stored}.minisig"
+    assertEqual 'newest tokens' "${ decrypt -i "${keyFile}" "${stored}"; }"
+    [[ -z ${ find "${home}/Downloads" -name '*.2fas'; } ]] || fail "every unencrypted export must be deleted"
+    assertContains "2FAS authenticator tokens (valt/2fas): the export from 2026-11-19_13.07.16_UTC" "${ stripAnsi "${output}"; }"
+
+    local backup; backup="${ theBackup "${dir}"; }"
+    local out="${dir}/out"
+    mkdir "${out}" || fail
+    output="${ valtIn "${home}" restore "${backup}" -i "${keyFile}" -o "${out}" 2>&1; }" || fail "${output}"
+    output="${ stripAnsi "${output}"; }"
+    local restored="${out}/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
+    assertFile "${restored}"
+    assertEqual 'newest tokens' "${ decrypt -i "${keyFile}" "${restored}"; }"
+    verifyFileSignature "${keyFile}" "${restored}" || fail "the restored export's signature must verify"
+    assertContains "valt decrypt 2fas-2026-11-19_13.07.16_UTC.2fas.age" "${output}"
+    assertContains "in the password manager item '2FAS export'" "${output}"
+    assertContains "'2FAS export': in the folder Recovery" "${output}"
+}
+
+# With no export stored or found, the backup fails before writing anything
+
+testBackup2fasNoExport() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" 2>&1; }" && fail "must fail with no export"
+    assertContains "there is no export of 2FAS authenticator tokens to back up yet" "${ stripAnsi "${output}"; }"
+    [[ -z ${ find "${dir}" -type f; } ]] || fail "nothing must be written"
+}
+
+# A stored export is backed up again when there is no new one; a new one replaces it
+
+testBackup2fasKeepsStored() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'first' > "${home}/Downloads/2fas-backup-20261001090000.2fas"
+    valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n one > /dev/null 2>&1 || fail "first backup failed"
+    local first="${home}/valt-sources/valt/2fas/2fas-2026-10-01_09.00.00_UTC.2fas.age"
+    assertFile "${first}"
+    valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two > /dev/null 2>&1 || fail "second backup failed"
+    assertFile "${first}"
+
+    echo 'second' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n three > /dev/null 2>&1 || fail "third backup failed"
+    assertFile "${home}/valt-sources/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
+    assertFileDoesNotExist "${first}"
+    assertFileDoesNotExist "${first}.minisig"
+}
+
+# A source whose collect fails fails the backup: every source opened is closed, and no backup is written
+
+testCollectFailureClosesAndWritesNothing() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local log="${home}/thing.log"
+    local output
+    output="${ THING_LOG="${log}" THING_FAIL=collect valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" 2>&1; }" &&
+        fail "a failed collect must fail the backup"
+    assertContains "source srcproj/thing: could not collect its data" "${ stripAnsi "${output}"; }"
+    assertEqual $'open backup\ncollect\nclose backup' "${ cat "${log}"; }" "closed after the failure"
+    [[ -z ${ find "${dir}" -type f; } ]] || fail "nothing must be written"
+}
+
+testOpenFailureWritesNothing() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local log="${home}/thing.log"
+    local output
+    output="${ THING_LOG="${log}" THING_FAIL=open valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" 2>&1; }" &&
+        fail "a failed open must fail the backup"
+    assertContains "source srcproj/thing: could not open it" "${ stripAnsi "${output}"; }"
+    assertEqual $'open backup\nclose backup' "${ cat "${log}"; }" "closed, even after a failed open"
+    [[ -z ${ find "${dir}" -type f; } ]] || fail "nothing must be written"
+}
+
+testReservedEntryKeyFails() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local output
+    output="${ THING_FAIL=reserved valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" 2>&1; }" &&
+        fail "an entry key valt sets must fail"
+    assertContains "valt sets the entry key 'name' itself" "${ stripAnsi "${output}"; }"
+}
+
+# Restoring only the sources named; one not in the backup fails
+
+testRestoreNamedSource() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'tokens' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    valtIn "${home}" backup 2fas srcproj/thing -y -i "${keyFile}" -o "${dir}" > /dev/null 2>&1 || fail "backup failed"
+    local backup; backup="${ theBackup "${dir}"; }"
+    local out="${dir}/out"
+    mkdir "${out}" || fail
+    local output; output="${ valtIn "${home}" restore "${backup}" srcproj/thing -i "${keyFile}" -o "${out}" 2>&1; }" ||
+        fail "${output}"
+    assertFile "${out}/srcproj/thing/thing.txt"
+    [[ ! -d ${out}/valt ]] || fail "only the source named must be restored"
+
+    output="${ valtIn "${home}" restore "${backup}" srcproj/other -i "${keyFile}" -o "${out}" 2>&1; }" &&
+        fail "a source not in the backup must fail"
+    assertContains "srcproj/other is not in this backup" "${ stripAnsi "${output}"; }"
+
+    # By default, next to the backup, and only if that does not exist yet
+
+    output="${ valtIn "${home}" restore "${backup}" srcproj/thing -i "${keyFile}" 2>&1; }" || fail "${output}"
+    assertFile "${backup%.valt}-restored/srcproj/thing/thing.txt"
+    output="${ valtIn "${home}" restore "${backup}" srcproj/thing -i "${keyFile}" 2>&1; }" && fail "an existing directory must fail"
+    assertContains "already exists" "${ stripAnsi "${output}"; }"
+}
+
+testRestoreNotABackup() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'hello' > "${dir}/file.txt"
+    valtIn "${home}" archive create "${dir}/file.txt" -i "${keyFile}" -o "${dir}" -n plain > /dev/null 2>&1 ||
+        fail "archive create failed"
+    local -a archives=("${dir}"/plain-*.valt)
+    local output; output="${ valtIn "${home}" restore "${archives[0]}" -i "${keyFile}" -o "${dir}" 2>&1; }" &&
+        fail "restoring a secure archive that is not a backup must fail"
+    assertContains "not a valt backup" "${ stripAnsi "${output}"; }"
+}
+
+# A backup with a source whose project is not installed says what to install, before restoring anything
+
+testRestoreNeedsProject() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" > /dev/null 2>&1 || fail "backup failed"
+    local backup; backup="${ theBackup "${dir}"; }"
+    local out="${dir}/out"
+    mkdir "${out}" || fail
+    local path="${PATH//"${srcRoot}/bin:"/}"
+    local output; output="${ PATH="${path}" valtIn "${home}" restore "${backup}" -i "${keyFile}" -o "${out}" 2>&1; }" &&
+        fail "a restore needing a project that is not installed must fail"
+    assertContains "to restore this backup, first install: srcproj" "${ stripAnsi "${output}"; }"
+    [[ -z ${ find "${out}" -type f; } ]] || fail "nothing must be restored"
+}
+
+testBadSourceNames() {
+    local home; newHome home
+    local output
+    output="${ valtIn "${home}" backup 'Bad Name' -i "${keyFile}" 2>&1; }" && fail "a bad name must fail"
+    assertContains "not a source name" "${ stripAnsi "${output}"; }"
+    output="${ valtIn "${home}" backup nosuch -i "${keyFile}" 2>&1; }" && fail "an unknown source must fail"
+    assertContains "unknown source: valt/nosuch" "${ stripAnsi "${output}"; }"
+    output="${ valtIn "${home}" backup notinstalled/thing -i "${keyFile}" 2>&1; }" && fail "a missing project must fail"
+    assertContains "notinstalled, which is not installed" "${ stripAnsi "${output}"; }"
+}
+
+# An export older than the stored copy never replaces it, and the stored copy is kept
+
+testOlderExportKept() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'newer' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n one > /dev/null 2>&1 || fail "first backup failed"
+    local stored="${home}/valt-sources/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
+    assertFile "${stored}"
+    echo 'older' > "${home}/Downloads/2fas-backup-20260101090000.2fas"
+    local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }" || fail "${output}"
+    assertContains "no newer than the one stored" "${ stripAnsi "${output}"; }"
+    assertFile "${stored}"
+    assertEqual 'newer' "${ decrypt -i "${keyFile}" "${stored}"; }"
+    assertFileDoesNotExist "${home}/valt-sources/valt/2fas/2fas-2026-01-01_09.00.00_UTC.2fas.age"
+}
+
+# Every hook is required: a source lacking one fails, naming it, and is shown as unusable in the list
+
+testSourceMissingHook() {
+    local home; newHome home
+    local output
+    output="${ valtIn "${home}" backup srcproj/nohook -i "${keyFile}" 2>&1; }" && fail "a source lacking a hook must fail"
+    assertContains "source srcproj/nohook has no sourceNohookClose function" "${ stripAnsi "${output}"; }"
+    output="${ stripAnsi "${ valtIn "${home}" source list srcproj 2>&1; }"; }" || fail "${output}"
+    assertContains "srcproj/nohook" "${output}"
+    assertContains "cannot be used:" "${output}"
+    assertContains "Things" "${output}"
+}
+
+testSameNameSources() {
+    local home; newHome home
+    local output
+    output="${ valtIn "${home}" backup srcproj/thing otherproj/thing -i "${keyFile}" 2>&1; }" &&
+        fail "two sources of the same NAME must fail"
+    assertContains "sources srcproj/thing and otherproj/thing have the same NAME" "${ stripAnsi "${output}"; }"
+}
+
+# A setting that names something no restored source knows of is reported
+
+testLookupNotFound() {
+    local home; newHome home
+    echo '{"valt/2fas": {"passwordItem": "Nowhere"}, "srcproj/thing": {"label": "blue"}}' > "${home}/.config/valt/sources.json"
+    local dir; dir="${ makeTempDir; }"
+    echo 'tokens' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    valtIn "${home}" backup 2fas srcproj/thing -y -i "${keyFile}" -o "${dir}" > /dev/null 2>&1 || fail "backup failed"
+    mkdir "${dir}/out" || fail
+    local output; output="${ valtIn "${home}" restore "${ theBackup "${dir}"; }" -i "${keyFile}" -o "${dir}/out" 2>&1; }" ||
+        fail "${output}"
+    assertContains "No restored source knows where 'Nowhere'" "${ stripAnsi "${output}"; }"
+}
+
+testBadEntryValue() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local output
+    output="${ THING_FAIL=badnumber valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" 2>&1; }" &&
+        fail "a bad number must fail"
+    assertContains "count is not a number: 'many'" "${ stripAnsi "${output}"; }"
+}
+
+# The variable newSourceBackup sets is the caller's, whatever its name. Run as its own process, with HOME set (a test's
+# own HOME cannot be changed once rayvn has started: its config directory is set then).
+
+testBackupVarNotShadowed() {
+    local home; newHome home
+    local outDir; outDir="${ makeTempDir; }"
+    local script; script="${ makeTempDir; }/shadow.sh"
+    cat > "${script}" << 'EOF'
+main() {
+    local keyFile="$1" pubFile="$2" outDir="$3"
+    local dir='' source=''
+    newSourceBackup -b dir -i "${keyFile}" -R "${pubFile}" -o "${outDir}" srcproj/thing > /dev/null 2>&1
+    [[ -n ${dir} && -f ${dir} ]] || fail "newSourceBackup -b dir must set the caller's dir: '${dir}'"
+    newSourceBackup -b source -i "${keyFile}" -R "${pubFile}" -o "${outDir}" -n second srcproj/thing > /dev/null 2>&1
+    [[ -n ${source} && -f ${source} ]] || fail "newSourceBackup -b source must set the caller's source: '${source}'"
+}
+source rayvn.up 'rayvn/core' 'valt/source'
+main "$@"
+EOF
+    local output; output="${ env HOME="${home}" TZ=UTC bash "${script}" "${keyFile}" "${pubFile}" "${outDir}" < /dev/null 2>&1; }" ||
+        fail "${output}"
+}
+
+testListSourcesNotShadowed() {
+    local -a found=()
+    listSources found valt srcproj
+    memberOf 'valt/2fas' found || fail "listSources found must set the caller's found: ${found[*]}"
+    memberOf 'srcproj/thing' found || fail "listSources must list srcproj/thing: ${found[*]}"
+}
+
+source rayvn.up 'rayvn/test' 'valt/keys' 'valt/decrypt' 'valt/sign' 'valt/archive' 'valt/source'
+main "$@"

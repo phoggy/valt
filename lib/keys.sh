@@ -536,6 +536,25 @@ setDefaultValtKeyFile() {
     fi
 }
 
+# ◇ Ask for the passphrase of a valt private key, unless already known, so that what uses the key next does not ask
+#   again: the passphrase is kept in rayvnTest_ValtKeyPassphrase, which the caller must declare local, so that it is
+#   forgotten when the caller returns. It is tried on the key at once, and asked for again if wrong, up to 3 times.
+#
+# · ARGS
+#
+#   keyFile (file)  The valt private key file.
+#
+# · EXAMPLE
+#
+#   local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
+#   prepareValtKey "${keyFile}"   # asks once, for all of what follows
+#   newSecureArchive -i "${keyFile}" ...
+
+prepareValtKey() {
+    assertFile "$1" "private key file"
+    _prepareKey "$1"
+}
+
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/keys' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
 
 _init_valt_keys() {

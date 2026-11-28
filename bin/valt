@@ -16,6 +16,9 @@ usage() {
     echo "    encrypt      Encrypt and sign a single file."
     echo "    decrypt      Decrypt a file, or verify and extract a secure archive."
     echo "    archive      Create, verify or extract a signed, encrypted archive of files and directories."
+    echo "    backup       Back up one or more sources (e.g. 2FAS tokens) into one secure archive."
+    echo "    restore      Restore a backup made with 'valt backup'."
+    echo "    source       List the backup sources."
     echo "    verify       Verify a key pair, and optionally files encrypted or archived with it."
     echo "    public-key   Recreate a public key file (.pub) from its private key."
     echo "    default-key  Show or set the default private key file, used when no key is given."
@@ -58,6 +61,7 @@ init() {
     declare -gAr valtEnvVars=(
         ['VALT_KEY_FILE']="The default private key file; overrides the 'valt default-key' setting."
         ['VALT_NO_PAPER_KEY_REMINDERS']="When set, valt does not remind you to print and store your paper key."
+        ['VALT_BACKUP_SOURCES']="The sources 'valt backup' backs up when none is named, separated by spaces, e.g. '2fas wardn/bitwarden'."
     )
 }
 
@@ -184,6 +188,34 @@ declare -gA cliSpec=(
     # archive replaced by one signed with another key would not match it.
     ['archive create']='archiveCreate(--identity|-i:file --recipient|-r:str+ --recipient-file|-R:file+ --no-self --name|-n:str --zone|-z:str --user-text|-u:str --output-dir|-o:dir --force|-f --no-mac-metadata --include:str+ --help|-h *)'
 
+    # Back up one or more sources into one signed, encrypted secure archive, asking every question first.
+    #   SOURCE...         The sources to back up: NAME for one of valt's own (e.g. 2fas), else PROJECT/NAME (e.g. wardn/bitwarden); default: those in VALT_BACKUP_SOURCES. See 'valt source list'.
+    #   --identity        Your private key file, used to sign and to find your public key (the .pub file next to it); default: the default key (see 'valt default-key').
+    #   --recipient       Also encrypt to this recipient (an age public key). Can be repeated.
+    #   --recipient-file  Also encrypt to the recipient(s) in this file, e.g. a valt .pub file. Can be repeated.
+    #   --no-self         Do not include your own public key as a recipient.
+    #   --name            The backup file name prefix (default: backup).
+    #   --zone            The time zone for the timestamp in the backup's name: 'local' (the system time zone), 'UTC', or a name such as 'America/Los_Angeles' (default: local).
+    #   --output-dir      The directory to write the backup to (default: the current directory).
+    #   --force           Overwrite an existing backup.
+    #   --yes             Answer yes to the sources' questions, e.g. whether to take a new export.
+    #
+    # Each source is asked for its settings, then opened (logins, checks), before anything is written;
+    # then each one's data is collected into secure temp storage, and the backup is made. Restore it with
+    # 'valt restore', which 'valt decrypt' offers.
+    ['backup']='backup(--identity|-i:file --recipient|-r:str+ --recipient-file|-R:file+ --no-self --name|-n:str --zone|-z:str --output-dir|-o:dir --force|-f --yes|-y --help|-h *)'
+
+    # Restore a backup made with 'valt backup': every source in it, or those named.
+    #   ARCHIVE       The backup (.valt).
+    #   SOURCE...     The sources to restore (default: all of them).
+    #   --identity    Your private key file (default: the default key; see 'valt default-key').
+    #   --output-dir  The existing directory to put restored files in, one directory per source (default: ARCHIVE-restored, next to the backup).
+    ['restore']='restore(file --identity|-i:file --output-dir|-o:dir --help|-h *)'
+
+    # List the backup sources of rayvn projects, with what each backs up.
+    #   PROJECT...  The projects (default: valt, and those of the sources in VALT_BACKUP_SOURCES).
+    ['source list']='sourceList(--help|-h *)'
+
     # Verify both signatures of a secure archive (.valt) without extracting it.
     # The inner signature is checked after decrypting, so you will be prompted for the passphrase that
     # protects your private key.
@@ -271,8 +303,10 @@ parseCommand() {
         "archive create") shift 2; parseArchiveCreateArgs "$@"; (( _opts['help'] )) && archiveCreateCmdUsage || archiveCreateCmd ;;
         "archive extract") shift 2; parseArchiveExtractArgs "$@"; (( _opts['help'] )) && archiveExtractCmdUsage || archiveExtractCmd ;;
         "archive verify") shift 2; parseArchiveVerifyArgs "$@"; (( _opts['help'] )) && archiveVerifyCmdUsage || archiveVerifyCmd ;;
+        "source list") shift 2; parseSourceListArgs "$@"; (( _opts['help'] )) && sourceListCmdUsage || sourceListCmd ;;
         *)
             case "$1" in
+                backup) shift; parseBackupArgs "$@"; (( _opts['help'] )) && backupCmdUsage || backupCmd ;;
                 decrypt) shift; parseDecryptArgs "$@"; (( _opts['help'] )) && decryptCmdUsage || decryptCmd ;;
                 default-key) shift; parseDefaultKeyArgs "$@"; (( _opts['help'] )) && defaultKeyCmdUsage || defaultKeyCmd ;;
                 encrypt) shift; parseEncryptArgs "$@"; (( _opts['help'] )) && encryptCmdUsage || encryptCmd ;;
@@ -283,11 +317,18 @@ parseCommand() {
                 passphrase) shift; parsePassphraseArgs "$@"; (( _opts['help'] )) && passphraseCmdUsage || passphraseCmd ;;
                 password) shift; parsePasswordArgs "$@"; (( _opts['help'] )) && passwordCmdUsage || passwordCmd ;;
                 public-key) shift; parsePublicKeyArgs "$@"; (( _opts['help'] )) && publicKeyCmdUsage || publicKeyCmd ;;
+                restore) shift; parseRestoreArgs "$@"; (( _opts['help'] )) && restoreCmdUsage || restoreCmd ;;
                 verify) shift; parseVerifyArgs "$@"; (( _opts['help'] )) && verifyCmdUsage || verifyCmd ;;
                 archive)
                     case "${2:-}" in
                         -h | --help) archiveCmdUsage ;;
                         *) archiveCmdUsage "archive requires a subcommand: create, extract, verify" ;;
+                    esac
+                    ;;
+                source)
+                    case "${2:-}" in
+                        -h | --help) sourceCmdUsage ;;
+                        *) sourceCmdUsage "source requires a subcommand: list" ;;
                     esac
                     ;;
                 *) usage "unknown command: $1" ;;
@@ -307,6 +348,18 @@ archiveCmdUsage() {
     option "verify" "Verify both signatures of a secure archive (.valt) without extracting it." 13
     echo
     echo "Use 'valt archive SUBCOMMAND --help' for details on a specific subcommand."
+    bye "$@"
+}
+
+sourceCmdUsage() {
+    echo
+    show "Usage:" bold blue "valt source" "SUBCOMMAND [OPTIONS]"
+    echo
+    echo "Subcommands:"
+    echo
+    option "list" "List the backup sources of rayvn projects, with what each backs up." 10
+    echo
+    echo "Use 'valt source SUBCOMMAND --help' for details on a specific subcommand."
     bye "$@"
 }
 
@@ -478,6 +531,77 @@ archiveVerifyCmdUsage() {
     option "" "default-key')." 29
     option "-h, --help" "Print this help message." 29
     declare -F archiveVerifyCmdUsageExtra > /dev/null && archiveVerifyCmdUsageExtra
+    bye "$@"
+}
+
+parseBackupArgs() {
+    declare -g _optListRecipient=()
+    declare -g _optListRecipientFile=()
+    local _prevFailHandler="${_failHandler}"
+    declare -g _failHandler=backupCmdUsage
+    local _value
+    while (( $# > 0 )); do
+        case "$1" in
+            --force | -f) _opts+=(['force']="1"); shift ;;
+            --force=*) fail "--force does not accept a value" ;;
+            --help | -h) _opts+=(['help']="1"); shift ;;
+            --help=*) fail "--help does not accept a value" ;;
+            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
+            --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
+            --name | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --name"; _opts+=(['name']="$2"); shift 2 ;;
+            --name=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --name"; _opts+=(['name']="${_value}"); shift ;;
+            --no-self) _opts+=(['no-self']="1"); shift ;;
+            --no-self=*) fail "--no-self does not accept a value" ;;
+            --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
+            --output-dir=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output-dir"; assertDirectory "${_value}"; _opts+=(['output-dir']="${_value}"); shift ;;
+            --recipient | -r) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --recipient"; _optListRecipient+=("$2"); _opts+=(['recipient']="1"); shift 2 ;;
+            --recipient=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --recipient"; _optListRecipient+=("${_value}"); _opts+=(['recipient']="1"); shift ;;
+            --recipient-file | -R) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --recipient-file"; assertFile "$2"; _optListRecipientFile+=("$2"); _opts+=(['recipient-file']="1"); shift 2 ;;
+            --recipient-file=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --recipient-file"; assertFile "${_value}"; _optListRecipientFile+=("${_value}"); _opts+=(['recipient-file']="1"); shift ;;
+            --yes | -y) _opts+=(['yes']="1"); shift ;;
+            --yes=*) fail "--yes does not accept a value" ;;
+            --zone | -z) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --zone"; _opts+=(['zone']="$2"); shift 2 ;;
+            --zone=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --zone"; _opts+=(['zone']="${_value}"); shift ;;
+            --) shift; _args+=("$@"); break ;;
+            *) _args+=("$1"); shift ;;
+        esac
+    done
+    declare -g _failHandler="${_prevFailHandler}"
+}
+
+backupCmdUsage() {
+    echo
+    show bold "Back up one or more sources into one signed, encrypted secure archive, asking every question first."
+    echo
+    show "Usage:" bold blue "valt backup" "[SOURCE...] [-f] [-i IDENTITY] [-n NAME] [--no-self] [-o OUTPUT-DIR]"
+    echo "                   [-r RECIPIENT]... [-R RECIPIENT-FILE]... [-y] [-z ZONE]"
+    echo
+    option "SOURCE..." "The sources to back up: NAME for one of valt's own (e.g." 41
+    option "" "2fas), else PROJECT/NAME (e.g. wardn/bitwarden); default:" 41
+    option "" "those in VALT_BACKUP_SOURCES. See 'valt source list'." 41
+    option "-i, --identity IDENTITY" "Your private key file, used to sign and to find your public" 41
+    option "" "key (the .pub file next to it); default: the default key" 41
+    option "" "(see 'valt default-key')." 41
+    option "-r, --recipient RECIPIENT" "Also encrypt to this recipient (an age public key). Can be" 41
+    option "" "repeated." 41
+    option "-R, --recipient-file RECIPIENT-FILE" "Also encrypt to the recipient(s) in this file, e.g. a valt" 41
+    option "" ".pub file. Can be repeated." 41
+    option "--no-self" "Do not include your own public key as a recipient." 41
+    option "-n, --name NAME" "The backup file name prefix (default: backup)." 41
+    option "-z, --zone ZONE" "The time zone for the timestamp in the backup's name:" 41
+    option "" "'local' (the system time zone), 'UTC', or a name such as" 41
+    option "" "'America/Los_Angeles' (default: local)." 41
+    option "-o, --output-dir OUTPUT-DIR" "The directory to write the backup to (default: the current" 41
+    option "" "directory)." 41
+    option "-f, --force" "Overwrite an existing backup." 41
+    option "-y, --yes" "Answer yes to the sources' questions, e.g. whether to take" 41
+    option "" "a new export." 41
+    option "-h, --help" "Print this help message." 41
+    echo
+    echo "Each source is asked for its settings, then opened (logins, checks), before anything is written;"
+    echo "then each one's data is collected into secure temp storage, and the backup is made. Restore it with"
+    echo "'valt restore', which 'valt decrypt' offers."
+    declare -F backupCmdUsageExtra > /dev/null && backupCmdUsageExtra
     bye "$@"
 }
 
@@ -1018,6 +1142,73 @@ publicKeyCmdUsage() {
     bye "$@"
 }
 
+parseRestoreArgs() {
+    local _prevFailHandler="${_failHandler}"
+    declare -g _failHandler=restoreCmdUsage
+    local _argIndex=0 _value
+    while (( $# > 0 )); do
+        case "$1" in
+            --help | -h) _opts+=(['help']="1"); shift ;;
+            --help=*) fail "--help does not accept a value" ;;
+            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
+            --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
+            --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
+            --output-dir=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output-dir"; assertDirectory "${_value}"; _opts+=(['output-dir']="${_value}"); shift ;;
+            --) shift
+                while (( $# > 0 )); do
+                    (( _argIndex == 0 )) && assertFile "$1"
+                    _args+=("$1"); (( _argIndex++ )); shift
+                done ;;
+            *) (( _argIndex == 0 )) && assertFile "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
+        esac
+    done
+    (( _opts['help'] || _argIndex >= 1 )) || { local -a _missingArgs=("ARCHIVE"); _missingArgs=("${_missingArgs[@]:${_argIndex}}"); (( ${#_missingArgs[@]} == 1 )) && fail "missing required argument: ${_missingArgs[0]}" || fail "missing required arguments: ${_missingArgs[*]}"; }
+    declare -g _failHandler="${_prevFailHandler}"
+}
+
+restoreCmdUsage() {
+    echo
+    show bold "Restore a backup made with 'valt backup': every source in it, or those named."
+    echo
+    show "Usage:" bold blue "valt restore" "ARCHIVE [SOURCE...] [-i IDENTITY] [-o OUTPUT-DIR]"
+    echo
+    option "ARCHIVE" "The backup (.valt)." 33
+    option "SOURCE..." "The sources to restore (default: all of them)." 33
+    option "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 33
+    option "" "default-key')." 33
+    option "-o, --output-dir OUTPUT-DIR" "The existing directory to put restored files in, one directory per" 33
+    option "" "source (default: ARCHIVE-restored, next to the backup)." 33
+    option "-h, --help" "Print this help message." 33
+    declare -F restoreCmdUsageExtra > /dev/null && restoreCmdUsageExtra
+    bye "$@"
+}
+
+parseSourceListArgs() {
+    local _prevFailHandler="${_failHandler}"
+    declare -g _failHandler=sourceListCmdUsage
+    while (( $# > 0 )); do
+        case "$1" in
+            --help | -h) _opts+=(['help']="1"); shift ;;
+            --help=*) fail "--help does not accept a value" ;;
+            --) shift; _args+=("$@"); break ;;
+            *) _args+=("$1"); shift ;;
+        esac
+    done
+    declare -g _failHandler="${_prevFailHandler}"
+}
+
+sourceListCmdUsage() {
+    echo
+    show bold "List the backup sources of rayvn projects, with what each backs up."
+    echo
+    show "Usage:" bold blue "valt source list" "[PROJECT...]"
+    echo
+    option "PROJECT..." "The projects (default: valt, and those of the sources in VALT_BACKUP_SOURCES)." 16
+    option "-h, --help" "Print this help message." 16
+    declare -F sourceListCmdUsageExtra > /dev/null && sourceListCmdUsageExtra
+    bye "$@"
+}
+
 parseVerifyArgs() {
     local _prevFailHandler="${_failHandler}"
     declare -g _failHandler=verifyCmdUsage
@@ -1224,6 +1415,72 @@ archiveExtractCmd() {
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
     extractArchive "${_args[0]}" "${keyFile}" "${_opts['output-dir']:-${PWD}}"
+}
+
+backupCmd() {
+    require 'valt/source'
+    local -a sources=("${_args[@]}")
+    if (( ! ${#sources[@]} )); then
+        read -r -a sources <<< "${VALT_BACKUP_SOURCES:-}"
+        (( ${#sources[@]} )) || backupCmdUsage "name the sources to back up (see 'valt source list'), or set VALT_BACKUP_SOURCES"
+    fi
+    local keyFile; keyFile="${ identityKeyFile; }"
+    assertFile "${keyFile}" "private key file"
+    local -a recipientArgs=()
+    addRecipientArgs recipientArgs "${keyFile}" backupCmdUsage
+    assertCompatibleRecipients "${recipientArgs[@]}"
+
+    local -a args=(-i "${keyFile}" "${recipientArgs[@]}")
+    [[ -n ${_opts['name']} ]] && args+=(-n "${_opts['name']}")
+    [[ -n ${_opts['zone']} ]] && args+=(-z "${_opts['zone']}")
+    [[ -n ${_opts['output-dir']} ]] && args+=(-o "${_opts['output-dir']}")
+    (( _opts['force'] )) && args+=(-f)
+    (( _opts['yes'] )) && args+=(-y)
+    local backup
+    newSourceBackup -b backup "${args[@]}" "${sources[@]}"
+    show nl "Created backup" bold "${ tildePath "${backup}"; }"
+    show "Public companion (safe to share):" cyan "${ tildePath "${backup}.pub"; }"
+}
+
+restoreCmd() {
+    require 'valt/source'
+    local keyFile; keyFile="${ identityKeyFile; }"
+    assertFile "${keyFile}" "private key file"
+    local -a args=("${_args[0]}" -i "${keyFile}")
+    [[ -n ${_opts['output-dir']} ]] && args+=(-o "${_opts['output-dir']}")
+    restoreSourceBackup "${args[@]}" "${_args[@]:1}"
+}
+
+sourceListCmd() {
+    require 'valt/source'
+    local -a projects=("${_args[@]}") wanted=()
+    if (( ! ${#projects[@]} )); then
+        projects=(valt)
+        read -r -a wanted <<< "${VALT_BACKUP_SOURCES:-}"
+        local source full
+        for source in "${wanted[@]}"; do
+            full="${ sourceFullName "${source}"; }" || fail
+            memberOf "${full%/*}" projects || projects+=("${full%/*}")
+        done
+    fi
+    local project
+    for project in "${projects[@]}"; do
+        sourceProjectInstalled "${project}" || warn "${project} is not installed: its command is not on the PATH"
+    done
+    local -a names=()
+    listSources names "${projects[@]}"
+    (( ${#names[@]} )) || { show "No sources found in: ${projects[*]}"; return 0; }
+    local name problem width=0
+    for name in "${names[@]}"; do (( ${#name} > width )) && width=${#name}; done
+    for name in "${names[@]}"; do
+        if problem="${ ( loadSource "${name}" ) 2>&1; }"; then # tried in a subshell, so that a broken one is only shown
+            loadSource "${name}"
+            show bold "${ printf '%-*s' "${width}" "${name}"; }" "  ${ callSourceHook "${name}" Describe; }"
+        else
+            show bold "${ printf '%-*s' "${width}" "${name}"; }" "  " warning "cannot be used:" \
+                "${ stripAnsi "${problem}" | head -n 1; }"
+        fi
+    done
 }
 
 passphraseCmd() {

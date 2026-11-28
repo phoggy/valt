@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+
+# The 2fas backup source (see Backup sources in valt/source): 2FAS authenticator tokens, exported from the 2FAS app
+# with a password (Settings → 2FAS Backup → Export) to a file such as 2fas-backup-20261119130716.2fas, then copied to
+# ~/Downloads (e.g. with AirDrop). A snapshot source (see valt/snapshot).
+# Use via: valt backup 2fas
+
+# ◇ The 2fas source's Describe hook: what it backs up.
+
+source2FASDescribe() {
+    echo "2FAS authenticator tokens"
+}
+
+# ◇ The 2fas source's Settings hook: the password manager item that holds the export password.
+
+source2FASSettings() {
+    sourceSetting passwordItem vault-item "Which password manager item holds the 2FAS export password?"
+}
+
+# ◇ The 2fas source's Find hook (see Snapshot sources in valt/snapshot): the 2FAS exports in ~/Downloads, each with the
+#   time in its name.
+
+source2FASFind() {
+    local file stamp
+    for file in "${HOME}"/Downloads/2fas-backup-*.2fas; do
+        [[ -f ${file} ]] || continue
+        stamp="${file##*/2fas-backup-}"
+        stamp="${stamp%.2fas}"
+        if [[ ${stamp} =~ ^[0-9]{14}$ ]]; then
+            printf '%s\t%s\n' "${ compactTimeEpoch "${stamp}"; }" "${file}"
+        else
+            echo "${file}"
+        fi
+    done
+    return 0
+}
+
+# ◇ The 2fas source's Open hook (see snapshotOpen).
+#
+# · ARGS
+#
+#   mode (string)  backup or restore.
+#   [part] (dir)   Its part of the backup, on restore.
+
+source2FASOpen() { snapshotOpen "$@"; }
+
+# ◇ The 2fas source's Size hook (see snapshotSize).
+
+source2FASSize() { snapshotSize; }
+
+# ◇ The 2fas source's Collect hook (see snapshotCollect).
+#
+# · ARGS
+#
+#   dir (dir)  Where to put its data.
+
+source2FASCollect() { snapshotCollect "$@"; }
+
+# ◇ The 2fas source's Restore hook (see snapshotRestore).
+#
+# · ARGS
+#
+#   part (dir)  Its part of the backup.
+
+source2FASRestore() { snapshotRestore "$@"; }
+
+# ◇ The 2fas source's Note hook: how to open the restored export, and import it into 2FAS on a phone.
+#
+# · ARGS
+#
+#   part (dir)  Its part of the backup.
+
+source2FASNote() {
+    local file; file="${ snapshotRestoredFile; }"
+    local name="${file##*/}"
+    cat << EOF
+The 2FAS export is saved, still encrypted to your key, as:
+
+    ${ tildePath "${file}"; }
+
+To restore the tokens to a phone:
+
+1. Open it with the same key as the backup:
+
+       valt decrypt ${name}
+
+   which writes ${name%."${_ageFileExtension}"} (still encrypted by its export password).
+
+2. Copy that .2fas file to the phone, e.g. with AirDrop or a USB cable.
+3. Install 2FAS, then: Settings → 2FAS Backup → Import, and choose the file.
+4. Enter the export password: it is in the password manager item '${ sourceSettingValue passwordItem; }'.
+5. Delete the .2fas file from the computer and the phone.
+EOF
+}
+
+# ◇ The 2fas source's Lookup hook: it knows nothing that other sources' settings name.
+#
+# · ARGS
+#
+#   kind (string)   What is looked up, e.g. vault-item.
+#   value (string)  Its name.
+
+source2FASLookup() { return 1; }
+
+# ◇ The 2fas source's Close hook (see snapshotClose).
+#
+# · ARGS
+#
+#   mode (string)  backup or restore.
+
+source2FASClose() { snapshotClose "$@"; }
+
+PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/source-2fas' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
+
+_init_valt_source-2fas() {
+    require 'valt/source' 'valt/snapshot'
+}
