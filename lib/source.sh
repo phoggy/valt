@@ -25,12 +25,13 @@
 #     Settings            Declares its settings with sourceSetting. valt asks for any it does not know yet, before
 #                         anything else, and saves them in ~/.config/valt/sources.json. They must never be secrets.
 #     Open MODE [PART]    MODE is backup or restore; PART is its part of the backup, on restore. Logs in, checks and
-#                         asks; fails to stop the run before anything is written or changed.
+#                         asks; fails to stop the run before anything is written or changed. In a backup, it
+#                         runs before the key's passphrase is asked for, so it must not sign or decrypt.
 #     Size                Outputs the megabytes of secure (RAM backed) temp storage its Collect needs.
 #     Collect DIR         Writes its data into DIR, and records its manifest entry with sourceEntry and a one-line
-#                         summary with sourceSummary.
+#                         summary with sourceSummary. Never asks (Open does): see below.
 #     Restore PART        Puts its data back from PART: into a service, or files into sourceRestoreDir. Reads its
-#                         manifest entry with sourceEntryValue.
+#                         manifest entry with sourceEntryValue. Never asks (Open does): see below.
 #     Note PART           Outputs what is left to do by hand, shown once everything is restored (or nothing).
 #     Lookup KIND VALUE   Outputs where something another source's setting names is, e.g. which folder vault item
 #                         VALUE is in (a setting of kind vault-item); or returns 1 if it does not know.
@@ -40,19 +41,26 @@
 # sourceSettingValue, sourceEntry, sourceSummary, sourceEntryValue, sourceRestoreDir, sourceKeyFile and
 # sourceAssumeYes. Everything else a hook outputs is shown.
 #
+# Collect and Restore run with a spinner after "Collecting" or "Restoring" and what the source backs up, with what they
+# output (warnings too) held back; then the line becomes the source's summary and a check mark (or a cross if it
+# failed), with what they output shown below it, indented. So they must never ask a question (one would fail, rather
+# than wait unseen), nor show a spinner or move the cursor: they output plain lines only. Every question belongs in
+# Settings or Open, which may use spinners.
+#
 # Sources run inside valt while it holds your key's passphrase, so only install projects you trust.
 #
 # ## Backups
 #
 # A backup runs in phases, so that every question is asked early and a failure leaves nothing half done:
 #
-# 1. The key's passphrase is asked for, once. Each source declares its settings, and valt asks for any it does not
-#    know yet.
-# 2. **open**, for every source: logins, checks and questions. Nothing is written yet.
-# 3. **collect**, for every source: each writes its data into its own directory in secure (RAM backed) temp storage,
+# 1. Each source declares its settings.
+# 2. **open**, for every source in turn, under a header of its own: valt asks for any of its settings it does not know
+#    yet, then opens it: logins, checks and questions. Nothing is written yet, and the key is not used.
+# 3. The key's passphrase is asked for, once, now that every source can be backed up.
+# 4. **collect**, for every source: each writes its data into its own directory in secure (RAM backed) temp storage,
 #    sized from the sources' Size, and records its manifest entry. If one fails, the backup fails.
-# 4. valt writes the manifest and creates one secure archive (see Secure Archives in valt/archive) of them.
-# 5. **close**, for every source opened, always, also after a failure.
+# 5. valt writes the manifest and creates one secure archive (see Secure Archives in valt/archive) of them.
+# 6. **close**, for every source opened, always, also after a failure.
 #
 # In the archive, each source's data is under `sources/PROJECT/NAME/`. The manifest says that it is a valt backup, to
 # be restored with `valt restore` (so `valt decrypt` offers that), and lists each source:
@@ -72,19 +80,48 @@
 # password). A source whose project is not installed fails the restore before anything is restored.
 #@end
 
-# ◇ Outputs a source's full name, PROJECT/NAME (see Backup sources), from a name as given: NAME for one of valt's own,
-#   or PROJECT/NAME. Fails if it is not a source name.
+# ◇ Outputs a source's full name, PROJECT/NAME (see Backup sources), from a name as given: PROJECT/NAME, or just NAME.
+#   A NAME is one of valt's own if valt has it, else the one source of that NAME in the rayvn projects found from the
+#   PATH (see listRayvnProjects), or, if given, among the candidates (e.g. the sources in a backup being restored).
+#   Fails if it is not a source name, or if a NAME matches no source, or several. Case does not matter.
 #
-# · ARGS
+# · USAGE
 #
-#   name (string)  The name, e.g. 2fas or wardn/bitwarden.
+#   sourceFullName name [candidates...]
+#
+#   name (string)            The name, in any case, e.g. 2fas, 2FAS, bitwarden or wardn/bitwarden.
+#   [candidates...] (string) The full names to look in for a NAME, instead of valt's and the installed projects'.
 
 sourceFullName() {
-    local name="$1"
-    [[ ${name} == */* ]] || name="valt/${name}"
-    [[ ${name} =~ ^[a-z][a-z0-9-]*/[a-z0-9]+$ ]] ||
-        fail "not a source name: '$1' (NAME, or PROJECT/NAME, where NAME is lowercase letters and digits)"
-    echo "${name}"
+    local name="${1,,}" # in any case: names are lowercase
+    shift
+    if [[ ${name} == */* ]]; then
+        [[ ${name} =~ ^[a-z][a-z0-9-]*/[a-z0-9]+$ ]] ||
+            fail "not a source name: '${name}' (NAME, or PROJECT/NAME, where NAME is lowercase letters and digits)"
+        echo "${name}"
+        return 0
+    fi
+    [[ ${name} =~ ^[a-z0-9]+$ ]] ||
+        fail "not a source name: '${name}' (NAME, or PROJECT/NAME, where NAME is lowercase letters and digits)"
+    local -a candidates=("$@") matches=()
+    if (( ! ${#candidates[@]} )); then
+        if [[ -f ${valtHome}/lib/${_sourceLibPrefix}${name}.sh ]]; then
+            echo "valt/${name}"
+            return 0
+        fi
+        local -A projects=()
+        listRayvnProjects projects
+        listSources candidates "${!projects[@]}"
+    fi
+    local candidate
+    for candidate in "${candidates[@]}"; do
+        [[ ${candidate##*/} == "${name}" ]] && matches+=("${candidate}")
+    done
+    case ${#matches[@]} in
+        0) fail "unknown source: ${name} (see valt sources)" ;;
+        1) echo "${matches[0]}" ;;
+        *) fail "there are several sources named ${name}: ${matches[*]}; name one with its project, e.g. ${matches[0]}" ;;
+    esac
 }
 
 # ◇ Load a source (see Backup sources), checking that it has every hook. Fails if its project is not installed, if it
@@ -100,7 +137,7 @@ loadSource() {
     local project="${name%/*}" short="${name#*/}"
     local home; home="${ _sourceProjectHome "${project}"; }" ||
         fail "source ${name} is in ${project}, which is not installed: its command is not on the PATH"
-    [[ -f ${home}/lib/${_sourceLibPrefix}${short}.sh ]] || fail "unknown source: ${name} (see valt source list ${project})"
+    [[ -f ${home}/lib/${_sourceLibPrefix}${short}.sh ]] || fail "unknown source: ${name} (see valt sources ${project})"
 
     local other
     for other in "${!_sourcePrefixes[@]}"; do
@@ -133,6 +170,7 @@ callSourceHook() {
     [[ -v _sourcePrefixes[${name}] ]] || fail "source ${name} is not loaded"
     local previous="${_sourceCurrent}" status
     _sourceCurrent="${name}"
+    debug "calling source hook: ${_sourcePrefixes[${name}]}${hook} $*"
     "${_sourcePrefixes[${name}]}${hook}" "$@"
     status=$?
     _sourceCurrent="${previous}"
@@ -275,6 +313,7 @@ sourceEntry() {
 
 sourceSummary() {
     _assertInSourceHook sourceSummary
+    (( $# == 1 )) || fail "source ${_sourceCurrent}: usage: sourceSummary TEXT (one argument)"
     _sourceSummaries[${_sourceCurrent}]="$1"
 }
 
@@ -305,7 +344,8 @@ sourceRestoreDir() {
 }
 
 # ◇ For a source's hooks: outputs the private key file the backup or restore uses, to sign with, verify with, or (with
-#   its .pub) encrypt to. Its passphrase has been asked for already.
+#   its .pub) encrypt to. In a backup, its passphrase is asked for after every source's Open, so only Collect and later
+#   may sign or decrypt with it; in a restore, before anything else.
 
 sourceKeyFile() {
     [[ -n ${_sourceKeyFile} ]] || fail "no key file: not in a backup or restore"
@@ -325,6 +365,14 @@ sourceName() {
     echo "${_sourceCurrent}"
 }
 
+# ◇ For a source's Restore and Note hooks: outputs the file name of the backup being restored, e.g. for a note saying
+#   where something came from.
+
+sourceBackupName() {
+    [[ -n ${_sourceBackupName} ]] || fail "not restoring"
+    echo "${_sourceBackupName}"
+}
+
 # ◇ Back up one or more sources (see Backups) into a new secure archive, setting a variable to its path. What it and
 #   the sources show goes to the terminal, so call it directly, not in a command substitution.
 #
@@ -333,15 +381,15 @@ sourceName() {
 #   newSourceBackup -b VAR -i KEY (-r RECIPIENT | -R PATH)... [-o DIR] [-n NAME] [-z ZONE] [-f] [-y] SOURCE...
 #
 #   -b, --backup VAR (stringRef)  The variable to set to the new backup's path.
-#   -i, --identity KEY (file)   Your valt private key file, to sign with.
-#   -r, --recipient RECIPIENT   Encrypt to RECIPIENT. Can be repeated.
-#   -R, --recipient-file PATH   Encrypt to the recipients in PATH, e.g. a valt .pub file. Can be repeated.
-#   -o, --output-dir DIR (dir)  Where to write the archive (default: the current directory).
-#   -n, --name NAME             The archive's name, before its time stamp (default: backup).
-#   -z, --zone ZONE             The time zone for the time stamp (default: local).
-#   -f, --force                 Overwrite an existing archive.
-#   -y, --yes                   Answer yes to the sources' questions (see sourceAssumeYes).
-#   SOURCE...                   The sources: NAME for one of valt's own, else PROJECT/NAME.
+#   -i, --identity KEY (file)     Your valt private key file, to sign with.
+#   -r, --recipient RECIPIENT     Encrypt to RECIPIENT. Can be repeated.
+#   -R, --recipient-file PATH     Encrypt to the recipients in PATH, e.g. a valt .pub file. Can be repeated.
+#   -o, --output-dir DIR (dir)    Where to write the archive (default: the current directory).
+#   -n, --name NAME               The archive's name, before its time stamp (default: backup).
+#   -z, --zone ZONE               The time zone for the time stamp (default: local).
+#   -f, --force                   Overwrite an existing archive.
+#   -y, --yes                     Answer yes to the sources' questions (see sourceAssumeYes).
+#   SOURCE...                     The sources: PROJECT/NAME, or just NAME (see sourceFullName).
 
 newSourceBackup() {
     local _nsbVar='' # prefixed, as is every local here: a plain name could shadow the caller's VAR
@@ -384,25 +432,28 @@ _backupCreate() {
     local -a names=()
     _backupSourceNames given names
 
-    # Each source, checked before anything is asked; the passphrase, once; then each source's settings, asking for
-    # any not known
+    # Each source, checked before anything is asked; then each source's settings, asking for any not known
 
     local source
     for source in "${names[@]}"; do loadSource "${source}"; done
-    local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}" # forgotten on return
-    prepareValtKey "${keyFile}"
+    assertFile "${keyFile}" "private key file"
     _sourceKeyFile="${keyFile}"
     for source in "${names[@]}"; do callSourceHook "${source}" Settings || fail "source ${source}: its settings failed"; done
-    _sourceAskSettings "${names[@]}"
 
-    # Open each, closing every one opened when done, whatever happens
+    # For each, under its own header: ask for any settings not known, then open it; every one opened is closed when
+    # done, whatever happens. Then the passphrase, once, so that it is not asked for when a source cannot be backed up
 
     _backupOpened=()
     addExitHandler _backupCloseOpened
     for source in "${names[@]}"; do
+        _sourceHeader "${source}"
+        _sourceAskSettings "${source}"
         _backupOpened+=("${source}")
         callSourceHook "${source}" Open backup || fail "source ${source}: could not open it"
     done
+    header "Backing Up"
+    local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}" # forgotten on return
+    prepareValtKey "${keyFile}"
 
     # Collect each into secure temp storage
 
@@ -412,9 +463,8 @@ _backupCreate() {
         [[ ${size} =~ ^[0-9]+$ ]] || fail "source ${source}: its Size is not a number of megabytes: '${size}'"
         (( total += size ))
     done
-    local workDir isRamBacked
-    makeSecureTempDir workDir isRamBacked $(( total * 3 ))
-    (( isRamBacked )) || warn "No secure RAM backed temp storage: the data collected is on disk until valt exits."
+    local workDir
+    _sourceSecureDir workDir $(( total * 3 )) "the data collected"
 
     local dir description
     local -a entries=()
@@ -423,9 +473,8 @@ _backupCreate() {
         mkdir -p -m 700 "${dir}" || fail
         _sourceEntries[${source}]='{}'
         _sourceSummaries[${source}]=''
-        callSourceHook "${source}" Collect "${dir}" || fail "source ${source}: could not collect its data"
-        description="${ callSourceHook "${source}" Describe; }"
-        show "${successCheckMark}" bold "${description}" dim "(${source})" glue ":" "${_sourceSummaries[${source}]:-collected}"
+        _sourceRunHeld Collecting collected "${source}" Collect "${dir}" ||
+            fail "source ${source}: could not collect its data"
         entries+=("${ _backupManifestEntry "${source}"; }")
     done
 
@@ -449,8 +498,8 @@ _backupCreate() {
 #   ARCHIVE (file)              The backup.
 #   -i, --identity KEY (file)   The private key that opens it.
 #   -o, --output-dir DIR (dir)  Where restored files go, in a directory per source (default: ARCHIVE-restored, next to
-#                               the archive, which must not exist yet).
-#   SOURCE...                   The sources to restore (default: all of them).
+#                               the archive, or ARCHIVE-restored-2 (-3, ...) if that exists).
+#   SOURCE...                   The sources to restore, PROJECT/NAME or just NAME (default: all of them).
 
 restoreSourceBackup() {
     local archive='' keyFile='' destDir=''
@@ -469,7 +518,11 @@ restoreSourceBackup() {
     [[ -n ${keyFile} ]] || invalidArgs "a key file is required (-i)"
     if [[ -z ${destDir} ]]; then
         destDir="${archive%.valt}-restored"
-        [[ -e ${destDir} ]] && fail "${ tildePath "${destDir}"; } already exists: move it, or give another (-o)"
+        local n=1
+        while [[ -e ${destDir} ]]; do # not one restored before
+            (( n++ ))
+            destDir="${archive%.valt}-restored-${n}"
+        done
     fi
 
     # Verify and decrypt it all first
@@ -478,9 +531,8 @@ restoreSourceBackup() {
     prepareValtKey "${keyFile}"
     _sourceKeyFile="${keyFile}"
     local archiveMb; archiveMb="${ du -sm "${archive}" | gawk '{ print $1 + 1 }'; }"
-    local workDir isRamBacked
-    makeSecureTempDir workDir isRamBacked $(( archiveMb * 8 + 64 )) # the payload is compressed in the archive
-    (( isRamBacked )) || warn "No secure RAM backed temp storage: the restored data is on disk until valt exits."
+    local workDir
+    _sourceSecureDir workDir $(( archiveMb * 8 + 64 )) "the restored data" # the payload is compressed in the archive
     _backupManifest=''
     extractSecureArchive -i "${keyFile}" -o "${workDir}" --manifest-handler _backupReadManifest "${archive}" ||
         fail "could not open ${ tildePath "${archive}"; }"
@@ -491,7 +543,7 @@ restoreSourceBackup() {
     local -a inBackup=() names=() missing=()
     mapfile -t inBackup < <(jq -r '.sources[].name' <<< "${_backupManifest}")
     if (( ${#given[@]} )); then
-        _backupSourceNames given names
+        _backupSourceNames given names inBackup
         local source
         for source in "${names[@]}"; do
             memberOf "${source}" inBackup || fail "${source} is not in this backup, which has: ${inBackup[*]}"
@@ -509,6 +561,7 @@ restoreSourceBackup() {
     # Open, restore and close each
 
     _sourceRestoreRoot="${destDir}"
+    _sourceBackupName="${archive##*/}"
     local entry
     for source in "${names[@]}"; do
         loadSource "${source}"
@@ -519,15 +572,15 @@ restoreSourceBackup() {
     _backupOpened=()
     addExitHandler _backupCloseOpened
     for source in "${names[@]}"; do
+        _sourceHeader "${source}"
         _backupOpened+=("${source}")
         callSourceHook "${source}" Open restore "${workDir}/sources/${source}" || fail "source ${source}: could not open it"
     done
-    local description
+    header "Restoring"
     for source in "${names[@]}"; do
         _sourceSummaries[${source}]=''
-        callSourceHook "${source}" Restore "${workDir}/sources/${source}" || fail "source ${source}: could not restore it"
-        description="${ callSourceHook "${source}" Describe; }"
-        show "${successCheckMark}" bold "${description}" dim "(${source})" glue ":" "${_sourceSummaries[${source}]:-restored}"
+        _sourceRunHeld Restoring restored "${source}" Restore "${workDir}/sources/${source}" ||
+            fail "source ${source}: could not restore it"
     done
     _backupCloseOpened
 
@@ -542,7 +595,7 @@ restoreSourceBackup() {
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/source' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
 
 _init_valt_source() {
-    require 'valt/archive' 'valt/keys' 'rayvn/prompt'
+    require 'valt/archive' 'valt/keys' 'rayvn/prompt' 'rayvn/spinner' 'rayvn/terminal'
     declare -gr _sourceLibPrefix='source-'
     declare -gr _sourceSettingsFileName='sources.json'
     declare -gra _sourceHooks=(Describe Settings Open Size Collect Restore Note Lookup Close)
@@ -558,12 +611,96 @@ _init_valt_source() {
     declare -g _sourceCurrent=''         # the source whose hook is running
     declare -g _sourceKeyFile=''         # the key of the backup or restore running
     declare -g _sourceRestoreRoot=''     # where restored files go
+    declare -g _sourceBackupName=''      # the file name of the backup being restored
     declare -gi _sourceYes=0             # answer yes to the sources' questions
     declare -gr _backupKind='valt backup'
     declare -gr _backupVersion='1.0'
     declare -ga _backupOpened=() # the sources opened, to close
     declare -g _backupManifest='' # the manifest of the backup being restored
     declare -g _backupCreated=''  # the path of the backup just made
+    declare -g _sourceHeldSource=''      # the source whose Collect or Restore output is held (see _sourceRunHeld)
+    declare -g _sourceHeldFile=''        # where it is held
+    declare -gi _sourceHeldOut _sourceHeldErr _sourceHeldTty # the output fds it replaced, to put back
+    declare -gi _sourceHeldActive=0      # whether they are replaced now
+    addExitHandler _sourceReleaseHeld    # before any source is closed (exit handlers run in the order added)
+}
+
+# Runs a source's Collect or Restore hook with a spinner after "VERB DESCRIPTION", holding back what it outputs
+# (stdout, stderr and the terminal, where warnings and errors go: such hooks never ask, so a question fails rather than
+# waiting unseen); then replaces the line with the source's summary (else DONE) and a check mark, or a cross if the hook
+# failed, and shows what it output, indented. If the hook ends the run (fail), _sourceReleaseHeld does that on exit.
+# Args: verb done source hook args...
+
+_sourceRunHeld() {
+    local verb="$1" done="$2" source="$3"
+    shift 3
+    local description; description="${ callSourceHook "${source}" Describe; }"
+    local spinnerId result
+    startSpinner spinnerId "${verb} ${description}"
+    _sourceHeldFile="${ makeTempFile 'source-output-XXXXXX'; }" || fail
+    _sourceHeldSource="${source}"
+    exec {_sourceHeldOut}>&1 {_sourceHeldErr}>&2 {_sourceHeldTty}>&"${ttyFd}"
+    exec >> "${_sourceHeldFile}" 2>&1
+    eval "exec ${ttyFd}>> \"\${_sourceHeldFile}\""
+    _sourceHeldActive=1
+    callSourceHook "${source}" "$@"
+    result=$?
+    _sourceRestoreHeld
+    (( isInteractive )) && { stopSpinner -n spinnerId ''; eraseCurrentLine; }
+    _sourceShowHeld ${result} "${description}" "${done}"
+    return ${result}
+}
+
+# Puts back the output fds _sourceRunHeld replaced, if it has.
+
+_sourceRestoreHeld() {
+    (( _sourceHeldActive )) || return 0
+    _sourceHeldActive=0
+    exec 1>&"${_sourceHeldOut}" 2>&"${_sourceHeldErr}"
+    eval "exec ${ttyFd}>&\"\${_sourceHeldTty}\""
+    exec {_sourceHeldOut}>&- {_sourceHeldErr}>&- {_sourceHeldTty}>&-
+}
+
+# Shows the held source's summary line (✔, or ✘ with "failed" if result is not 0), then what its hook output,
+# indented, without blank lines; and forgets it. Args: result description done
+
+_sourceShowHeld() {
+    local result=$1 description="$2" done="$3" line
+    if (( result == 0 )); then
+        show bold "${description}" glue ":" "${_sourceSummaries[${_sourceHeldSource}]:-${done}}" "${successCheckMark}"
+    else
+        show bold "${description}" glue ":" "failed" "${errorCrossMark}"
+    fi
+    while IFS= read -r line; do
+        [[ -n ${ stripAnsi "${line}"; } ]] && echo "    ${line}"
+    done < "${_sourceHeldFile}"
+    rm -f "${_sourceHeldFile}"
+    _sourceHeldSource=''
+    _sourceHeldFile=''
+}
+
+# An exit handler: if a source's hook ended the run while its output was held, puts the output fds back and shows it
+# (with the error that ended the run).
+
+_sourceReleaseHeld() {
+    [[ -n ${_sourceHeldSource} ]] || return 0
+    _sourceRestoreHeld
+    (( isInteractive )) && eraseCurrentLine
+    _sourceShowHeld 1 "${ callSourceHook "${_sourceHeldSource}" Describe; }" ''
+}
+
+# Makes secure (RAM backed) temp storage, setting the named var to its path; if it cannot be RAM backed, asks whether
+# to go on with storage on disk, saying what would be on it, and stops unless told to. Args: dirRef sizeMb what
+
+_sourceSecureDir() {
+    local -n _ssdDirRef=$1
+    local _ssdSize=$2 _ssdWhat="$3" _ssdIsRam _ssdChoice
+    makeSecureTempDir _ssdDirRef _ssdIsRam "${_ssdSize}"
+    (( _ssdIsRam )) && return 0
+    warn "Could not create secure RAM backed temp storage for ${_ssdWhat}, which is not encrypted."
+    show "   It would be on disk and deleted on exit, but deleted files may still be recoverable." nl
+    confirm "Do you want to continue?" no yes _ssdChoice || fail "stopped: no RAM backed storage"
+    (( _ssdChoice == 1 )) || fail "stopped: no RAM backed storage"
 }
 
 # Fails unless a source's hook is running. Args: helperName
@@ -607,6 +744,12 @@ _sourceFindPrefix() {
     echo "${matches[0]}"
 }
 
+# Shows a source's header, which its settings questions and Open's prompts and output follow. Args: name
+
+_sourceHeader() {
+    header "Preparing ${ callSourceHook "$1" Describe; }" dim "$1"
+}
+
 # Asks for each declared setting of the given sources that is not saved yet, and saves the answers; then sets every
 # declared setting's value. Call after their Settings hooks. Args: names...
 
@@ -626,7 +769,6 @@ _sourceAskSettings() {
             fail "could not read ${ tildePath "${settingsFile}"; }"
         if [[ -z ${value} ]]; then
             require 'rayvn/prompt'
-            show "${name}" dim "(${ callSourceHook "${name}" Describe; })" glue ":"
             request "${_sourceSettingQuestions[${id}]}" value false 300 || fail "cancelled: no backup was made"
             [[ -n ${value} ]] || fail "${name}: an answer is needed: ${_sourceSettingQuestions[${id}]}"
             saved="${ jq --arg s "${name}" --arg k "${key}" --arg v "${value}" '.[$s][$k] = $v' "${settingsFile}"; }" ||
@@ -636,8 +778,8 @@ _sourceAskSettings() {
         fi
         _sourceSettingValues[${id}]="${value}"
     done
-    (( changed )) && show "Saved the answers in" blue "${ tildePath "${settingsFile}"; }" \
-        glue ", to use next time (edit it to change one)."
+    (( changed )) && show nl "Saved the answers in" blue "${ tildePath "${settingsFile}"; }" \
+        glue ", to use next time (edit it to change one)." nl
     return 0
 }
 
@@ -670,15 +812,21 @@ _sourceSettingsFromEntry() {
     done
 }
 
-# Sets the named array to the full names of the given sources, each once, in the order given. Args: givenRef namesRef
+# Sets the named array to the full names of the given sources, each once, in the order given; a bare NAME is looked
+# for among the candidates, if any are given (see sourceFullName). Args: givenRef namesRef [candidatesRef]
 
 _backupSourceNames() {
     local -n _bsnGivenRef=$1
     local -n _bsnNamesRef=$2
+    local -a _bsnCandidates=()
+    if [[ -n ${3:-} ]]; then
+        local -n _bsnCandidatesRef=$3
+        _bsnCandidates=("${_bsnCandidatesRef[@]}")
+    fi
     _bsnNamesRef=()
     local _bsnGiven _bsnFull # prefixed: plain names could shadow the arrays a caller passes by name
     for _bsnGiven in "${_bsnGivenRef[@]}"; do
-        _bsnFull="${ sourceFullName "${_bsnGiven}"; }" || fail
+        _bsnFull="${ sourceFullName "${_bsnGiven}" "${_bsnCandidates[@]}"; }" || fail
         memberOf "${_bsnFull}" _bsnNamesRef || _bsnNamesRef+=("${_bsnFull}")
     done
     (( ${#_bsnNamesRef[@]} )) || fail "no sources given"
@@ -767,7 +915,7 @@ _backupShowLookups() {
         for source in "${_bslNamesRef[@]}"; do
             answer="${ callSourceHook "${source}" Lookup "${kind}" "${value}"; }" || continue
             [[ -n ${answer} ]] || continue
-            show "${successCheckMark}" "'${value}'" glue ":" "${answer}"
+            show "'${value}'" glue ":" "${answer}" "${successCheckMark}"
             found=1
             break
         done

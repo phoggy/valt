@@ -2,7 +2,7 @@
 
 # The 2fas backup source (see Backup sources in valt/source): 2FAS authenticator tokens, exported from the 2FAS app
 # with a password (Settings → 2FAS Backup → Export) to a file such as 2fas-backup-20261119130716.2fas, then copied to
-# ~/Downloads (e.g. with AirDrop). A snapshot source (see valt/snapshot).
+# your downloads directory (see downloadsDir, e.g. ~/Downloads). A snapshot source (see valt/snapshot).
 # Use via: valt backup 2fas
 
 # ◇ The 2fas source's Describe hook: what it backs up.
@@ -17,12 +17,13 @@ source2FASSettings() {
     sourceSetting passwordItem vault-item "Which password manager item holds the 2FAS export password?"
 }
 
-# ◇ The 2fas source's Find hook (see Snapshot sources in valt/snapshot): the 2FAS exports in ~/Downloads, each with the
-#   time in its name.
+# ◇ The 2fas source's Find hook (see Snapshot sources in valt/snapshot): the 2FAS exports in your downloads directory
+#   (see downloadsDir), each with the time in its name.
 
 source2FASFind() {
     local file stamp
-    for file in "${HOME}"/Downloads/2fas-backup-*.2fas; do
+    local downloads; downloads="${ downloadsDir; }"
+    for file in "${downloads}"/2fas-backup-*.2fas; do
         [[ -f ${file} ]] || continue
         stamp="${file##*/2fas-backup-}"
         stamp="${stamp%.2fas}"
@@ -35,14 +36,24 @@ source2FASFind() {
     return 0
 }
 
-# ◇ The 2fas source's Open hook (see snapshotOpen).
+# ◇ The 2fas source's Open hook (see snapshotOpen), saying how to make an export.
 #
 # · ARGS
 #
 #   mode (string)  backup or restore.
 #   [part] (dir)   Its part of the backup, on restore.
 
-source2FASOpen() { snapshotOpen "$@"; }
+source2FASOpen() {
+    local item; item="${ sourceSettingValue passwordItem; }"
+    local dir; dir="${ tildePath "${ downloadsDir; }"; }"
+    local hint; hint="${ snapshotTransferHint; }"
+    local how; how="${ show "To make a 2FAS export:" nl nl \
+      "  1. In the 2FAS app, use Settings → 2FAS Backup → Export." nl \
+      "  2. Use the password kept in your password manager item '" glue blue "${item}" glue "'." nl \
+      "  3. Copy the file it makes (e.g. 2fas-backup-20261119130716.2fas) to" blue "${dir}" glue ", ${hint}" nl \
+      ; }"
+    snapshotOpen -h "${how}" "$@"
+}
 
 # ◇ The 2fas source's Size hook (see snapshotSize).
 
@@ -86,7 +97,7 @@ To restore the tokens to a phone:
 
    which writes ${name%."${_ageFileExtension}"} (still encrypted by its export password).
 
-2. Copy that .2fas file to the phone, e.g. with AirDrop or a USB cable.
+2. Copy that .2fas file to the phone, ${ snapshotTransferHint; }.
 3. Install 2FAS, then: Settings → 2FAS Backup → Import, and choose the file.
 4. Enter the export password: it is in the password manager item '${ sourceSettingValue passwordItem; }'.
 5. Delete the .2fas file from the computer and the phone.

@@ -4,9 +4,10 @@
 # The ${newName} backup source (see Backup sources in valt/source): TODO what it backs up. Its NAME, ${newName}, must be
 # lowercase letters and digits only, or valt will not use it. As made, a snapshot source
 # (see Snapshot sources in valt/snapshot), for data you export by hand: fill in Describe, Find and Note, and Settings if
-# it needs any; replace any other hook's call to do that step differently. Try it with:
+# it needs any; replace any other hook's call to do that step differently (Collect and Restore must never ask a
+# question or show a spinner: valt shows one, and holds back their output). Try it with:
 #
-#     valt source list ${projectName}
+#     valt sources ${projectName}
 #     valt backup ${projectName}/${newName}
 #
 # Use via: valt backup ${projectName}/${newName}
@@ -30,20 +31,24 @@ source${newNameInitialCap}Settings() {
 
 source${newNameInitialCap}Find() {
     local file
-    for file in "${HOME}"/Downloads/${newName}-export-*; do # TODO: where exports appear, and how they are named
+    local downloads; downloads="${ downloadsDir; }"
+    for file in "${downloads}"/${newName}-export-*; do # TODO: where exports appear, and how they are named
         [[ -f ${file} ]] && echo "${file}"
     done
     return 0
 }
 
-# ◇ The ${newName} source's Open hook (see snapshotOpen).
+# ◇ The ${newName} source's Open hook (see snapshotOpen), saying how to make an export.
 #
 # · ARGS
 #
 #   mode (string)  backup or restore.
 #   [part] (dir)   Its part of the backup, on restore.
 
-source${newNameInitialCap}Open() { snapshotOpen "$@"; }
+source${newNameInitialCap}Open() {
+    local how="To make one, use the app's Export, then copy the file it makes to ${ tildePath "${ downloadsDir; }"; }," # TODO
+    snapshotOpen -h "${how} ${ snapshotTransferHint; }." "$@"
+}
 
 # ◇ The ${newName} source's Size hook (see snapshotSize).
 

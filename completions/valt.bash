@@ -27,7 +27,7 @@ __valtComplete() {
     fi
 
     if (( cword == 1 )); then
-        COMPREPLY=($(compgen -W "backup decrypt default-key encrypt key-info keys paper pass-check passphrase password public-key restore verify archive source -v --version -h --help" -- "${cur}"))
+        COMPREPLY=($(compgen -W "backup decrypt default-key encrypt key-info keys paper pass-check passphrase password public-key restore sources verify archive -v --version -h --help" -- "${cur}"))
         return
     fi
 
@@ -38,17 +38,11 @@ __valtComplete() {
                 return
             fi
             ;;
-        source)
-            if (( cword == 2 )); then
-                COMPREPLY=($(compgen -W "list" -- "${cur}"))
-                return
-            fi
-            ;;
     esac
 
     case "${words[1]} ${words[2]:-}" in
         "archive create")
-            [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--force --help --identity --include --name --no-mac-metadata --no-self --output-dir --recipient --recipient-file --user-text --zone -f -h -i -n -o -r -R -u -z" -- "${cur}")); return; }
+            [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--force --help --identity --name --no-mac-metadata --no-self --output-dir --recipient --recipient-file --user-text --zone -f -h -i -n -o -r -R -u -z" -- "${cur}")); return; }
             case "${prev}" in
                 --identity|-i) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                 --output-dir|-o) COMPREPLY=($(compgen -d -- "${cur}")); return ;;
@@ -72,11 +66,6 @@ __valtComplete() {
             esac
             local _relIdx=$(( cword - 3 ))
             (( _relIdx == 0 )) && { COMPREPLY=($(compgen -f -- "${cur}")); return; }
-            ;;
-        "source list")
-            [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help -h" -- "${cur}")); return; }
-            local _relIdx=$(( cword - 3 ))
-            (( _relIdx >= 0 )) && { COMPREPLY=($(compgen -W "$(__rayvnCompletionProjects)" -- "${cur}")); return; }
             ;;
         *)
             case "${words[1]}" in
@@ -161,6 +150,11 @@ __valtComplete() {
                     esac
                     local _relIdx=$(( cword - 2 ))
                     (( _relIdx == 0 )) && { COMPREPLY=($(compgen -f -- "${cur}")); return; }
+                    ;;
+                sources)
+                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help -h" -- "${cur}")); return; }
+                    local _relIdx=$(( cword - 2 ))
+                    (( _relIdx >= 0 )) && { COMPREPLY=($(compgen -W "$(__rayvnCompletionProjects)" -- "${cur}")); return; }
                     ;;
                 verify)
                     [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help --identity -h -i" -- "${cur}")); return; }

@@ -13,15 +13,18 @@
 #
 # - On backup, snapshotOpen calls the source's one extra hook, `Find`, which outputs a line for each new export it
 #   finds: its path, or, when the export's name holds a better time than its file's, that time (epoch seconds), a tab,
-#   then its path. For the newest one, it asks whether to take it; then it encrypts it to your key, signs it, checks
-#   that it decrypts to the export, and deletes every export found and the older copy in the store. It fails if the
-#   store is still empty, and warns about a copy older than 90 days. snapshotCollect adds the copy to the backup.
+#   then its path. For the newest one, it asks whether to take it; if that is no newer than the stored copy, it asks
+#   instead whether to delete what it found, and does so then. It fails if there is neither an export
+#   taken nor a copy in the store, saying how to make one (the source gives snapshotOpen that text), and warns about a
+#   copy older than 90 days. Then, once your key's passphrase has been asked for, snapshotCollect encrypts a taken export to your
+#   key, signs it, checks that it decrypts to the export, deletes every export found and the older copy in the store,
+#   and adds the copy to the backup.
 # - On restore, snapshotRestore saves it, still encrypted, into the restore's directory for the source (see
 #   sourceRestoreDir), with its signature checked: the source's note says how to open it, with `valt decrypt`.
 #
 # A snapshot source's hooks are then one line each, except Describe, Find and Note (see the 2fas source, valt/source-2fas):
 #
-#     sourceNameOpen()    { snapshotOpen "$@"; }
+#     sourceNameOpen()    { snapshotOpen -h "In the app, use Settings → Export, then copy the file to ${ downloadsDir; }." "$@"; }
 #     sourceNameSize()    { snapshotSize; }
 #     sourceNameCollect() { snapshotCollect "$@"; }
 #     sourceNameRestore() { snapshotRestore "$@"; }
@@ -29,46 +32,70 @@
 #     sourceNameLookup()  { return 1; }
 #@end
 
-# ◇ A snapshot source's Open hook (see Snapshot sources): on backup, takes a new export if there is one and you agree,
-#   then fails if the store has none; on restore, checks that the backup has its copy.
+# ◇ A snapshot source's Open hook (see Snapshot sources): on backup, finds a new export and asks whether to take it,
+#   then fails if there is neither that nor a stored copy, saying how to make one; on restore, checks that the backup
+#   has its copy. It does not use your key, whose passphrase is asked for after every source's Open.
 #
-# · ARGS
+# · USAGE
 #
-#   mode (string)  backup or restore.
-#   [part] (dir)   Its part of the backup, on restore.
+#   snapshotOpen [-h HOW] mode [part]
+#
+#   -h HOW (string)  How to make an export and where to put it, so that Find finds it: shown on lines of its own
+#                    when there is none, or the stored one is old. It may have several lines, e.g. numbered steps.
+#   mode (string)    backup or restore.
+#   [part] (dir)     Its part of the backup, on restore.
 
 snapshotOpen() {
+    local how=''
+    [[ $1 == -h ]] && { how="$2"; shift 2; }
     local mode="$1" part="${2:-}"
     if [[ ${mode} == restore ]]; then
         local file; file="${ sourceEntryValue file; }" || fail
         assertFile "${part}/${file}" "${ sourceName; }'s export"
+        local epoch; epoch="${ _snapshotIsoEpoch "${ sourceEntryValue exported; }"; }"
+        show "Will restore the export from" bold "${ _snapshotTimeStamp "${epoch}"; }" dim "(${ _snapshotAge "${epoch}"; })" \
+             glue "."
         return 0
     fi
-    _snapshotTakeExport
+    local name; name="${ sourceName; }"
+    _snapshotFindExport "${name}"
+    if [[ -v _snapshotTaken[${name}] ]]; then # a new export, which Collect stores
+        local takenEpoch=${_snapshotTakenEpoch[${name}]}
+        show "Will store and back up the new export" blue "${ tildePath "${_snapshotTaken[${name}]}"; }" \
+             dim "(${ _snapshotAge "${takenEpoch}"; })" glue "."
+        return 0
+    fi
     local stored; stored="${ _snapshotStored; }"
-    local description; description="${ callSourceHook "${ sourceName; }" Describe; }"
-    [[ -n ${stored} ]] || fail "${ sourceName; }: there is no export of ${description} to back up yet: make one," \
-        "then run the backup again"
+    local description; description="${ callSourceHook "${name}" Describe; }"
+    [[ -n ${how} ]] && how=$'\n'"${how}" # on lines of its own, uncolored (show colors only the first text)
+    [[ -n ${stored} ]] || fail "${name}: there is no export of ${description} to back up yet." nl "${how}" nl \
+        "Then run the backup again."
     local storedEpoch; storedEpoch="${ _snapshotFileEpoch "${stored}"; }"
+    show "Will back up the stored export from" bold "${ _snapshotTimeStamp "${storedEpoch}"; }" \
+         dim "(${ _snapshotAge "${storedEpoch}"; })" glue "."
     local days=$(( (EPOCHSECONDS - storedEpoch) / 86400 ))
     (( days > _snapshotMaxAgeDays )) &&
-        warn "The ${description} export is ${days} days old: if they have changed since, make a new one."
+        warn "The ${description} export is ${days} days old: if they have changed since, make a new one." glue "${how}"
     return 0
 }
 
-# ◇ A snapshot source's Size hook (see Snapshot sources): outputs the megabytes its stored export needs.
+# ◇ A snapshot source's Size hook (see Snapshot sources): outputs the megabytes its export needs: the one its Open
+#   took, else the stored one.
 
 snapshotSize() {
-    local stored; stored="${ _snapshotStored; }"
-    if [[ -n ${stored} ]]; then
-        du -sm "${stored}" | gawk '{ print $1 + 1 }'
+    local file; file="${ sourceName; }"
+    file="${_snapshotTaken[${file}]:-}"
+    [[ -n ${file} ]] || file="${ _snapshotStored; }"
+    if [[ -n ${file} ]]; then
+        du -sm "${file}" | gawk '{ print $1 + 1 }'
     else
         echo 1
     fi
 }
 
-# ◇ A snapshot source's Collect hook (see Snapshot sources): copies its stored export and signature into the backup,
-#   after checking the signature, and records the file and when it was exported.
+# ◇ A snapshot source's Collect hook (see Snapshot sources): stores the export its Open took, if any (see Snapshot
+#   sources); then copies the stored export and signature into the backup, after checking the signature, and records
+#   the file and when it was exported.
 #
 # · ARGS
 #
@@ -76,6 +103,8 @@ snapshotSize() {
 
 snapshotCollect() {
     local dir="$1"
+    local name; name="${ sourceName; }"
+    [[ -v _snapshotTaken[${name}] ]] && _snapshotStoreExport "${name}"
     local stored; stored="${ _snapshotStored; }"
     [[ -n ${stored} ]] || fail "${ sourceName; }: no export is stored"
     local keyFile; keyFile="${ sourceKeyFile; }"
@@ -138,12 +167,24 @@ compactTimeEpoch() {
         fail "could not convert time: '${stamp}'"
 }
 
+# ◇ For a snapshot source's how-to text and note: outputs a short suggestion of how to copy a file between a phone and
+#   this computer, e.g. 'e.g. with AirDrop' on macOS.
+
+snapshotTransferHint() {
+    if [[ ${OSTYPE} == darwin* ]]; then
+        echo "e.g. with AirDrop"
+    else
+        echo "e.g. with a USB cable, or a file-sharing app such as KDE Connect"
+    fi
+}
+
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/snapshot' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
 
 _init_valt_snapshot() {
     require 'valt/source' 'valt/keys' 'valt/encrypt' 'valt/decrypt' 'valt/sign' 'rayvn/prompt'
     declare -gr _snapshotStoreDirName='valt-sources'
     declare -gri _snapshotMaxAgeDays=90
+    declare -gA _snapshotTaken=() _snapshotTakenEpoch=() _snapshotFound=() # by source, from Open for Collect
 }
 
 # Outputs the running source's store directory, ~/valt-sources/PROJECT/NAME (which may not exist yet).
@@ -165,12 +206,13 @@ _snapshotStored() {
     printf '%s\n' "${files[@]}" | sort | tail -n 1
 }
 
-# Looks for new exports with the source's Find hook; for the newest, asks whether to take it, then encrypts, signs and
-# verifies it into the store, and deletes every export found and the older copy.
+# Looks for new exports with the source's Find hook; for the newest, asks whether to take it, and if so remembers it
+# (with its time, and every export found, to delete) for _snapshotStoreExport. Args: name
 
-_snapshotTakeExport() {
+_snapshotFindExport() {
+    local name="$1"
     local -a found=()
-    mapfile -t found < <(callSourceHook "${ sourceName; }" Find)
+    mapfile -t found < <(callSourceHook "${name}" Find)
     local line epoch path newest='' newestEpoch=0
     local -a exports=()
     for line in "${found[@]}"; do
@@ -199,20 +241,68 @@ _snapshotTakeExport() {
     if [[ -n ${previous} ]]; then
         local previousEpoch; previousEpoch="${ _snapshotFileEpoch "${previous}"; }"
         if (( newestEpoch <= previousEpoch )); then
-            warn "Found an export of ${description} no newer than the one stored, so left it as it is:" \
-                 "${ tildePath "${newest}"; }"
+            _snapshotOfferDelete "${name}" "${description}" "${previous}" exports
             return 0
         fi
     fi
 
     if ! sourceAssumeYes; then
         local choice
-        show nl "Found a new export of" bold "${description}" glue ":" blue "${ tildePath "${newest}"; }" \
+        show "Found a new export of" bold "${description}" glue ":" blue "${ tildePath "${newest}"; }" \
              dim "(${ _snapshotAge "${newestEpoch}"; })"
         confirm "Encrypt it into ${ tildePath "${storeDir}"; } for this and later backups, and delete it?" yes no choice ||
             fail "cancelled: no backup was made"
         (( choice == 0 )) || { show "Left it as it is."; return 0; }
     fi
+    _snapshotTaken[${name}]="${newest}"
+    _snapshotTakenEpoch[${name}]=${newestEpoch}
+    _snapshotFound[${name}]="${ printf '%s\n' "${exports[@]}"; }"
+}
+
+# For exports found that are no newer than the stored copy: shows them and asks whether to delete them (yes, with
+# valt backup --yes), and if so deletes them now: the store has the same or newer, so whatever happens to the backup,
+# nothing is lost. Args: name description stored exportsRef
+
+_snapshotOfferDelete() {
+    local name="$1" description="$2" stored="$3"
+    local -n _sodExportsRef=$4
+    local found='an export' them='it' left='it as it is' path
+    (( ${#_sodExportsRef[@]} > 1 )) && { found='exports'; them='them'; left='them as they are'; }
+    show "Found ${found} of" bold "${description}" "no newer than the one stored" \
+         dim "(${ tildePath "${stored}"; })" glue ":"
+    for path in "${_sodExportsRef[@]}"; do
+        show "   " blue "${ tildePath "${path}"; }"
+    done
+    if ! sourceAssumeYes; then
+        local choice
+        confirm "Delete ${them}?" yes no choice || fail "cancelled: no backup was made"
+        (( choice == 0 )) || { show "Left ${left}."; return 0; }
+    fi
+    _snapshotFound[${name}]="${ printf '%s\n' "${_sodExportsRef[@]}"; }"
+    _snapshotDeleteExports "${name}"
+}
+
+# Deletes the exports Open found and you agreed to delete: no newer than the stored copy (from Open), or once the
+# newest is stored (from Collect). Args: name
+
+_snapshotDeleteExports() {
+    local name="$1" path
+    local -a exports; mapfile -t exports <<< "${_snapshotFound[${name}]}"
+    for path in "${exports[@]}"; do
+        rm -f "${path}" || fail "could not delete ${ tildePath "${path}"; }"
+        show "Deleted the export" bold "${ tildePath "${path}"; }"
+    done
+    unset "_snapshotFound[${name}]"
+}
+
+# Encrypts the export its Open took to the key, signs it and checks that it decrypts to the export, into the store;
+# then deletes every export found and the older copy. Args: name
+
+_snapshotStoreExport() {
+    local name="$1"
+    local newest="${_snapshotTaken[${name}]}" newestEpoch="${_snapshotTakenEpoch[${name}]}"
+    local storeDir; storeDir="${ _snapshotStoreDir; }"
+    local previous; previous="${ _snapshotStored; }"
 
     local extension="${newest##*/}"
     [[ ${extension} == *.* ]] && extension=".${extension##*.}" || extension=''
@@ -230,10 +320,7 @@ _snapshotTakeExport() {
     _snapshotVerify "${newest}" "${output}" "${keyFile}"
     show "Encrypted it as" bold "${ tildePath "${output}"; }"
 
-    for path in "${exports[@]}"; do
-        rm -f "${path}" || fail "could not delete ${ tildePath "${path}"; }"
-        show "Deleted the unencrypted export" bold "${ tildePath "${path}"; }"
-    done
+    _snapshotDeleteExports "${name}"
     if [[ -n ${previous} && ${previous} != "${output}" ]]; then
         rm -f "${previous}" "${previous}.${_signatureFileSuffix}"
         show "Deleted the older copy" bold "${ tildePath "${previous}"; }"
@@ -256,6 +343,13 @@ _snapshotVerify() {
 
 _snapshotFileEpoch() {
     stat -c %Y "$1" 2> /dev/null || stat -f %m "$1"
+}
+
+# Outputs the epoch seconds of a time as the manifest records it, e.g. 2026-11-19T13:07:16-0800. Args: time
+
+_snapshotIsoEpoch() {
+    date -j -f '%Y-%m-%dT%H:%M:%S%z' "$1" '+%s' 2> /dev/null || date -d "$1" '+%s' 2> /dev/null ||
+        fail "could not read the time: '$1'"
 }
 
 _snapshotTimeStamp() {

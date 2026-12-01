@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Tests for backup sources (valt/source, valt/snapshot, valt/source-2fas), backups, and the 'valt backup',
-# 'valt restore' and 'valt source list' commands.
+# 'valt restore' and 'valt sources' commands.
 
 main() {
     init "$@"
@@ -23,6 +23,7 @@ main() {
     testOlderExportKept
     testSourceMissingHook
     testSameNameSources
+    testBareSourceNames
     testLookupNotFound
     testBadEntryValue
     testBackupVarNotShadowed
@@ -65,6 +66,7 @@ sourceThingOpen()     { _thingLog open "$@"; }
 sourceThingSize()     { echo 1; }
 sourceThingCollect()  {
     _thingLog collect || return 1
+    echo "Counting the things"
     [[ ${THING_FAIL:-} == reserved ]] && sourceEntry name oops
     echo "data for ${ sourceSettingValue label; }" > "$1/thing.txt"
     [[ ${THING_FAIL:-} == badnumber ]] && sourceEntry -n count many
@@ -123,13 +125,15 @@ theBackup() {
 
 testSourceList() {
     local home; newHome home
-    local output; output="${ stripAnsi "${ valtIn "${home}" source list 2>&1; }"; }" || fail "${output}"
+    local output; output="${ stripAnsi "${ valtIn "${home}" sources 2>&1; }"; }" || fail "${output}"
     assertContains 'valt/2fas' "${output}"
     assertContains '2FAS authenticator tokens' "${output}"
-    [[ ${output} != *srcproj* ]] || fail "only valt's own sources by default: ${output}"
-    output="${ stripAnsi "${ valtIn "${home}" source list srcproj valt 2>&1; }"; }" || fail "${output}"
-    assertContains 'srcproj/thing' "${output}"
+    assertContains 'srcproj/thing' "${output}" "every project found from the PATH by default"
+    assertContains 'otherproj/thing' "${output}"
     assertContains 'Things' "${output}"
+    output="${ stripAnsi "${ valtIn "${home}" sources valt 2>&1; }"; }" || fail "${output}"
+    assertContains 'valt/2fas' "${output}"
+    [[ ${output} != *srcproj* ]] || fail "only the projects named: ${output}"
 }
 
 # A backup holds each source's data and manifest entry; restoring puts it back, shows its note and looks up what its
@@ -141,7 +145,7 @@ testBackupAndRestore() {
     local log="${home}/thing.log"
     local output; output="${ THING_LOG="${log}" valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" 2>&1; }" ||
         fail "${output}"
-    assertContains "Things (srcproj/thing): 3 things" "${ stripAnsi "${output}"; }"
+    assertContains $'Things: 3 things ✔\n    Counting the things' "${ stripAnsi "${output}"; }" "the summary, then what Collect output"
     local backup; backup="${ theBackup "${dir}"; }"
     assertFile "${backup}.pub"
     assertEqual $'open backup\ncollect\nclose backup' "${ cat "${log}"; }" "the phases, in order"
@@ -152,7 +156,7 @@ testBackupAndRestore() {
     output="${ THING_LOG="${log}" valtIn "${home}" restore "${backup}" -i "${keyFile}" -o "${out}" 2>&1; }" || fail "${output}"
     output="${ stripAnsi "${output}"; }"
     assertEqual 'data for blue' "${ cat "${out}/srcproj/thing/thing.txt"; }"
-    assertContains "Things (srcproj/thing): 3 things back" "${output}"
+    assertContains "Things: 3 things back" "${output}"
     assertContains "Count the 3 things." "${output}"
     [[ ${ head -n 1 "${log}"; } == "open restore "*/sources/srcproj/thing ]] ||
         fail "restore must open with its part: ${ head -n 1 "${log}"; }"
@@ -192,9 +196,9 @@ testBackupNeedsSources() {
 testBackupSourcesFromEnv() {
     local home; newHome home
     local dir; dir="${ makeTempDir; }"
-    local output; output="${ VALT_BACKUP_SOURCES='srcproj/thing' valtIn "${home}" backup -i "${keyFile}" -o "${dir}" 2>&1; }" ||
+    local output; output="${ VALT_BACKUP_SOURCES='SrcProj/Thing' valtIn "${home}" backup -i "${keyFile}" -o "${dir}" 2>&1; }" ||
         fail "${output}"
-    assertContains "Things (srcproj/thing)" "${ stripAnsi "${output}"; }"
+    assertContains "Things: 3 things" "${ stripAnsi "${output}"; }"
     theBackup "${dir}" > /dev/null
 }
 
@@ -212,8 +216,10 @@ testBackup2fas() {
     assertFile "${stored}"
     assertFile "${stored}.minisig"
     assertEqual 'newest tokens' "${ decrypt -i "${keyFile}" "${stored}"; }"
-    [[ -z ${ find "${home}/Downloads" -name '*.2fas'; } ]] || fail "every unencrypted export must be deleted"
-    assertContains "2FAS authenticator tokens (valt/2fas): the export from 2026-11-19_13.07.16_UTC" "${ stripAnsi "${output}"; }"
+    [[ -z ${ find "${home}/Downloads" -name '*.2fas'; } ]] || fail "every export found must be deleted"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "Will store and back up the new export ~/Downloads/2fas-backup-20261119130716.2fas" "${output}"
+    assertContains "2FAS authenticator tokens: the export from 2026-11-19_13.07.16_UTC" "${output}"
 
     local backup; backup="${ theBackup "${dir}"; }"
     local out="${dir}/out"
@@ -224,18 +230,27 @@ testBackup2fas() {
     assertFile "${restored}"
     assertEqual 'newest tokens' "${ decrypt -i "${keyFile}" "${restored}"; }"
     verifyFileSignature "${keyFile}" "${restored}" || fail "the restored export's signature must verify"
+    assertContains "Will restore the export from 2026-11-19_13.07.16_UTC" "${output}"
     assertContains "valt decrypt 2fas-2026-11-19_13.07.16_UTC.2fas.age" "${output}"
     assertContains "in the password manager item '2FAS export'" "${output}"
     assertContains "'2FAS export': in the folder Recovery" "${output}"
 }
 
-# With no export stored or found, the backup fails before writing anything
+# With no export stored or found, the backup fails, saying how to make one, before the passphrase is asked for (none is
+# given here, so asking would fail differently) and before writing anything
 
 testBackup2fasNoExport() {
     local home; newHome home
     local dir; dir="${ makeTempDir; }"
-    local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" 2>&1; }" && fail "must fail with no export"
-    assertContains "there is no export of 2FAS authenticator tokens to back up yet" "${ stripAnsi "${output}"; }"
+    local output
+    output="${ env -u rayvnTest_ValtKeyPassphrase HOME="${home}" TZ=UTC valt backup 2fas -y -i "${keyFile}" -o "${dir}" \
+        < /dev/null 2>&1; }" && fail "must fail with no export"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "there is no export of 2FAS authenticator tokens to back up yet." "${output}"
+    assertContains "  1. In the 2FAS app, use Settings → 2FAS Backup → Export." "${output}"
+    assertContains "  2. Use the password kept in your password manager item '2FAS export'." "${output}"
+    assertContains "Then run the backup again." "${output}"
+    [[ ${output} != *passphrase* ]] || fail "the passphrase must not be asked for: ${output}"
     [[ -z ${ find "${dir}" -type f; } ]] || fail "nothing must be written"
 }
 
@@ -248,7 +263,9 @@ testBackup2fasKeepsStored() {
     valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n one > /dev/null 2>&1 || fail "first backup failed"
     local first="${home}/valt-sources/valt/2fas/2fas-2026-10-01_09.00.00_UTC.2fas.age"
     assertFile "${first}"
-    valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two > /dev/null 2>&1 || fail "second backup failed"
+    local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }" ||
+        fail "second backup failed: ${output}"
+    assertContains "Will back up the stored export from 2026-10-01_09.00.00_UTC" "${ stripAnsi "${output}"; }"
     assertFile "${first}"
 
     echo 'second' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
@@ -267,7 +284,9 @@ testCollectFailureClosesAndWritesNothing() {
     local output
     output="${ THING_LOG="${log}" THING_FAIL=collect valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" 2>&1; }" &&
         fail "a failed collect must fail the backup"
-    assertContains "source srcproj/thing: could not collect its data" "${ stripAnsi "${output}"; }"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "source srcproj/thing: could not collect its data" "${output}"
+    assertContains 'Things: failed ✘' "${output}"
     assertEqual $'open backup\ncollect\nclose backup' "${ cat "${log}"; }" "closed after the failure"
     [[ -z ${ find "${dir}" -type f; } ]] || fail "nothing must be written"
 }
@@ -308,16 +327,22 @@ testRestoreNamedSource() {
     assertFile "${out}/srcproj/thing/thing.txt"
     [[ ! -d ${out}/valt ]] || fail "only the source named must be restored"
 
+    # Just NAME, from the sources in the backup: otherproj also has a thing, but the backup does not
+
+    rm -rf "${out:?}/srcproj"
+    output="${ valtIn "${home}" restore "${backup}" thing -i "${keyFile}" -o "${out}" 2>&1; }" || fail "${output}"
+    assertFile "${out}/srcproj/thing/thing.txt"
+
     output="${ valtIn "${home}" restore "${backup}" srcproj/other -i "${keyFile}" -o "${out}" 2>&1; }" &&
         fail "a source not in the backup must fail"
     assertContains "srcproj/other is not in this backup" "${ stripAnsi "${output}"; }"
 
-    # By default, next to the backup, and only if that does not exist yet
+    # By default, next to the backup, in a directory that does not exist yet
 
     output="${ valtIn "${home}" restore "${backup}" srcproj/thing -i "${keyFile}" 2>&1; }" || fail "${output}"
     assertFile "${backup%.valt}-restored/srcproj/thing/thing.txt"
-    output="${ valtIn "${home}" restore "${backup}" srcproj/thing -i "${keyFile}" 2>&1; }" && fail "an existing directory must fail"
-    assertContains "already exists" "${ stripAnsi "${output}"; }"
+    output="${ valtIn "${home}" restore "${backup}" srcproj/thing -i "${keyFile}" 2>&1; }" || fail "${output}"
+    assertFile "${backup%.valt}-restored-2/srcproj/thing/thing.txt" # not into the first, which already exists
 }
 
 testRestoreNotABackup() {
@@ -354,12 +379,13 @@ testBadSourceNames() {
     output="${ valtIn "${home}" backup 'Bad Name' -i "${keyFile}" 2>&1; }" && fail "a bad name must fail"
     assertContains "not a source name" "${ stripAnsi "${output}"; }"
     output="${ valtIn "${home}" backup nosuch -i "${keyFile}" 2>&1; }" && fail "an unknown source must fail"
-    assertContains "unknown source: valt/nosuch" "${ stripAnsi "${output}"; }"
+    assertContains "unknown source: nosuch (see valt sources)" "${ stripAnsi "${output}"; }"
     output="${ valtIn "${home}" backup notinstalled/thing -i "${keyFile}" 2>&1; }" && fail "a missing project must fail"
     assertContains "notinstalled, which is not installed" "${ stripAnsi "${output}"; }"
 }
 
-# An export older than the stored copy never replaces it, and the stored copy is kept
+# An export older than the stored copy never replaces it, and the stored copy is kept; the older export is deleted
+# (asked first, but --yes answers)
 
 testOlderExportKept() {
     local home; newHome home
@@ -370,7 +396,11 @@ testOlderExportKept() {
     assertFile "${stored}"
     echo 'older' > "${home}/Downloads/2fas-backup-20260101090000.2fas"
     local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }" || fail "${output}"
-    assertContains "no newer than the one stored" "${ stripAnsi "${output}"; }"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "no newer than the one stored" "${output}"
+    assertContains "Deleted the export ~/Downloads/2fas-backup-20260101090000.2fas" "${output}"
+    [[ ${output%%Backing Up*} == *"Deleted the export"* ]] || fail "deleted right after the question: ${output}"
+    assertFileDoesNotExist "${home}/Downloads/2fas-backup-20260101090000.2fas"
     assertFile "${stored}"
     assertEqual 'newer' "${ decrypt -i "${keyFile}" "${stored}"; }"
     assertFileDoesNotExist "${home}/valt-sources/valt/2fas/2fas-2026-01-01_09.00.00_UTC.2fas.age"
@@ -383,7 +413,7 @@ testSourceMissingHook() {
     local output
     output="${ valtIn "${home}" backup srcproj/nohook -i "${keyFile}" 2>&1; }" && fail "a source lacking a hook must fail"
     assertContains "source srcproj/nohook has no sourceNohookClose function" "${ stripAnsi "${output}"; }"
-    output="${ stripAnsi "${ valtIn "${home}" source list srcproj 2>&1; }"; }" || fail "${output}"
+    output="${ stripAnsi "${ valtIn "${home}" sources srcproj 2>&1; }"; }" || fail "${output}"
     assertContains "srcproj/nohook" "${output}"
     assertContains "cannot be used:" "${output}"
     assertContains "Things" "${output}"
@@ -395,6 +425,20 @@ testSameNameSources() {
     output="${ valtIn "${home}" backup srcproj/thing otherproj/thing -i "${keyFile}" 2>&1; }" &&
         fail "two sources of the same NAME must fail"
     assertContains "sources srcproj/thing and otherproj/thing have the same NAME" "${ stripAnsi "${output}"; }"
+}
+
+# Just NAME finds the one installed source of that NAME; several fail, naming each
+
+testBareSourceNames() {
+    local home; newHome home
+    local output
+    output="${ valtIn "${home}" backup nohook -i "${keyFile}" 2>&1; }" && fail "srcproj/nohook lacks a hook"
+    assertContains "source srcproj/nohook has no sourceNohookClose function" "${ stripAnsi "${output}"; }" \
+        "nohook is srcproj's alone"
+    output="${ valtIn "${home}" backup NoHook -i "${keyFile}" 2>&1; }" && fail "srcproj/nohook lacks a hook"
+    assertContains "source srcproj/nohook has no sourceNohookClose function" "${ stripAnsi "${output}"; }" "in any case"
+    output="${ valtIn "${home}" backup thing -i "${keyFile}" 2>&1; }" && fail "a NAME in two projects must fail"
+    assertContains "there are several sources named thing: otherproj/thing srcproj/thing" "${ stripAnsi "${output}"; }"
 }
 
 # A setting that names something no restored source knows of is reported
@@ -417,7 +461,10 @@ testBadEntryValue() {
     local output
     output="${ THING_FAIL=badnumber valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" 2>&1; }" &&
         fail "a bad number must fail"
-    assertContains "count is not a number: 'many'" "${ stripAnsi "${output}"; }"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "Things: failed ✘" "${output}" "shown, with what it output, when its hook ends the run"
+    assertContains "    Counting the things" "${output}"
+    assertContains "count is not a number: 'many'" "${output}"
 }
 
 # The variable newSourceBackup sets is the caller's, whatever its name. Run as its own process, with HOME set (a test's

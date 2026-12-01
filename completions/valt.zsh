@@ -43,9 +43,9 @@ _valt() {
                 'password:Generate random passwords, using letters, digits and symbols, with a random length between'
                 'public-key:Recreate the public key file (.pub) for a private key, e.g. if it was lost. The private key contains'
                 'restore:Restore a backup made with '\''valt backup'\'': every source in it, or those named.'
+                'sources:List the backup sources of rayvn projects, with what each backs up.'
                 'verify:Verify a key pair, and optionally files encrypted or archived with it. You will be prompted for the'
                 'archive:'
-                'source:'
             )
             _describe 'command' commands
             ;;
@@ -71,7 +71,6 @@ _valt() {
                                     '(--force -f)'{--force,-f}'[Overwrite an existing archive.]' \
                                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                                     '(--identity -i)'{--identity,-i}'[Your private key file, used to sign and to find your public key (the .pub file next to it); default: the default key (see '\''valt default-key'\'').]:identity:_files' \
-                                    '*'--include'[Include an encrypted file, still encrypted: a secure archive (.valt) or a file encrypted with '\''valt encrypt'\'' (.age); or every such file in a directory. Each must be signed by, and openable with, your key. A FILE.note next to one is included as its note, saying how to recover from it. Can be repeated.]:include:' \
                                     '(--name -n)'{--name,-n}'[The archive file name prefix (default: your user name).]:name:' \
                                     '(--no-mac-metadata)'--no-mac-metadata'[Do not keep the macOS metadata (extended attributes such as Finder tags, ACLs and file flags) of the files added. It is kept by default, but only macOS tar restores it; other tars, e.g. on Linux, may warn about it.]' \
                                     '(--no-self)'--no-self'[Do not include your own public key as a recipient.]' \
@@ -95,28 +94,6 @@ _valt() {
                                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                                     '(--identity -i)'{--identity,-i}'[Your private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
                                     '1:ARCHIVE:_files'
-                                    ;;
-                            esac
-                            ;;
-                    esac
-                    ;;
-                source)
-                    _arguments -C \
-                        '1: :->subcommand' \
-                        '*::arg:->args'
-                    case $state in
-                        subcommand)
-                            local -a subcommands=(
-                                'list:List the backup sources of rayvn projects, with what each backs up.'
-                            )
-                            _describe 'subcommand' subcommands
-                            ;;
-                        args)
-                            case $words[1] in
-                                list)
-                                    _arguments \
-                                    '(--help -h)'{--help,-h}'[Print this help message.]' \
-                                    '*:PROJECT...:_rayvn_projects'
                                     ;;
                             esac
                             ;;
@@ -168,7 +145,7 @@ _valt() {
                     ;;
                 key-info)
                     _arguments \
-                    '(--downloads -d)'{--downloads,-d}'[Your browser'\''s downloads directory (default: ~/Downloads).]:downloads:_files -/' \
+                    '(--downloads -d)'{--downloads,-d}'[Your browser'\''s downloads directory (default: ~/Downloads, or on Linux your XDG_DOWNLOAD_DIR).]:downloads:_files -/' \
                     '(--edit -e)'{--edit,-e}'[Edit the key info file in your editor ($VISUAL or $EDITOR) instead of the page.]' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--key-info -k)'{--key-info,-k}'[Key info file to write (default: key-info.json in the valt config directory).]:key-info:' \
@@ -232,9 +209,14 @@ _valt() {
                     _arguments \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--identity -i)'{--identity,-i}'[Your private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
-                    '(--output-dir -o)'{--output-dir,-o}'[The existing directory to put restored files in, one directory per source (default: ARCHIVE-restored, next to the backup).]:output-dir:_files -/' \
+                    '(--output-dir -o)'{--output-dir,-o}'[The existing directory to put restored files in, one directory per source (default: ARCHIVE-restored next to the backup, or ARCHIVE-restored-2 and so on if that exists).]:output-dir:_files -/' \
                     '1:ARCHIVE:_files' \
                     '*:SOURCE...:'
+                    ;;
+                sources)
+                    _arguments \
+                    '(--help -h)'{--help,-h}'[Print this help message.]' \
+                    '*:PROJECT...:_rayvn_projects'
                     ;;
                 verify)
                     _arguments \

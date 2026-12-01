@@ -132,18 +132,19 @@ testDecryptExtractsArchive() {
     assertEqual 'archived content' "${ cat "${destDir}/file1.txt"; }"
 }
 
-# Extracting an archive that includes files shows them, with their notes
+# Extracting an archive that includes files (as valt 0.3.6 made them, under included/) shows them, with their notes
 
 testDecryptShowsIncludedNotes() {
     local inputDir; inputDir="${ makeTempDir; }"
     echo 'archived content' > "${inputDir}/file1.txt"
-    local includeDir; includeDir="${ makeTempDir; }"
+    local includeDir="${inputDir}/included" # the same layout as --include made
+    mkdir "${includeDir}" || fail
     echo 'tokens' > "${includeDir}/tokens"
     valt encrypt -i "${keyFile}" -o "${includeDir}/tokens.age" "${includeDir}/tokens" > /dev/null 2>&1 || fail "encrypt failed"
     rm "${includeDir}/tokens"
     echo 'Import these tokens in the app.' > "${includeDir}/tokens.age.note"
-    local archive; archive="${ newSecureArchive -C "${inputDir}" file1.txt -i "${keyFile}" -R "${pubFile}" -n test \
-        -o "${ makeTempDir; }" --include "${includeDir}" 2> /dev/null; }" || fail "archive failed"
+    local archive; archive="${ newSecureArchive -C "${inputDir}" file1.txt included -i "${keyFile}" -R "${pubFile}" \
+        -n test -o "${ makeTempDir; }" 2> /dev/null; }" || fail "archive failed"
     local destDir; destDir="${ makeTempDir; }"
     local output; output="${ valt decrypt -i "${keyFile}" -o "${destDir}" "${archive}" 2>&1; }" || fail "${output}"
     assertContains 'The archive includes these files' "${output}"

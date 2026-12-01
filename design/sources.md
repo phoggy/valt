@@ -15,18 +15,19 @@ knows only how to get its own data and put it back.
 
     valt backup [SOURCE...] [-i KEY] [-r RECIPIENT | -R FILE]... [-o DIR] [-n NAME] [-z ZONE]
     valt restore ARCHIVE [SOURCE...] [-i KEY] [-o DIR]
-    valt source list [PROJECT...]
+    valt sources [PROJECT...]
 
 - A SOURCE is named with its project, as a library is in `require`: `PROJECT/NAME`, e.g. `wardn/bitwarden`, is the
-  library `wardn/source-bitwarden`. valt's own need no project: `2fas` is `valt/2fas`.
+  library `wardn/source-bitwarden`. Just NAME will do when it is valt's own (`2fas` is `valt/2fas`), or else the
+  only source of that NAME in the installed projects (`bitwarden` is `wardn/bitwarden`); on restore, the only one in
+  the backup.
 - `valt backup` needs at least one source: those named, or else those in `VALT_BACKUP_SOURCES` (separated by spaces,
   e.g. `2fas wardn/bitwarden`). With neither, it fails and says how to name them. Naming sources replaces the list
   rather than adding to it.
 - `valt restore` restores every source in the archive, or only those named. A source whose project is not installed
   fails before anything is restored, saying which project to install.
-- `valt source list` shows the sources of the projects named, or else of valt and the projects in
-  `VALT_BACKUP_SOURCES`, with what each backs up (its Describe). There is no list of all installed projects to show (see
-  Finding sources).
+- `valt sources` shows the sources of the projects named, or else of every rayvn project found from the PATH
+  (see Finding sources), with what each backs up (its Describe).
 - A new source is made with `rayvn new backup-source NAME`, in a rayvn project (see Making a source).
 - `valt decrypt` recognizes a sources archive and offers `valt restore`, as it offers wardn today.
 
@@ -42,13 +43,14 @@ included files today, `BACKUP-included/`). A source that restores into a service
 
 Backup:
 
-1. **open**, for every source: logins, unlocking, checks, questions. valt asks for the key passphrase first, once.
-   Nothing is written yet, so a failure here leaves nothing behind.
-2. **collect**, for every source: each writes its data into its own directory in secure (RAM backed) temp storage,
+1. **open**, for every source: logins, unlocking, checks, questions. Nothing is written yet, so a failure here leaves
+   nothing behind.
+2. valt asks for the key passphrase, once, now that every source can be backed up.
+3. **collect**, for every source: each writes its data into its own directory in secure (RAM backed) temp storage,
    sized from the sources' estimates, and outputs a JSON summary for the manifest. If any source's collect fails, the
    backup fails: a recovery backup silently missing a source is worse than none.
-3. valt writes the manifest and creates one signed, encrypted archive.
-4. **close**, for every source opened, always, including after a failure: logout and cleanup.
+4. valt writes the manifest and creates one signed, encrypted archive.
+5. **close**, for every source opened, always, including after a failure: logout and cleanup.
 
 Restore:
 
@@ -176,9 +178,10 @@ valt has no kinds of source, only hooks; but most sources are one of two shapes:
   functions, which keep the newest export encrypted to your key, signed, in a store between backups
   (`~/valt-sources/PROJECT/NAME/`, where you can see it: it holds only encrypted, signed files), and collect copies it from
   there. `snapshotOpen` calls back the source's one extra hook, `Find`, which outputs the newest export's path (or
-  nothing), so it can use any logic, e.g. checking the file's contents. It asks whether to take a new export; then it
-  encrypts, signs and verifies it into the store, and deletes the unencrypted export and the older copy. It warns
-  about a stored export older than 90 days. On restore it is saved still encrypted to the key, with its signature
+  nothing), so it can use any logic, e.g. checking the file's contents. It asks whether to take a new export, and
+  fails, saying how to make one, if there is none to back up; collect then encrypts, signs and verifies a taken one
+  into the store (after the passphrase), and deletes the export and the older copy. It warns about a
+  stored export older than 90 days. On restore it is saved still encrypted to the key, with its signature
   checked, and the note says how to open it with `valt decrypt`.
 
 For example, the 2FAS source:
@@ -186,7 +189,7 @@ For example, the 2FAS source:
 ```bash
 source2FASDescribe() { echo "2FAS authenticator tokens"; }
 source2FASSettings() { sourceSetting passwordItem vault-item "Which vault item holds the export password?"; }
-source2FASFind()     { newestFile ~/Downloads/'*.2fas'; }    # where new exports appear
+source2FASFind()     { newestFile "${ downloadsDir; }"/'*.2fas'; } # where new exports appear
 source2FASOpen()     { snapshotOpen 2fas "$@"; }              # calls source2FASFind, asks, stores
 source2FASSize()     { snapshotSize 2fas; }
 source2FASCollect()  { snapshotCollect 2fas "$@"; }
@@ -217,10 +220,14 @@ check today, made general. A lookup never shows a secret, only where to find it.
 ## Finding sources
 
 - Source `PROJECT/NAME` is `lib/source-NAME.sh` in rayvn project PROJECT, loaded with `require 'PROJECT/source-NAME'`,
-  and nowhere else. rayvn.up already finds a project by name, from its executable on PATH, so rayvn needs no list of
-  installed projects, and valt keeps none: scanning PATH for projects would mean resolving every executable in it
-  (hundreds, in Homebrew's shared `bin`). The Homebrew formula and Nix flake install `lib/*.sh`, so no packaging
-  changes are needed.
+  and nowhere else. rayvn.up already finds a project by name, from its executable on PATH, so neither rayvn nor valt
+  keeps a list of installed projects. The Homebrew formula and Nix flake install `lib/*.sh`, so no packaging changes
+  are needed.
+- To list sources without being told the projects, rayvn's `listRayvnProjects` (rayvn/core) finds every rayvn project
+  from the PATH, without resolving each executable: for each PATH directory DIR, a checkout has `DIR/../rayvn.pkg`,
+  and an installed project `DIR/../share/NAME/rayvn.pkg` (Homebrew links each formula's `share` into its prefix, as a
+  Nix profile does). The first found of a name wins, as the PATH would find its command. The Claude guide's project
+  table uses it too, for checkouts only (`-c`).
 - A project that has only sources still needs an executable named after it on PATH, as every rayvn project does, e.g.
   one that runs its sources' checks.
 - Two projects can each have a source of the same NAME. But their hook functions would have the same names, so
@@ -246,7 +253,8 @@ docs should say so.
 - `FILE.include.json` → the manifest's source entry.
 - `VALT_INCLUDE_PATH`, `VALT_INCLUDE_MAX_AGE_DAYS`, `~/valt-includes`, `--include-default` → the snapshot source's store,
   `~/valt-sources/PROJECT/NAME/` (and an age warning per snapshot source).
-- `valt archive create --include` and `included/` stay as they are, for archives that are not backups.
+- `valt archive create --include` (released in valt 0.3.6) is removed, as sources do its job; `valt decrypt` and
+  `wardn restore` still show the `included/` files of archives made with it.
 
 None of the include work has been released, so nothing needs a migration, except the files already in your own
 include directory (move the newest into the 2fas store). The uncommitted include work was dropped when this design was
@@ -259,9 +267,10 @@ agreed; a patch of it is kept for reference outside the repo.
 3. rayvn: `rayvn new` finds templates in the `etc/templates/` of the projects the current project depends on (see Making a
    source), and suggested values in `rayvn/args` so that `rayvn new TYPE` still completes. Done 2026-11-27; released
    with valt and wardn (step 7), not before.
-4. `valt/source` and `valt/backup`, `valt backup`, `valt restore` and `valt source list`, the source templates, and the
+4. `valt/source` and `valt/backup`, `valt backup`, `valt restore` and `valt sources`, the source templates, and the
    `2fas` source. Tests use a test source. Written 2026-11-27; see Implementation notes.
-5. The Bitwarden source in wardn, `wardn backup` and `wardn restore` as wrappers, and restoring existing backups.
+5. The Bitwarden source in wardn, `wardn backup` and `wardn restore` as wrappers, and restoring existing backups. Written
+   2026-11-27, tested offline with a stand-in bw; see Implementation notes.
    Test with the dev account in `~/dev/profiles/wardn.profile`.
 6. Docs: valt and wardn READMEs, sites, and help.
 7. Release rayvn, then valt, then wardn.
@@ -303,3 +312,52 @@ Where step 4's code differs from, or adds to, the design above:
   `sourceProjectInstalled`, `snapshotRestoredFile` (for a note) and `compactTimeEpoch` (for Find).
 - **Manifest**: `backupVersion: "1.0"` (the archive's own `archiveVersion` is still the secure archive format's), with
   `restore` naming `valt restore` (so `valt decrypt` offers it, as for wardn) and `extract: "discouraged"`.
+- **Bitwarden's server** is not a setting (that would ask everyone for it): it is `https://vault.bitwarden.com`, or
+  `WARDN_SERVER_URL` (which `wardn -u` sets); a restore uses the server the backup records, unless that is set.
+- **Old wardn backups** (`wardn vault backup` manifests and legacy age tar files) are restored by `wardn restore` as
+  before, not by `valt restore`, which says it is not a valt backup; `valt decrypt` still offers wardn for them, as
+  their manifests say. `wardn restore` tells them apart by the manifest's kind.
+- **Lookup after Close**: the vault is logged out before the lookups, so the Bitwarden source remembers each restored
+  item's folder by name during Restore, and answers from that (names only, never a secret).
+- **wardn's code**: the Bitwarden CLI code moved from `bin/wardn` to `wardn/vault`, which the `wardn/bitwarden` source
+  (`lib/source-bitwarden.sh`) calls. `--include`, `--no-include`, `WARDN_INCLUDE_PATH` and
+  `WARDN_INCLUDE_MAX_AGE_DAYS` say they are no longer used, and point to `VALT_BACKUP_SOURCES`.
+- **Review fixes (step 5)**: without RAM backed storage, a backup or restore asks before putting unencrypted data on
+  disk (as wardn always did), and stops unless told to; a restore goes into `ARCHIVE-restored`, or `-restored-2` (and
+  so on) if that exists, so a backup can be restored again; `sourceBackupName` gives a restore's hooks the backup's
+  file name (for the vault's restore note); the Bitwarden source checks the CLI's version (with its 14 day soak) in
+  its Open, so `valt backup wardn/bitwarden` does too.
+- **`valt sources`** shows every rayvn project's sources by default, found with `listRayvnProjects` (see Finding
+  sources), rather than only valt's and those of the projects in `VALT_BACKUP_SOURCES`, so that a source can be found
+  without knowing its project. This adds a rayvn function, released with the rest in step 7.
+- **`valt sources`**, not `valt source list`: list was its only subcommand.
+- **The passphrase after open**: a backup asks for the key's passphrase once every source has opened, not first, so
+  that a source that cannot be backed up (e.g. no 2FAS export yet) fails before it is asked for. A snapshot source's
+  open now only finds and asks about a new export; its collect stores it, since that signs. `snapshotOpen -h HOW`
+  takes the source's text on how to make an export, shown when there is none or the stored one is old; the 2fas
+  source's names the app's menus, the password item and the downloads directory. A restore still asks first, as it
+  must decrypt the archive to see what is in it.
+- **The downloads directory**: snapshot sources look in rayvn's `downloadsDir` rather than `~/Downloads`: on Linux
+  that is `XDG_DOWNLOAD_DIR` (from the environment, or read from `~/.config/user-dirs.dirs`, whose folder names
+  desktops translate), else `~/Downloads`. `snapshotTransferHint` suggests AirDrop on macOS and a USB cable or KDE
+  Connect elsewhere, for how-to text and notes. `valt key-info --downloads` defaults to it too.
+- **`archive create --include` removed**: it was made so that a wardn backup could carry a 2FAS export, which sources
+  now do. Removed: `--include` and `--include-max-age` (in `newSecureArchive` and wardn's `newVaultBackup` too), the
+  checks that an included file is signed by and opens with the archive's key, and the manifest's `included` list and
+  the README's Included section. Kept: `showIncludedFiles`, so that `valt decrypt` and `wardn restore` still show the
+  included files of older archives and backups (which extract as ordinary files under `included/`). It can go once
+  those are no longer needed.
+- **Older exports**: an export found that is no newer than the stored copy is offered for deletion (yes with
+  `--yes`), rather than only warned about and left in Downloads, and deleted right after the question, in open: the
+  store has the same or newer, so nothing can be lost. A new export taken is deleted only once it is stored, in
+  collect.
+- **A header per source**: a backup asks for each source's unknown settings and opens it in turn, under a header of
+  its own (its Describe, and its name), so that all its questions and prompts are together; then "Backing Up" heads
+  the collect output, with each source's ✔ summary. A restore opens each under its header too, then "Restoring" heads
+  the restores, and "To Finish the Restore" the notes, as before.
+- **A spinner for collect and restore**: valt runs each Collect and Restore hook with a spinner ("Collecting
+  Bitwarden vault"), holding back what it outputs (stdout, stderr, and the terminal, where warnings and errors go);
+  then the line becomes the summary with a check mark at the end (a cross on failure), as elsewhere in rayvn, and what
+  the hook output is shown indented below it. If the hook ends the run (fail), an exit handler (run before the sources
+  are closed) puts the output back and shows it, with the error. So Collect and Restore must never ask: every question
+  is in Settings or Open, which the passphrase change already made true.

@@ -38,7 +38,7 @@ valtIn() {
 
 testLoads() {
     local home; home="${ makeTempDir; }"
-    local output; output="${ stripAnsi "${ valtIn "${home}" source list ${projectName} 2>&1; }"; }" || fail "${output}"
+    local output; output="${ stripAnsi "${ valtIn "${home}" sources ${projectName} 2>&1; }"; }" || fail "${output}"
     assertContains "${projectName}/${newName}" "${output}"
 }
 
