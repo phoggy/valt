@@ -38,14 +38,15 @@
 #     Close MODE          Logs out and cleans up. Must be safe to call after a failed or partial Open.
 #
 # Hooks tell valt things only with these helpers, never with output for valt to parse: sourceSetting,
-# sourceSettingValue, sourceEntry, sourceSummary, sourceEntryValue, sourceRestoreDir, sourceKeyFile and
-# sourceAssumeYes. Everything else a hook outputs is shown.
+# sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile
+# and sourceAssumeYes. Everything else a hook outputs is shown.
 #
 # Collect and Restore run with a spinner after "Collecting" or "Restoring" and what the source backs up, with what they
 # output (warnings too) held back; then the line becomes the source's summary and a check mark (or a cross if it
-# failed), with what they output shown below it, indented. So they must never ask a question (one would fail, rather
-# than wait unseen), nor show a spinner or move the cursor: they output plain lines only. Every question belongs in
-# Settings or Open, which may use spinners.
+# failed), with what they output shown below it as bullets. So they must never ask a question (one would fail, rather
+# than wait unseen), nor show a spinner or move the cursor: they output plain lines only, and show how far they have
+# got with sourceProgress, which updates the spinner's line. Every question belongs in Settings or Open, which may use
+# spinners.
 #
 # Sources run inside valt while it holds your key's passphrase, so only install projects you trust.
 #
@@ -317,6 +318,22 @@ sourceSummary() {
     _sourceSummaries[${_sourceCurrent}]="$1"
 }
 
+# ◇ For a source's Collect or Restore hook: shows how far it has got after its spinner's label, replacing the last
+#   progress shown, e.g. "Restoring Bitwarden vault: uploading attachments 12 of 40". Shown only while it runs, and only
+#   in a terminal; it is not held back, so it never appears below the summary. Keep it short enough for one line.
+#
+# · ARGS
+#
+#   text (string)  How far it has got; empty to show the label alone.
+
+sourceProgress() {
+    _assertInSourceHook sourceProgress
+    (( isInteractive )) && [[ -n ${_sourceHeldSpinner} ]] || return 0
+    local label="${_sourceHeldLabel}"
+    [[ -n ${1:-} ]] && label+=": $1"
+    updateSpinner _sourceHeldSpinner "${label}" # drawn by the spinner's process, so the held output is not touched
+}
+
 # ◇ Outputs a value from the running source's manifest entry (see sourceEntry): a number or boolean as text, JSON as
 #   compact JSON. Fails if it has none.
 #
@@ -451,13 +468,15 @@ _backupCreate() {
         _backupOpened+=("${source}")
         callSourceHook "${source}" Open backup || fail "source ${source}: could not open it"
     done
-    header "Backing Up"
+    header 1 "Backing Up"
+    _sourceHeldShown=0
     local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}" # forgotten on return
     prepareValtKey "${keyFile}"
 
     # Collect each into secure temp storage
 
     local size total=16
+    _sourceWaiting "Preparing secure storage" # sources' Size hooks (e.g. listing a vault) and a RAM disk take seconds
     for source in "${names[@]}"; do
         size="${ callSourceHook "${source}" Size; }" || fail "source ${source}: its size failed"
         [[ ${size} =~ ^[0-9]+$ ]] || fail "source ${source}: its Size is not a number of megabytes: '${size}'"
@@ -465,6 +484,7 @@ _backupCreate() {
     done
     local workDir
     _sourceSecureDir workDir $(( total * 3 )) "the data collected"
+    _sourceStopWaiting
 
     local dir description
     local -a entries=()
@@ -532,10 +552,12 @@ restoreSourceBackup() {
     _sourceKeyFile="${keyFile}"
     local archiveMb; archiveMb="${ du -sm "${archive}" | gawk '{ print $1 + 1 }'; }"
     local workDir
+    _sourceWaiting "Opening the backup" # a RAM disk, then decrypting it all, take seconds
     _sourceSecureDir workDir $(( archiveMb * 8 + 64 )) "the restored data" # the payload is compressed in the archive
     _backupManifest=''
     extractSecureArchive -i "${keyFile}" -o "${workDir}" --manifest-handler _backupReadManifest "${archive}" ||
         fail "could not open ${ tildePath "${archive}"; }"
+    _sourceStopWaiting
     [[ -n ${_backupManifest} ]] || fail "${ tildePath "${archive}"; } is not a valt backup: it has no manifest"
 
     # Which sources, and is each one's project installed?
@@ -576,7 +598,8 @@ restoreSourceBackup() {
         _backupOpened+=("${source}")
         callSourceHook "${source}" Open restore "${workDir}/sources/${source}" || fail "source ${source}: could not open it"
     done
-    header "Restoring"
+    header 1 "Restoring"
+    _sourceHeldShown=0
     for source in "${names[@]}"; do
         _sourceSummaries[${source}]=''
         _sourceRunHeld Restoring restored "${source}" Restore "${workDir}/sources/${source}" ||
@@ -620,38 +643,60 @@ _init_valt_source() {
     declare -g _backupCreated=''  # the path of the backup just made
     declare -g _sourceHeldSource=''      # the source whose Collect or Restore output is held (see _sourceRunHeld)
     declare -g _sourceHeldFile=''        # where it is held
+    declare -g _sourceHeldLabel=''       # its spinner's label, e.g. "Collecting Bitwarden vault" (see sourceProgress)
+    declare -g _sourceHeldSpinner=''     # its spinner's id
+    declare -g _sourceWaitSpinner=''     # the spinner _sourceWaiting started, if any
+    declare -gi _sourceHeldShown=0       # how many sources' held output has been shown, in this backup or restore
     declare -gi _sourceHeldOut _sourceHeldErr _sourceHeldTty # the output fds it replaced, to put back
     declare -gi _sourceHeldActive=0      # whether they are replaced now
     addExitHandler _sourceReleaseHeld    # before any source is closed (exit handlers run in the order added)
 }
 
-# Runs a source's Collect or Restore hook with a spinner after "VERB DESCRIPTION", holding back what it outputs
-# (stdout, stderr and the terminal, where warnings and errors go: such hooks never ask, so a question fails rather than
-# waiting unseen); then replaces the line with the source's summary (else DONE) and a check mark, or a cross if the hook
-# failed, and shows what it output, indented. If the hook ends the run (fail), _sourceReleaseHeld does that on exit.
+# Runs a source's Collect or Restore hook with a spinner after "VERB DESCRIPTION" (which sourceProgress adds to),
+# holding back what it outputs (stdout, stderr and the terminal, where warnings and errors go: such hooks never ask, so
+# a question fails rather than waiting unseen); then replaces the line with the source's summary (else DONE) and a
+# check mark, or a cross if the hook failed, and shows what it output, as bullets. If the hook ends the run (fail),
+# _sourceReleaseHeld does that on exit.
 # Args: verb done source hook args...
 
 _sourceRunHeld() {
     local verb="$1" done="$2" source="$3"
     shift 3
     local description; description="${ callSourceHook "${source}" Describe; }"
-    local spinnerId result
-    startSpinner spinnerId "${verb} ${description}"
+    local result
+    _sourceHeldLabel="${verb} ${description}"
+    _sourceHeldSpinner='' # startSpinner sets it only when interactive
+    startSpinner _sourceHeldSpinner "${_sourceHeldLabel}"
     _sourceHeldFile="${ makeTempFile 'source-output-XXXXXX'; }" || fail
     _sourceHeldSource="${source}"
-    exec {_sourceHeldOut}>&1 {_sourceHeldErr}>&2 {_sourceHeldTty}>&"${ttyFd}"
-    exec >> "${_sourceHeldFile}" 2>&1
-    eval "exec ${ttyFd}>> \"\${_sourceHeldFile}\""
-    _sourceHeldActive=1
+    _sourceHoldOutput
     callSourceHook "${source}" "$@"
     result=$?
     _sourceRestoreHeld
-    (( isInteractive )) && { stopSpinner -n spinnerId ''; eraseCurrentLine; }
+    _sourceStopHeldSpinner
     _sourceShowHeld ${result} "${description}" "${done}"
     return ${result}
 }
 
-# Puts back the output fds _sourceRunHeld replaced, if it has.
+# Replaces the output fds (stdout, stderr and the terminal) with the held output file, saving them to put back.
+
+_sourceHoldOutput() {
+    exec {_sourceHeldOut}>&1 {_sourceHeldErr}>&2 {_sourceHeldTty}>&"${ttyFd}"
+    exec >> "${_sourceHeldFile}" 2>&1
+    eval "exec ${ttyFd}>> \"\${_sourceHeldFile}\""
+    _sourceHeldActive=1
+}
+
+# Stops the held source's spinner, if it has one, and erases its line. The output fds must be put back.
+
+_sourceStopHeldSpinner() {
+    (( isInteractive )) && [[ -n ${_sourceHeldSpinner} ]] || return 0
+    stopSpinner -n _sourceHeldSpinner ''
+    eraseCurrentLine
+    _sourceHeldSpinner=''
+}
+
+# Puts back the output fds _sourceHoldOutput replaced, if it has.
 
 _sourceRestoreHeld() {
     (( _sourceHeldActive )) || return 0
@@ -661,19 +706,26 @@ _sourceRestoreHeld() {
     exec {_sourceHeldOut}>&- {_sourceHeldErr}>&- {_sourceHeldTty}>&-
 }
 
-# Shows the held source's summary line (✔, or ✘ with "failed" if result is not 0), then what its hook output,
-# indented, without blank lines; and forgets it. Args: result description done
+# Shows the held source's summary line (✔, or ✘ with "failed" if result is not 0), after a blank line if another
+# source's was shown before it (see _sourceHeldShown); then, after a blank line, each line its hook output as a bullet,
+# without blank lines; and forgets it. Args: result description done
 
 _sourceShowHeld() {
     local result=$1 description="$2" done="$3" line
+    local -a lines=()
+    (( _sourceHeldShown++ )) && echo
     if (( result == 0 )); then
         show bold "${description}" glue ":" "${_sourceSummaries[${_sourceHeldSource}]:-${done}}" "${successCheckMark}"
     else
         show bold "${description}" glue ":" "failed" "${errorCrossMark}"
     fi
     while IFS= read -r line; do
-        [[ -n ${ stripAnsi "${line}"; } ]] && echo "    ${line}"
+        [[ -n ${ stripAnsi "${line}"; } ]] && lines+=("${line}")
     done < "${_sourceHeldFile}"
+    if (( ${#lines[@]} )); then
+        echo
+        for line in "${lines[@]}"; do echo "  • ${line}"; done
+    fi
     rm -f "${_sourceHeldFile}"
     _sourceHeldSource=''
     _sourceHeldFile=''
@@ -685,6 +737,7 @@ _sourceShowHeld() {
 _sourceReleaseHeld() {
     [[ -n ${_sourceHeldSource} ]] || return 0
     _sourceRestoreHeld
+    _sourceHeldSpinner='' # rayvn/spinner's exit handler, added before this one, has already stopped it
     (( isInteractive )) && eraseCurrentLine
     _sourceShowHeld 1 "${ callSourceHook "${_sourceHeldSource}" Describe; }" ''
 }
@@ -697,10 +750,26 @@ _sourceSecureDir() {
     local _ssdSize=$2 _ssdWhat="$3" _ssdIsRam _ssdChoice
     makeSecureTempDir _ssdDirRef _ssdIsRam "${_ssdSize}"
     (( _ssdIsRam )) && return 0
+    _sourceStopWaiting # before asking
     warn "Could not create secure RAM backed temp storage for ${_ssdWhat}, which is not encrypted."
     show "   It would be on disk and deleted on exit, but deleted files may still be recoverable." nl
     confirm "Do you want to continue?" no yes _ssdChoice || fail "stopped: no RAM backed storage"
     (( _ssdChoice == 1 )) || fail "stopped: no RAM backed storage"
+}
+
+# Starts a spinner after the label, for steps that take seconds without showing anything (making secure storage, say),
+# so that valt does not seem stuck; _sourceStopWaiting erases it. Args: label
+
+_sourceWaiting() {
+    _sourceWaitSpinner='' # startSpinner sets it only when interactive
+    startSpinner _sourceWaitSpinner "$1"
+}
+
+_sourceStopWaiting() {
+    (( isInteractive )) && [[ -n ${_sourceWaitSpinner} ]] || return 0
+    stopSpinner -n _sourceWaitSpinner ''
+    eraseCurrentLine
+    _sourceWaitSpinner=''
 }
 
 # Fails unless a source's hook is running. Args: helperName
@@ -747,7 +816,7 @@ _sourceFindPrefix() {
 # Shows a source's header, which its settings questions and Open's prompts and output follow. Args: name
 
 _sourceHeader() {
-    header "Preparing ${ callSourceHook "$1" Describe; }" dim "$1"
+    header 1 "Preparing ${ callSourceHook "$1" Describe; }" dim "$1"
 }
 
 # Asks for each declared setting of the given sources that is not saved yet, and saves the answers; then sets every
@@ -904,7 +973,7 @@ _backupShowNotes() {
 
 _backupShowLookups() {
     local -n _bslNamesRef=$1
-    local id name kind value source answer found
+    local id name kind value source answer found shown=0
     for id in "${_sourceSettingOrder[@]}"; do
         name="${id%%$'\t'*}"
         memberOf "${name}" _bslNamesRef || continue
@@ -915,11 +984,12 @@ _backupShowLookups() {
         for source in "${_bslNamesRef[@]}"; do
             answer="${ callSourceHook "${source}" Lookup "${kind}" "${value}"; }" || continue
             [[ -n ${answer} ]] || continue
+            (( shown++ )) || echo # apart from the notes
             show "'${value}'" glue ":" "${answer}" "${successCheckMark}"
             found=1
             break
         done
-        (( found )) || warn "No restored source knows where '${value}' (${kind}, for ${name}) is."
+        (( found )) || { (( shown++ )) || echo; warn "No restored source knows where '${value}' (${kind}, for ${name}) is."; }
     done
     return 0
 }

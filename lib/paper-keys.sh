@@ -244,7 +244,7 @@ _askPaperKeyQuestion() {
             if (( days == 0 )); then
                 show nl "OK, I'll ask again the next time you use valt."
             else
-                show nl "OK, I'll ask again the next time you use valt after ${ _countOf ${days} day; }."
+                show nl "OK, I'll ask again the next time you use valt after ${ plural ${days} day; }."
             fi
             ;;
     esac
@@ -266,13 +266,6 @@ _askReminderDays() {
         fi
         warn "Please enter a whole number of days."
     done
-}
-
-# Prints the count and noun, adding an 's' unless the count is 1, e.g. '1 day', '7 days'.
-
-_countOf() {
-    local count=$1 noun="$2"
-    (( count == 1 )) && echo "${count} ${noun}" || echo "${count} ${noun}s"
 }
 
 # Sets the named vars to the paper key's state ('new', 'printed', 'noted' (the passphrase, or where to find it, is on the

@@ -28,6 +28,7 @@ main() {
     testBadEntryValue
     testBackupVarNotShadowed
     testListSourcesNotShadowed
+    testSnapshotAge
 
     return 0
 }
@@ -67,6 +68,7 @@ sourceThingSize()     { echo 1; }
 sourceThingCollect()  {
     _thingLog collect || return 1
     echo "Counting the things"
+    sourceProgress "counted 3"
     [[ ${THING_FAIL:-} == reserved ]] && sourceEntry name oops
     echo "data for ${ sourceSettingValue label; }" > "$1/thing.txt"
     [[ ${THING_FAIL:-} == badnumber ]] && sourceEntry -n count many
@@ -78,6 +80,7 @@ sourceThingCollect()  {
 }
 sourceThingRestore()  {
     _thingLog restore || return 1
+    sourceProgress "restoring 3"
     cp "$1/thing.txt" "${ sourceRestoreDir; }/" || return 1
     sourceSummary "${ sourceEntryValue count; } things back"
 }
@@ -145,7 +148,8 @@ testBackupAndRestore() {
     local log="${home}/thing.log"
     local output; output="${ THING_LOG="${log}" valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" 2>&1; }" ||
         fail "${output}"
-    assertContains $'Things: 3 things ✔\n    Counting the things' "${ stripAnsi "${output}"; }" "the summary, then what Collect output"
+    assertContains $'Things: 3 things ✔\n\n  • Counting the things' "${ stripAnsi "${output}"; }" "the summary, then what Collect output"
+    [[ ${output} != *"counted 3"* ]] || fail "progress is shown only in a terminal, and never held: ${output}"
     local backup; backup="${ theBackup "${dir}"; }"
     assertFile "${backup}.pub"
     assertEqual $'open backup\ncollect\nclose backup' "${ cat "${log}"; }" "the phases, in order"
@@ -157,6 +161,7 @@ testBackupAndRestore() {
     output="${ stripAnsi "${output}"; }"
     assertEqual 'data for blue' "${ cat "${out}/srcproj/thing/thing.txt"; }"
     assertContains "Things: 3 things back" "${output}"
+    [[ ${output} != *"restoring 3"* ]] || fail "progress is shown only in a terminal, and never held: ${output}"
     assertContains "Count the 3 things." "${output}"
     [[ ${ head -n 1 "${log}"; } == "open restore "*/sources/srcproj/thing ]] ||
         fail "restore must open with its part: ${ head -n 1 "${log}"; }"
@@ -218,8 +223,10 @@ testBackup2fas() {
     assertEqual 'newest tokens' "${ decrypt -i "${keyFile}" "${stored}"; }"
     [[ -z ${ find "${home}/Downloads" -name '*.2fas'; } ]] || fail "every export found must be deleted"
     output="${ stripAnsi "${output}"; }"
-    assertContains "Will store and back up the new export ~/Downloads/2fas-backup-20261119130716.2fas" "${output}"
+    assertContains "The new export ~/Downloads/2fas-backup-20261119130716.2fas" "${output}"
     assertContains "2FAS authenticator tokens: the export from 2026-11-19_13.07.16_UTC" "${output}"
+    assertContains $'  • Deleted the export ~/Downloads/2fas-backup-20261119130716.2fas\n\nThings: 3 things ✔\n\n  • Counting' \
+        "${output}" "the 2FAS bullets, then a blank line before the next source"
 
     local backup; backup="${ theBackup "${dir}"; }"
     local out="${dir}/out"
@@ -230,10 +237,10 @@ testBackup2fas() {
     assertFile "${restored}"
     assertEqual 'newest tokens' "${ decrypt -i "${keyFile}" "${restored}"; }"
     verifyFileSignature "${keyFile}" "${restored}" || fail "the restored export's signature must verify"
-    assertContains "Will restore the export from 2026-11-19_13.07.16_UTC" "${output}"
+    assertContains "The export from 2026-11-19_13.07.16_UTC" "${output}"
     assertContains "valt decrypt 2fas-2026-11-19_13.07.16_UTC.2fas.age" "${output}"
     assertContains "in the password manager item '2FAS export'" "${output}"
-    assertContains "'2FAS export': in the folder Recovery" "${output}"
+    assertContains $'\n\n'"'2FAS export': in the folder Recovery" "${output}" "apart from the notes above"
 }
 
 # With no export stored or found, the backup fails, saying how to make one, before the passphrase is asked for (none is
@@ -265,7 +272,7 @@ testBackup2fasKeepsStored() {
     assertFile "${first}"
     local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }" ||
         fail "second backup failed: ${output}"
-    assertContains "Will back up the stored export from 2026-10-01_09.00.00_UTC" "${ stripAnsi "${output}"; }"
+    assertContains "The stored export from 2026-10-01_09.00.00_UTC" "${ stripAnsi "${output}"; }"
     assertFile "${first}"
 
     echo 'second' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
@@ -463,7 +470,7 @@ testBadEntryValue() {
         fail "a bad number must fail"
     output="${ stripAnsi "${output}"; }"
     assertContains "Things: failed ✘" "${output}" "shown, with what it output, when its hook ends the run"
-    assertContains "    Counting the things" "${output}"
+    assertContains "  • Counting the things" "${output}"
     assertContains "count is not a number: 'many'" "${output}"
 }
 
@@ -497,5 +504,14 @@ testListSourcesNotShadowed() {
     memberOf 'srcproj/thing' found || fail "listSources must list srcproj/thing: ${found[*]}"
 }
 
-source rayvn.up 'rayvn/test' 'valt/keys' 'valt/decrypt' 'valt/sign' 'valt/archive' 'valt/source'
+testSnapshotAge() {
+    assertEqual '1 day old' "${ _snapshotAge $(( EPOCHSECONDS - 86400 - 60 )); }"
+    assertEqual '3 days old' "${ _snapshotAge $(( EPOCHSECONDS - 3 * 86400 )); }"
+    assertEqual '1 hour old' "${ _snapshotAge $(( EPOCHSECONDS - 3600 )); }"
+    assertEqual '5 hours old' "${ _snapshotAge $(( EPOCHSECONDS - 5 * 3600 )); }"
+    assertEqual '1 minute old' "${ _snapshotAge $(( EPOCHSECONDS - 60 )); }"
+    assertEqual '0 minutes old' "${ _snapshotAge ${EPOCHSECONDS}; }"
+}
+
+source rayvn.up 'rayvn/test' 'valt/keys' 'valt/decrypt' 'valt/sign' 'valt/archive' 'valt/source' 'valt/snapshot'
 main "$@"

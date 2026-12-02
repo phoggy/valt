@@ -53,16 +53,16 @@ snapshotOpen() {
         local file; file="${ sourceEntryValue file; }" || fail
         assertFile "${part}/${file}" "${ sourceName; }'s export"
         local epoch; epoch="${ _snapshotIsoEpoch "${ sourceEntryValue exported; }"; }"
-        show "Will restore the export from" bold "${ _snapshotTimeStamp "${epoch}"; }" dim "(${ _snapshotAge "${epoch}"; })" \
-             glue "."
+        show "The export from" bold "${ _snapshotTimeStamp "${epoch}"; }" dim "(${ _snapshotAge "${epoch}"; })" \
+             "will be restored."
         return 0
     fi
     local name; name="${ sourceName; }"
     _snapshotFindExport "${name}"
     if [[ -v _snapshotTaken[${name}] ]]; then # a new export, which Collect stores
         local takenEpoch=${_snapshotTakenEpoch[${name}]}
-        show "Will store and back up the new export" blue "${ tildePath "${_snapshotTaken[${name}]}"; }" \
-             dim "(${ _snapshotAge "${takenEpoch}"; })" glue "."
+        show "The new export" blue "${ tildePath "${_snapshotTaken[${name}]}"; }" \
+             dim "(${ _snapshotAge "${takenEpoch}"; })" "will be stored and backed up."
         return 0
     fi
     local stored; stored="${ _snapshotStored; }"
@@ -71,8 +71,8 @@ snapshotOpen() {
     [[ -n ${stored} ]] || fail "${name}: there is no export of ${description} to back up yet." nl "${how}" nl \
         "Then run the backup again."
     local storedEpoch; storedEpoch="${ _snapshotFileEpoch "${stored}"; }"
-    show "Will back up the stored export from" bold "${ _snapshotTimeStamp "${storedEpoch}"; }" \
-         dim "(${ _snapshotAge "${storedEpoch}"; })" glue "."
+    show "The stored export from" bold "${ _snapshotTimeStamp "${storedEpoch}"; }" \
+         dim "(${ _snapshotAge "${storedEpoch}"; })" "will be backed up."
     local days=$(( (EPOCHSECONDS - storedEpoch) / 86400 ))
     (( days > _snapshotMaxAgeDays )) &&
         warn "The ${description} export is ${days} days old: if they have changed since, make a new one." glue "${how}"
@@ -365,10 +365,10 @@ _snapshotTouchTime() {
 _snapshotAge() {
     local seconds=$(( EPOCHSECONDS - $1 ))
     if (( seconds < 3600 )); then
-        echo "$(( seconds / 60 )) minutes old"
+        echo "${ plural $(( seconds / 60 )) minute; } old"
     elif (( seconds < 86400 )); then
-        echo "$(( seconds / 3600 )) hours old"
+        echo "${ plural $(( seconds / 3600 )) hour; } old"
     else
-        echo "$(( seconds / 86400 )) days old"
+        echo "${ plural $(( seconds / 86400 )) day; } old"
     fi
 }

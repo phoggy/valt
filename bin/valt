@@ -1507,8 +1507,8 @@ passCheckCmd() {
         0) show success "Not found in any known breach." ;;
         1) fail "Unable to check for breaches: ${ _curlErrorMessage "${apiError}"; }" ;;
         2)
-            local plural='es'; (( breachCount == 1 )) && plural=''
-            show error "Found in ${ printf "%'d" "${breachCount}"; } breach${plural}." "Do not use it."
+            show error "Found in ${ printf "%'d" "${breachCount}"; } ${ plural -n "${breachCount}" breach breaches; }." \
+                "Do not use it."
             return 1
             ;;
     esac
@@ -2118,9 +2118,7 @@ keyInfoCmd() {
 # Outputs a number of minutes, e.g. '1 minute', '60 minutes' (less than one is shown as seconds).
 
 _countOfMinutes() {
-    local minutes=$1
-    if (( minutes == 1 )); then echo "1 minute"; elif (( minutes > 1 )); then echo "${minutes} minutes"
-    else echo "a few seconds"; fi
+    (( $1 >= 1 )) && plural $1 minute || echo "a few seconds"
 }
 
 # Removes the key info page's temp dir (an exit handler, so that it also happens on Ctrl-C).

@@ -210,9 +210,8 @@ passwordStrength() {
         local apiErrorMessage; apiErrorMessage=${ _curlErrorMessage "${_apiError}"; }
         _breachSummary="${ show warning "unable to check for breaches:" italic "${apiErrorMessage}" ; }"
     elif (( _breached == 2 )); then
-        local end=; (( _breachCount > 1 )) && end='es'
         local breachCountText; breachCountText="${ printf "%'d" "${_breachCount}"; }"
-        _breachSummary="${ show error "present in ${breachCountText} breach${end}"; }"
+        _breachSummary="${ show error "present in ${breachCountText} ${ plural -n "${_breachCount}" breach breaches; }"; }"
     fi
     _breachInfo="${ show "See" blue "https://haveibeenpwned.com/Passwords" "for more on password breaches."; }"
     _sourcesInfo="${ show "See" blue "https://github.com/phoggy/mrld#methodology-and-sources" "for how these estimates are calculated."; }"

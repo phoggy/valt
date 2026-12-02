@@ -5,7 +5,8 @@
 # lowercase letters and digits only, or valt will not use it. As made, a snapshot source
 # (see Snapshot sources in valt/snapshot), for data you export by hand: fill in Describe, Find and Note, and Settings if
 # it needs any; replace any other hook's call to do that step differently (Collect and Restore must never ask a
-# question or show a spinner: valt shows one, and holds back their output). Try it with:
+# question or show a spinner: valt shows one, and holds back their output; they can add to its line with
+# sourceProgress). Try it with:
 #
 #     valt sources ${projectName}
 #     valt backup ${projectName}/${newName}

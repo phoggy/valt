@@ -358,6 +358,21 @@ Where step 4's code differs from, or adds to, the design above:
 - **A spinner for collect and restore**: valt runs each Collect and Restore hook with a spinner ("Collecting
   Bitwarden vault"), holding back what it outputs (stdout, stderr, and the terminal, where warnings and errors go);
   then the line becomes the summary with a check mark at the end (a cross on failure), as elsewhere in rayvn, and what
-  the hook output is shown indented below it. If the hook ends the run (fail), an exit handler (run before the sources
+  the hook output is shown below it. If the hook ends the run (fail), an exit handler (run before the sources
   are closed) puts the output back and shows it, with the error. So Collect and Restore must never ask: every question
   is in Settings or Open, which the passphrase change already made true.
+- **Progress during collect and restore**: holding the output hid how far a long hook had got (a Bitwarden restore
+  uploads attachments for minutes). A hook calls `sourceProgress TEXT` to show it after the spinner's label
+  ("Restoring Bitwarden vault: uploading attachments 12 of 40"). It calls rayvn's `updateSpinner`, whose process
+  redraws the label in place (stopping and starting the spinner instead flashed the cursor at each step, since the
+  spinner shows it when the last one stops), so the held output is not touched; it does nothing when not interactive. wardn's `exportVault` and `restoreVault` take
+  `-p FUNCTION` (instead of `-q`), calling it with each step and count where they would otherwise show a spinner or
+  progress line; the bitwarden source passes `sourceProgress`. Output stays held, so the summary line and what is
+  shown below it are unchanged.
+- **Layout of held output**: the summary line is flush, and what the hook output follows it after a blank line, each
+  line as a bullet ("  • Uploaded 40 attachments"); a blank line separates sources. In `-p` mode wardn's step lines
+  drop their ". ✔", so the summary is the only line with a check mark.
+- **No silent pauses**: after the passphrase, a backup runs the sources' Size hooks (Bitwarden's lists the vault,
+  starting bw) and makes a RAM disk (1–2s on macOS), and a restore makes one and decrypts the backup; each showed
+  nothing for seconds. A spinner ("Preparing secure storage", "Opening the backup") now covers them, erased when done,
+  and stopped first if valt has to ask about storage on disk.
