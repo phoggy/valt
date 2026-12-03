@@ -200,7 +200,7 @@ listSources() {
             if [[ ${_lsShort} =~ ^[a-z0-9]+$ ]]; then
                 _lsFound+=("${_lsProject}/${_lsShort}")
             else
-                warn "${ tildePath "${_lsFile}"; } is not a source: a source's NAME is lowercase letters and digits"
+                warn "not a source, since a source's NAME is lowercase letters and digits:" path "${_lsFile}"
             fi
         done
     done
@@ -356,7 +356,7 @@ sourceRestoreDir() {
     _assertInSourceHook sourceRestoreDir
     [[ -n ${_sourceRestoreRoot} ]] || fail "source ${_sourceCurrent}: not restoring"
     local dir="${_sourceRestoreRoot}/${_sourceCurrent}"
-    [[ -d ${dir} ]] || mkdir -p -m 700 "${dir}" || fail "could not make ${ tildePath "${dir}"; }"
+    [[ -d ${dir} ]] || mkdir -p -m 700 "${dir}" || fail "could not make" path "${dir}"
     echo "${dir}"
 }
 
@@ -556,9 +556,9 @@ restoreSourceBackup() {
     _sourceSecureDir workDir $(( archiveMb * 8 + 64 )) "the restored data" # the payload is compressed in the archive
     _backupManifest=''
     extractSecureArchive -i "${keyFile}" -o "${workDir}" --manifest-handler _backupReadManifest "${archive}" ||
-        fail "could not open ${ tildePath "${archive}"; }"
+        fail "could not open" path "${archive}"
     _sourceStopWaiting
-    [[ -n ${_backupManifest} ]] || fail "${ tildePath "${archive}"; } is not a valt backup: it has no manifest"
+    [[ -n ${_backupManifest} ]] || fail "not a valt backup, since it has no manifest:" path "${archive}"
 
     # Which sources, and is each one's project installed?
 
@@ -611,7 +611,7 @@ restoreSourceBackup() {
 
     _backupShowNotes "${workDir}" names
     _backupShowLookups names
-    [[ -d ${destDir} ]] && show nl "Restored files are in" blue "${ tildePath "${destDir}"; }"
+    [[ -d ${destDir} ]] && show nl "Restored files are in" path "${destDir}"
     return 0
 }
 
@@ -715,9 +715,9 @@ _sourceShowHeld() {
     local -a lines=()
     (( _sourceHeldShown++ )) && echo
     if (( result == 0 )); then
-        show bold "${description}" glue ":" "${_sourceSummaries[${_sourceHeldSource}]:-${done}}" "${successCheckMark}"
+        show bold literal "${description}" glue ":" "${_sourceSummaries[${_sourceHeldSource}]:-${done}}" "${successCheckMark}"
     else
-        show bold "${description}" glue ":" "failed" "${errorCrossMark}"
+        show bold literal "${description}" glue ":" "failed" "${errorCrossMark}"
     fi
     while IFS= read -r line; do
         [[ -n ${ stripAnsi "${line}"; } ]] && lines+=("${line}")
@@ -824,7 +824,7 @@ _sourceHeader() {
 
 _sourceAskSettings() {
     local settingsFile; settingsFile="${ configDirPath -p valt "${_sourceSettingsFileName}"; }"
-    [[ -f ${settingsFile} ]] || echo '{}' > "${settingsFile}" || fail "could not write ${settingsFile}"
+    [[ -f ${settingsFile} ]] || echo '{}' > "${settingsFile}" || fail "could not write" path "${settingsFile}"
     local -A wanted=()
     local name
     for name in "$@"; do wanted[${name}]=1; done
@@ -835,19 +835,19 @@ _sourceAskSettings() {
         key="${id#*$'\t'}"
         [[ -v wanted[${name}] ]] || continue
         value="${ jq -r --arg s "${name}" --arg k "${key}" '.[$s][$k] // empty' "${settingsFile}"; }" ||
-            fail "could not read ${ tildePath "${settingsFile}"; }"
+            fail "could not read" path "${settingsFile}"
         if [[ -z ${value} ]]; then
             require 'rayvn/prompt'
             request "${_sourceSettingQuestions[${id}]}" value false 300 || fail "cancelled: no backup was made"
             [[ -n ${value} ]] || fail "${name}: an answer is needed: ${_sourceSettingQuestions[${id}]}"
             saved="${ jq --arg s "${name}" --arg k "${key}" --arg v "${value}" '.[$s][$k] = $v' "${settingsFile}"; }" ||
-                fail "could not update ${ tildePath "${settingsFile}"; }"
-            printf '%s\n' "${saved}" > "${settingsFile}" || fail "could not write ${ tildePath "${settingsFile}"; }"
+                fail "could not update" path "${settingsFile}"
+            printf '%s\n' "${saved}" > "${settingsFile}" || fail "could not write" path "${settingsFile}"
             changed=1
         fi
         _sourceSettingValues[${id}]="${value}"
     done
-    (( changed )) && show nl "Saved the answers in" blue "${ tildePath "${settingsFile}"; }" \
+    (( changed )) && show nl "Saved the answers in" path "${settingsFile}" \
         glue ", to use next time (edit it to change one)." nl
     return 0
 }
@@ -938,7 +938,7 @@ _backupWriteManifest() {
             extract: "discouraged",
             restore: {args: ["restore", "{archive}", "-i", "{identity}"], nix: $nix, brew: "rayvn-central/tap/valt"},
             sources: .
-        }' > "${manifestFile}" || fail "could not write ${manifestFile}"
+        }' > "${manifestFile}" || fail "could not write" path "${manifestFile}"
     # lint-skip-end
 }
 
@@ -963,7 +963,7 @@ _backupShowNotes() {
         (( shown )) || header "To Finish the Restore"
         shown=1
         show nl bold "${ callSourceHook "${source}" Describe; }" dim "(${source})" nl
-        while IFS= read -r line; do show "    " "${line}"; done <<< "${note%$'\n'}"
+        while IFS= read -r line; do show "    " literal "${line}"; done <<< "${note%$'\n'}"
     done
     return 0
 }

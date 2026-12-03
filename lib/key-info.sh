@@ -66,7 +66,7 @@ newKeyInfoPage() {
         printf '%s' "${html%%"${fontsPlaceholder}"*}"
         _keyInfoFontsStyle
         printf '%s\n' "${html#*"${fontsPlaceholder}"}"
-    } > "${_nkipPageFile}" || fail "could not write ${_nkipPageFile}"
+    } > "${_nkipPageFile}" || fail "could not write" path "${_nkipPageFile}"
     _nkipResultRef="${_nkipPageFile}"
     _nkipKeysRef="${id} ${encryptionKey} ${macKey}"
 }
@@ -101,7 +101,7 @@ newKeyInfoDraft() {
                      {type: "address", value: "<postal address>"}]}] end
         | if (.notes | length) > 0 then . else
               .notes = ["<optional: anything else the reader should know, e.g. where to find the passphrase>"] end
-    ' <<< "${existing:-{\}}" > "${draftFile}" || fail "could not write ${draftFile}"
+    ' <<< "${existing:-{\}}" > "${draftFile}" || fail "could not write" path "${draftFile}"
 }
 
 # ◇ Tidies a key info file edited by hand, as the page does on save: placeholders left in (values in angle brackets,
@@ -121,8 +121,8 @@ tidyKeyInfoDraft() {
                      | select(if .name | text then true else .ways | length > 0 end)]
         | if .notes | type == "array" then .notes = [.notes[] | select(type != "string" or text)] else . end
         | if (.authorShortName // "") | text then . else del(.authorShortName) end
-    ' "${draftFile}"; }" || fail "could not read ${draftFile}"
-    printf '%s\n' "${tidy}" > "${draftFile}" || fail "could not write ${draftFile}"
+    ' "${draftFile}"; }" || fail "could not read" path "${draftFile}"
+    printf '%s\n' "${tidy}" > "${draftFile}" || fail "could not write" path "${draftFile}"
 }
 
 # ◇ Writes the guide to keys and passphrases for valt's web site (a Jekyll page): the key info page's explanatory tabs
@@ -154,16 +154,16 @@ writeKeyInfoGuide() {
             }
             print
         }
-    ' "${_keyInfoPageFile}"; }" || fail "could not read ${_keyInfoPageFile}"
+    ' "${_keyInfoPageFile}"; }" || fail "could not read" path "${_keyInfoPageFile}"
     # lint-skip-end
     [[ ${panels} == *'id="understand"'*'id="strength"'*'id="detail"'* ]] \
-        || fail "the key info page's tabs were not found in ${_keyInfoPageFile}"
+        || fail "the key info page's tabs were not found in" path "${_keyInfoPageFile}"
     ensureDir "${ dirName "${outputFile}"; }"
     {
         cat "${_keyInfoGuideHead}" || fail
         printf '%s\n' "${panels}"
         cat "${_keyInfoGuideTail}" || fail
-    } > "${outputFile}" || fail "could not write ${outputFile}"
+    } > "${outputFile}" || fail "could not write" path "${outputFile}"
 }
 
 # ◇ Decrypts the key info page's download, written with the one-time keys from newKeyInfoPage, into a file for
@@ -279,7 +279,7 @@ importKeyInfo() {
     local jsonFile="$1" keyInfoFile="$2"
     assertFile "${jsonFile}"
     jq -e "${_keyInfoJq}"' isValidDownload' "${jsonFile}" > /dev/null 2>&1 \
-        || fail "${ tildePath "${jsonFile}"; } is not valid key info"
+        || fail "not valid key info:" path "${jsonFile}"
     local existing='{}'
     [[ -f ${keyInfoFile} ]] && existing="${ jq -c 'if type == "object" then . else {} end' "${keyInfoFile}" 2> /dev/null; }"
     local temp="${keyInfoFile}.new"
@@ -289,7 +289,7 @@ importKeyInfo() {
                       + {contacts, notes})
         + ($existing | del(.greeting, .closing, .author, .authorShortName, .contacts, .notes))
     ' "${jsonFile}" > "${temp}" || fail "could not write ${temp}"
-    chmod 600 "${temp}" && mv "${temp}" "${keyInfoFile}" || fail "could not write ${keyInfoFile}"
+    chmod 600 "${temp}" && mv "${temp}" "${keyInfoFile}" || fail "could not write" path "${keyInfoFile}"
 }
 
 # ◇ Outputs the key info file's values as compact JSON with sorted keys, or nothing if it does not exist, so that two
@@ -347,13 +347,13 @@ migrateLegacyKeyInfo() {
     local keyInfoFile="$1"
     local legacyFile; legacyFile="${ dirName "${keyInfoFile}"; }/key.info"
     [[ -f ${keyInfoFile} || ! -f ${legacyFile} || ${keyInfoFile} == "${legacyFile}" ]] && return 0
-    local json; json="${ _legacyKeyInfoJson "${legacyFile}"; }" || fail "could not convert ${ tildePath "${legacyFile}"; }"
+    local json; json="${ _legacyKeyInfoJson "${legacyFile}"; }" || fail "could not convert" path "${legacyFile}"
     local temp="${keyInfoFile}.new"
     jq . <<< "${json}" > "${temp}" && chmod 600 "${temp}" && mv "${temp}" "${keyInfoFile}" \
-        || fail "could not write ${keyInfoFile}"
-    mv "${legacyFile}" "${legacyFile}.bak" || fail "could not rename ${ tildePath "${legacyFile}"; }"
-    show "Converted" bold "${ tildePath "${legacyFile}"; }" "to" bold "${ tildePath "${keyInfoFile}"; }" \
-         glue "; the old file is now" bold "${ tildePath "${legacyFile}.bak"; }" glue "." >&2
+        || fail "could not write" path "${keyInfoFile}"
+    mv "${legacyFile}" "${legacyFile}.bak" || fail "could not rename" path "${legacyFile}"
+    show "Converted" path "${legacyFile}" "to" path "${keyInfoFile}" \
+         glue "; the old file is now" path "${legacyFile}.bak" glue "." >&2
 }
 
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/key-info' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
@@ -428,7 +428,7 @@ _keyInfoFontsStyle() {
         [[ ${format} == otf ]] && cssFormat=opentype
         printf '@font-face { font-family: "%s"; font-weight: %s; font-style: %s; src: url(data:font/%s;base64,' \
                "${family//_/ }" "${weight/-/ }" "${style}" "${format}"
-        base64 < "${_keyInfoFontsDir}/${file}" | tr -d '\n' || fail "could not read ${file}"
+        base64 < "${_keyInfoFontsDir}/${file}" | tr -d '\n' || fail "could not read" path "${file}"
         printf ') format("%s"); }\n' "${cssFormat}"
     done <<< "${_keyInfoFonts}"
     echo '</style>'

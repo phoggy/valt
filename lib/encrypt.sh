@@ -88,7 +88,7 @@ _encrypt() {
         local -n _encryptVarRef="${_encryptVarName}"
         printf '%s' "${_encryptVarRef}" | _encryptStdIn
     elif [[ -n "${_encryptInputFile}" ]]; then
-        [[ -e "${_encryptInputFile}" ]] || fail "not a file or directory: ${_encryptInputFile}"
+        [[ -e "${_encryptInputFile}" ]] || fail "not a file or directory:" path "${_encryptInputFile}"
         [[ -d "${_encryptInputFile}" ]] && _convertSourceToTar
         cat "${_encryptInputFile}" | _encryptStdIn
     else
@@ -97,7 +97,7 @@ _encrypt() {
 }
 
 _convertSourceToTar() {
-    local source; source="${ realpath "${_encryptInputFile}"; }" || fail "could not resolve real path of '${_encryptInputFile}'"
+    local source; source="${ realpath "${_encryptInputFile}"; }" || fail "could not resolve the real path of" path "${_encryptInputFile}"
     local name; name="${ baseName "${source}"; }"
     local parent; parent="${ dirName "${source}"; }"
     local tarFile; tarFile="${ makeTempFile "${name}.tar.xz"; }"

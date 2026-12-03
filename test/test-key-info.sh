@@ -327,7 +327,7 @@ testImportRejectsInvalidInfo() {
         echo "${data}" > "${json}"
         output="${ ( importKeyInfo "${json}" "${info}" ) 2>&1; }"
         assertNotEqual 0 $? "invalid key info must be rejected: ${data}"
-        assertContains "is not valid key info" "${output}"
+        assertContains "not valid key info:" "${output}"
     done
     local after; readFile "${info}" after
     assertEqual "${before}" "${after}" "a rejected import must leave the key info file unchanged"

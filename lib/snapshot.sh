@@ -61,7 +61,7 @@ snapshotOpen() {
     _snapshotFindExport "${name}"
     if [[ -v _snapshotTaken[${name}] ]]; then # a new export, which Collect stores
         local takenEpoch=${_snapshotTakenEpoch[${name}]}
-        show "The new export" blue "${ tildePath "${_snapshotTaken[${name}]}"; }" \
+        show "The new export" path "${_snapshotTaken[${name}]}" \
              dim "(${ _snapshotAge "${takenEpoch}"; })" "will be stored and backed up."
         return 0
     fi
@@ -109,7 +109,7 @@ snapshotCollect() {
     [[ -n ${stored} ]] || fail "${ sourceName; }: no export is stored"
     local keyFile; keyFile="${ sourceKeyFile; }"
     verifyFileSignature "${keyFile}" "${stored}" "${stored}.${_signatureFileSuffix}" ||
-        fail "the signature of ${ tildePath "${stored}"; } does not verify"
+        fail "the signature does not verify for" path "${stored}"
     cp -p "${stored}" "${stored}.${_signatureFileSuffix}" "${dir}/" || fail
     local epoch; epoch="${ _snapshotFileEpoch "${stored}"; }"
     local exported; printf -v exported '%(%Y-%m-%dT%H:%M:%S%z)T' "${epoch}"
@@ -130,7 +130,7 @@ snapshotRestore() {
     local file; file="${ sourceEntryValue file; }" || fail
     local keyFile; keyFile="${ sourceKeyFile; }"
     verifyFileSignature "${keyFile}" "${part}/${file}" "${part}/${file}.${_signatureFileSuffix}" ||
-        fail "the signature of ${file} does not verify"
+        fail "the signature does not verify for" path "${file}"
     local dir; dir="${ sourceRestoreDir; }"
     cp -p "${part}/${file}" "${part}/${file}.${_signatureFileSuffix}" "${dir}/" || fail
     sourceSummary "saved, still encrypted, as ${ tildePath "${dir}/${file}"; }"
@@ -225,7 +225,7 @@ _snapshotFindExport() {
             path="${line}"
             epoch=''
         fi
-        [[ -f ${path} ]] || { warn "${ sourceName; }: Find gave something that is not a file: '${path}'"; continue; }
+        [[ -f ${path} ]] || { warn "${ sourceName; }: Find gave something that is not a file:" path "${path}"; continue; }
         [[ -n ${epoch} ]] || epoch="${ _snapshotFileEpoch "${path}"; }"
         exports+=("${path}")
         (( epoch >= newestEpoch )) && { newest="${path}"; newestEpoch=${epoch}; }
@@ -248,9 +248,9 @@ _snapshotFindExport() {
 
     if ! sourceAssumeYes; then
         local choice
-        show "Found a new export of" bold "${description}" glue ":" blue "${ tildePath "${newest}"; }" \
+        show "Found a new export of" bold "${description}" glue ":" path "${newest}" \
              dim "(${ _snapshotAge "${newestEpoch}"; })"
-        confirm "Encrypt it into ${ tildePath "${storeDir}"; } for this and later backups, and delete it?" yes no choice ||
+        confirm "${ show "Encrypt it into" path "${storeDir}" bold "for this and later backups, and delete it?"; }" yes no choice ||
             fail "cancelled: no backup was made"
         (( choice == 0 )) || { show "Left it as it is."; return 0; }
     fi
@@ -271,7 +271,7 @@ _snapshotOfferDelete() {
     show "Found ${found} of" bold "${description}" "no newer than the one stored" \
          dim "(${ tildePath "${stored}"; })" glue ":"
     for path in "${_sodExportsRef[@]}"; do
-        show "   " blue "${ tildePath "${path}"; }"
+        show "   " path "${path}"
     done
     if ! sourceAssumeYes; then
         local choice
@@ -289,8 +289,8 @@ _snapshotDeleteExports() {
     local name="$1" path
     local -a exports; mapfile -t exports <<< "${_snapshotFound[${name}]}"
     for path in "${exports[@]}"; do
-        rm -f "${path}" || fail "could not delete ${ tildePath "${path}"; }"
-        show "Deleted the export" bold "${ tildePath "${path}"; }"
+        rm -f "${path}" || fail "could not delete" path "${path}"
+        show "Deleted the export" path "${path}"
     done
     unset "_snapshotFound[${name}]"
 }
@@ -313,17 +313,17 @@ _snapshotStoreExport() {
     local publicKey="${keyFile%."${valtPrivateKeySuffix}"}.${valtPublicKeySuffix}"
     assertFile "${publicKey}" "public key file"
 
-    [[ -d ${storeDir} ]] || mkdir -p -m 700 "${storeDir}" || fail "could not make ${ tildePath "${storeDir}"; }"
-    encrypt "${newest}" -R "${publicKey}" -o "${output}" || fail "could not encrypt ${ tildePath "${newest}"; }"
+    [[ -d ${storeDir} ]] || mkdir -p -m 700 "${storeDir}" || fail "could not make" path "${storeDir}"
+    encrypt "${newest}" -R "${publicKey}" -o "${output}" || fail "could not encrypt" path "${newest}"
     touch -t "${ _snapshotTouchTime "${newestEpoch}"; }" "${output}" || fail # the copy's time is the export's, for its age
     signFile "${keyFile}" "${output}"
     _snapshotVerify "${newest}" "${output}" "${keyFile}"
-    show "Encrypted it as" bold "${ tildePath "${output}"; }"
+    show "Encrypted it as" path "${output}"
 
     _snapshotDeleteExports "${name}"
     if [[ -n ${previous} && ${previous} != "${output}" ]]; then
         rm -f "${previous}" "${previous}.${_signatureFileSuffix}"
-        show "Deleted the older copy" bold "${ tildePath "${previous}"; }"
+        show "Deleted the older copy" path "${previous}"
     fi
     return 0
 }
@@ -336,7 +336,7 @@ _snapshotVerify() {
     makeSecureTempDir dir isRamBacked
     if ! decrypt -i "${keyFile}" -o "${dir}/check" "${output}" || ! cmp -s "${source}" "${dir}/check"; then
         rm -f "${output}" "${output}.${_signatureFileSuffix}" "${dir}/check"
-        fail "${ tildePath "${output}"; } does not decrypt to ${ tildePath "${source}"; }, so it was removed"
+        fail "removed" path "${output}" glue error ", since it does not decrypt to" path "${source}"
     fi
     rm -f "${dir}/check"
 }

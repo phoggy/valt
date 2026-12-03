@@ -130,7 +130,7 @@ _age() {
             local prompt="Enter passphrase"
             if [[ -n "${passphraseFor}" ]]; then
                 local path; path="${ tildePath "${passphraseFor}"; }"
-                prompt+="${ show " for" blue "${path}"; }"
+                prompt+="${ show " for" path "${path}"; }"
             fi
 
             if (( confirmPassphrase && checkStrength )); then
@@ -190,7 +190,7 @@ _runAge() {
 
 _ageError() {
     local error; error="${ echo "$*" | head -n 1; }"
-    [[ ${error} == *"no identity matched any of the recipients" ]] && fail "not encrypted to the key ${ tildePath "${keyFile}"; }"
+    [[ ${error} == *"no identity matched any of the recipients" ]] && fail "not encrypted to the key" path "${keyFile}"
     [[ ${error} == *"incorrect passphrase" ]] && fail "incorrect passphrase for ${passphraseFor}"
     fail "${error}"
 }

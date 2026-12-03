@@ -49,8 +49,8 @@ source2FASOpen() {
     local hint; hint="${ snapshotTransferHint; }"
     local how; how="${ show "To make a 2FAS export:" nl nl \
       "  1. In the 2FAS app, use Settings → 2FAS Backup → Export." nl \
-      "  2. Use the password kept in your password manager item '" glue blue "${item}" glue "'." nl \
-      "  3. Copy the file it makes (e.g. 2fas-backup-20261119130716.2fas) to" blue "${dir}" glue ", ${hint}" nl \
+      "  2. Use the password kept in your password manager item '" glue blue literal "${item}" glue "'." nl \
+      "  3. Copy the file it makes (e.g. 2fas-backup-20261119130716.2fas) to" path "${dir}" glue ", ${hint}" nl \
       ; }"
     snapshotOpen -h "${how}" "$@"
 }

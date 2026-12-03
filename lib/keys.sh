@@ -232,8 +232,8 @@ verifyValtKeys() {
     _prepareKey "${valtKeyFile}"
     local extractedPublicEncrypt; extractedPublicEncrypt="${ recipient "${valtKeyFile}"; }"
 
-    [[ "${publicEncrypt:0:3}" == 'age' ]] || fail "${valtPubFile} public encryption key does not begin with 'age'"
-    [[ "${extractedPublicEncrypt:0:3}" == 'age' ]] || fail "${valtKeyFile} public encryption key doest not begin with 'age'"
+    [[ "${publicEncrypt:0:3}" == 'age' ]] || fail "the public encryption key does not begin with 'age' in" path "${valtPubFile}"
+    [[ "${extractedPublicEncrypt:0:3}" == 'age' ]] || fail "the public encryption key does not begin with 'age' in" path "${valtKeyFile}"
     [[ "${extractedPublicEncrypt}" == "${publicEncrypt}" ]] || fail "extracted public encryption key does not match"
 
     # Extract public signing key from valt.key and ensure it matches valt.pub
@@ -287,13 +287,13 @@ keyType() {
                     echo "${valtPrivateKeySuffix}"
                     break
                 else
-                    fail "not a valt key file: ${keyFile}"
+                    fail "not a valt key file:" path "${keyFile}"
                 fi
             elif [[ ${line} == "${_ageCreatedPrefix}"* ]]; then
                 echo "${valtPublicKeySuffix}"
                 break;
             else
-                fail "not a valt key file: ${keyFile}"
+                fail "not a valt key file:" path "${keyFile}"
             fi
         fi
     done < <( cat ${keyFile} )
@@ -343,11 +343,11 @@ writeValtPublicKey() {
     done
     eraseVars plain
     [[ -n ${agePublicKey} ]] && (( ${#pubLines[@]} > 1 )) \
-        || fail "${ tildePath "${keyFile}"; } does not contain a valt public key"
+        || fail "no valt public key in" path "${keyFile}"
     pubLines+=("${agePublicKey}")
 
     local temp="${pubFile}.new"
-    printf '%s\n' "${pubLines[@]}" > "${temp}" && mv "${temp}" "${pubFile}" || fail "could not write ${pubFile}"
+    printf '%s\n' "${pubLines[@]}" > "${temp}" && mv "${temp}" "${pubFile}" || fail "could not write" path "${pubFile}"
 }
 
 # ◇ Convert one or more valt key files into a recipients file. Will accept private keys; each will require passphrase input to
@@ -523,14 +523,14 @@ setDefaultValtKeyFile() {
     if [[ -n ${1:-} ]]; then
         _assertValtKey "$1"
         setFileVar keyFile "$1" "key file"
-        [[ ${keyFile} == *"'"* || ${keyFile} == *$'\n'* ]] && fail "key file path must not contain a quote or newline: ${keyFile}"
+        [[ ${keyFile} == *"'"* || ${keyFile} == *$'\n'* ]] && fail "key file path must not contain a quote or newline:" path "${keyFile}"
     fi
 
     local -a lines=()
     [[ -f "${configFile}" ]] && mapfile -t lines < <(grep -v '^defaultKeyFile=' "${configFile}")
     [[ -n ${keyFile} ]] && lines+=("defaultKeyFile='${keyFile}'")
     if (( ${#lines[@]} )); then
-        printf '%s\n' "${lines[@]}" > "${configFile}" || fail "could not write ${configFile}"
+        printf '%s\n' "${lines[@]}" > "${configFile}" || fail "could not write" path "${configFile}"
     else
         rm -f "${configFile}"
     fi
@@ -677,7 +677,7 @@ _prepareKey() {
     local _key="$1"
     [[ -n ${rayvnTest_ValtKeyPassphrase} ]] && return 0
     local _path; _path="${ tildePath "${_key}"; }"
-    local _prompt; _prompt="${ show "Enter passphrase for" blue "${_path}"; }"
+    local _prompt; _prompt="${ show "Enter passphrase for" path "${_path}"; }"
     local -i _attempt
     local _error
     for (( _attempt = 1; _attempt <= 3; _attempt++ )); do
@@ -686,11 +686,11 @@ _prepareKey() {
         [[ -n ${rayvnTest_ValtKeyPassphrase} ]] || fail "cancelled"
         _error="${ ( _age --decrypt --passphrase-var rayvnTest_ValtKeyPassphrase < "${_key}" > /dev/null ) 2>&1; }" \
             && return 0
-        [[ ${_error} == *"incorrect passphrase"* ]] || fail "could not unlock ${_path}: ${_error}"
+        [[ ${_error} == *"incorrect passphrase"* ]] || fail "could not unlock" path "${_path}" glue error ": ${_error}"
         rayvnTest_ValtKeyPassphrase=''
         (( _attempt < 3 )) && show warning "Incorrect passphrase; try again."
     done
-    fail "incorrect passphrase for ${_path}"
+    fail "incorrect passphrase for" path "${_path}"
 }
 
 # Set the named vars to the default key file and where it comes from (see defaultValtKeyFile).

@@ -4,7 +4,7 @@
 
 usage() {
     echo
-    show bold "Public key encryption for files and archives, using" cyan "age" "(see" blue "https://github.com/filosottile/age" glue ")."
+    show bold "Public key encryption for files and archives, using" cyan "age" "(see" url "https://github.com/filosottile/age" glue ")."
     echo
     show "Usage:" bold blue "${scriptName}" "COMMAND [OPTIONS]"
     echo
@@ -1355,16 +1355,16 @@ encryptCmd() {
         return 0
     fi
     encrypt "${encryptArgs[@]}" -o "${output}" || fail
-    show "Encrypted" cyan "${ tildePath "${file}"; }" "to" bold "${ tildePath "${output}"; }"
+    show "Encrypted" path "${file}" "to" path "${output}"
 
     if (( sign )); then
         signFile "${keyFile}" "${output}"
-        show "Signed" bold "${ tildePath "${output}"; }" "with" cyan "${ tildePath "${keyFile}"; }"
+        show "Signed" path "${output}" "with" path "${keyFile}"
     fi
     (( _opts['verify'] )) && verifyEncryptedFile "${file}" "${output}" "${keyFile}"
     if (( _opts['delete'] )); then
         rm "${file}" || fail
-        show "Deleted" bold "${ tildePath "${file}"; }"
+        show "Deleted" path "${file}"
     fi
     return 0
 }
@@ -1387,8 +1387,8 @@ archiveCreateCmd() {
     (( _opts['no-mac-metadata'] )) && args+=(--no-mac-metadata)
 
     local archive; archive="${ newSecureArchive "${args[@]}"; }" || fail
-    show "Created secure archive" bold "${ tildePath "${archive}"; }"
-    show "Public companion (safe to share):" cyan "${ tildePath "${archive}.pub"; }"
+    show "Created secure archive" path "${archive}"
+    show "Public companion (safe to share):" path "${archive}.pub"
 }
 
 archiveVerifyCmd() {
@@ -1396,9 +1396,9 @@ archiveVerifyCmd() {
     local archive="${_args[0]}"
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
-    show "Verifying secure archive" cyan "${ tildePath "${archive}"; }"
+    show "Verifying secure archive" path "${archive}"
     verifySecureArchive "${archive}" -i "${keyFile}" --manifest-handler showArchiveManifest || fail
-    show "Signatures verified for" bold "${ tildePath "${archive}"; }"
+    show "Signatures verified for" path "${archive}"
 }
 
 archiveExtractCmd() {
@@ -1428,8 +1428,8 @@ backupCmd() {
     (( _opts['yes'] )) && args+=(-y)
     local backup
     newSourceBackup -b backup "${args[@]}" "${sources[@]}"
-    show nl "Created backup" bold "${ tildePath "${backup}"; }"
-    show "Public companion (safe to share):" cyan "${ tildePath "${backup}.pub"; }"
+    show nl "Created backup" path "${backup}"
+    show "Public companion (safe to share):" path "${backup}.pub"
 }
 
 restoreCmd() {
@@ -1522,7 +1522,7 @@ publicKeyCmd() {
         publicKeyCmdUsage "${ tildePath "${pubFile}"; } already exists; use --force to replace it, or 'valt verify' to check it."
     fi
     writeValtPublicKey "${keyFile}" "${pubFile}"
-    show "Wrote" bold "${ tildePath "${pubFile}"; }" "from" bold "${ tildePath "${keyFile}"; }" glue "."
+    show "Wrote" path "${pubFile}" "from" path "${keyFile}" glue "."
 }
 
 verifyCmd() {
@@ -1552,21 +1552,21 @@ verifyCmd() {
     local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
     _prepareKey "${keyFile}"
     recipient "${keyFile}" > /dev/null || fail
-    show "Private key" bold "${ tildePath "${keyFile}"; }" "decrypts with its passphrase. ${successCheckMark}"
+    show "Private key" path "${keyFile}" "decrypts with its passphrase. ${successCheckMark}"
     (( ${#publicKeyFiles[@]} )) || show italic "No public key was found next to it to check against."
 
     for file in "${publicKeyFiles[@]}"; do
         verifyValtKeys "${file}" "${keyFile}"
-        show "Public key" bold "${ tildePath "${file}"; }" "matches the private key. ${successCheckMark}"
+        show "Public key" path "${file}" "matches the private key. ${successCheckMark}"
     done
 
     for file in "${encryptedFiles[@]}"; do
         verifySignatureIfPresent "${file}" "${keyFile}"
         decrypt -i "${keyFile}" -o /dev/null "${file}" || fail
         if [[ -f "${file}.${_signatureFileSuffix}" ]]; then
-            show "Encrypted file" bold "${ tildePath "${file}"; }" "decrypts with the private key, and its signature verifies. ${successCheckMark}"
+            show "Encrypted file" path "${file}" "decrypts with the private key, and its signature verifies. ${successCheckMark}"
         else
-            show "Encrypted file" bold "${ tildePath "${file}"; }" "decrypts with the private key. ${successCheckMark}"
+            show "Encrypted file" path "${file}" "decrypts with the private key. ${successCheckMark}"
         fi
     done
 
@@ -1574,7 +1574,7 @@ verifyCmd() {
         require 'valt/archive'
         for file in "${archiveFiles[@]}"; do
             verifySecureArchive "${file}" -i "${keyFile}" || fail
-            show "Signatures verified for" bold "${ tildePath "${file}"; }" "${successCheckMark}"
+            show "Signatures verified for" path "${file}" "${successCheckMark}"
         done
     fi
 }
@@ -1586,7 +1586,7 @@ defaultKeyCmd() {
         show "Removed the default key setting."
     elif [[ -n ${_args[0]:-} ]]; then
         setDefaultValtKeyFile "${_args[0]}"
-        show "Default key set to" bold "${ tildePath "${ defaultValtKeyFile; }"; }" glue "."
+        show "Default key set to" path "${ defaultValtKeyFile; }" glue "."
         [[ -n ${VALT_KEY_FILE:-} ]] && warn "VALT_KEY_FILE is set, and overrides this setting."
     fi
 
@@ -1601,8 +1601,8 @@ defaultKeyCmd() {
         built-in) source='the built-in default' ;;
         *) source="${ tildePath "${source}"; }" ;;
     esac
-    show "Default key:" bold "${ tildePath "${keyFile}"; }" "(from ${source})"
-    [[ -f "${keyFile}" ]] || warn "${ tildePath "${keyFile}"; } does not exist; create a key pair with 'valt keys'."
+    show "Default key:" path "${keyFile}" "(from ${source})"
+    [[ -f "${keyFile}" ]] || warn "The default key does not exist:" path "${keyFile}" glue warning "; create a key pair with 'valt keys'."
     return 0
 }
 
@@ -1651,7 +1651,7 @@ createKeys() {
 
         declare -g keysStagingDir="${outputDir}/.${name}-new-$$"
         addExitHandler removeKeysStagingDir
-        withUmask 0077 mkdir "${keysStagingDir}" || fail "could not create ${keysStagingDir}"
+        withUmask 0077 mkdir "${keysStagingDir}" || fail "could not create" path "${keysStagingDir}"
         newValtKeys "${name}" "${keysStagingDir}" || fail
         keepReplacedKeys "${privateKeyFile}" "${publicKeyFile}" "${outputDir}/${replacedName}"
         mv -f "${keysStagingDir}/${name}.${valtPublicKeySuffix}" "${publicKeyFile}" || fail
@@ -1661,8 +1661,8 @@ createKeys() {
         newValtKeys "${name}" "${outputDir}" || fail
     fi
     echo
-    show "Public key (aka 'recipient') file:" cyan "${ tildePath "${publicKeyFile}"; }" "(includes public signing key)"
-    show "Private key (aka 'identity') file:" cyan "${ tildePath "${privateKeyFile}"; }" "(includes public key and both signing keys)"
+    show "Public key (aka 'recipient') file:" path "${publicKeyFile}" "(includes public signing key)"
+    show "Private key (aka 'identity') file:" path "${privateKeyFile}" "(includes public key and both signing keys)"
 
     if (( verify )); then
         echo
@@ -1700,7 +1700,7 @@ confirmKeyReplacement() {
     require 'rayvn/prompt'
     local choiceIndex=1
     echo
-    show "Files encrypted to" bold "${ tildePath "${keyFile}"; }" "can only be decrypted with it, so it will be kept as" \
+    show "Files encrypted to" path "${keyFile}" "can only be decrypted with it, so it will be kept as" \
          bold "${replacedName}.${valtPrivateKeySuffix}" glue ", along with its public key and paper key."
     confirm "Replace it with a new key?" yes no choiceIndex true
     (( choiceIndex == 0 )) || bye "Cancelled; ${ tildePath "${keyFile}"; } is unchanged."
@@ -1715,7 +1715,7 @@ keepReplacedKeys() {
     local paperKey; paperKey="${ _paperKeyFile "${privateKeyFile}"; }"
     local -a kept=()
     if [[ -e ${privateKeyFile} ]]; then
-        mv "${privateKeyFile}" "${keptKey}" || fail "could not keep ${privateKeyFile} as ${keptKey}"
+        mv "${privateKeyFile}" "${keptKey}" || fail "could not keep" path "${privateKeyFile}" error "as" path "${keptKey}"
         kept+=("${ tildePath "${keptKey}"; }")
         if [[ -e ${paperKey} ]]; then
             local keptPaperKey; keptPaperKey="${ _paperKeyFile "${keptKey}"; }"
@@ -1724,7 +1724,7 @@ keepReplacedKeys() {
         fi
     fi
     if [[ -e ${publicKeyFile} ]]; then
-        mv "${publicKeyFile}" "${keptPub}" || fail "could not keep ${publicKeyFile} as ${keptPub}"
+        mv "${publicKeyFile}" "${keptPub}" || fail "could not keep" path "${publicKeyFile}" error "as" path "${keptPub}"
         kept+=("${ tildePath "${keptPub}"; }")
     fi
     (( ${#kept[@]} )) || return 0
@@ -1756,7 +1756,7 @@ generatePaperKey() {
     local paperKeyFile
     newPaperKey "${privateKeyFile}" paperKeyFile "${keyInfoFile}" "${styleFile}" "${templateFile}"
 
-    show "Paper key file:" cyan "${ tildePath "${paperKeyFile}"; }"
+    show "Paper key file:" path "${paperKeyFile}"
     echo
 
     showPaperKeyNextSteps "${privateKeyFile}" ${replacing}
@@ -1785,7 +1785,7 @@ decryptFile() {
         decrypt -i "${keyFile}" "${file}" || fail
     else
         decrypt -i "${keyFile}" -o "${output}" "${file}" || fail
-        show "Decrypted" cyan "${ tildePath "${file}"; }" "to" bold "${ tildePath "${output}"; }"
+        show "Decrypted" path "${file}" "to" path "${output}"
     fi
 }
 
@@ -1796,12 +1796,13 @@ verifySignatureIfPresent() {
     local signatureFile="${file}.${_signatureFileSuffix}"
     local path; path="${ tildePath "${file}"; }"
     if [[ ! -f "${signatureFile}" ]]; then
-        warn "No signature found for" bold "${path}" glue "; its authenticity cannot be verified."
+        warn "No signature found for" path "${path}" glue warning "; its authenticity cannot be verified."
     elif ! command -v minisign &> /dev/null; then
-        warn "minisign is not installed; the signature for" bold "${path}" "was not verified."
+        warn "minisign is not installed; the signature for" path "${path}" warning "was not verified."
     else
         ( verifyFileSignature "${keyFile}" "${file}" "${signatureFile}" ) &> /dev/null \
-            || fail "Signature verification failed for ${path}: it may have been modified, or was signed with a different key."
+            || fail "Signature verification failed for" path "${path}" glue error \
+                ": it may have been modified, or was signed with a different key."
     fi
 }
 
@@ -1810,15 +1811,15 @@ verifySignatureIfPresent() {
 extractArchive() {
     local file="$1" keyFile="$2" destDir="$3"
     require 'valt/archive'
-    show "Verifying and extracting secure archive" cyan "${ tildePath "${file}"; }"
+    show "Verifying and extracting secure archive" path "${file}"
     declare -g _manifestArchiveFile="${file}" _manifestKeyFile="${keyFile}" _manifestExtract=0
     extractSecureArchive "${file}" -i "${keyFile}" -o "${destDir}" --manifest-handler handleArchiveManifest || fail
     if (( _manifestExtract )); then
-        show "Extracted to" bold "${ tildePath "${destDir}"; }"
+        show "Extracted to" path "${destDir}"
         local includedDir="${destDir}/${_archiveIncludedDirName}"
         if [[ -d ${includedDir} ]]; then
             showIncludedFiles "${includedDir}" "${ show "The archive includes these files, still encrypted, in" \
-                                                        bold blue "${ tildePath "${includedDir}"; }" glue ":"; }"
+                                                        path "${includedDir}" glue ":"; }"
         fi
     fi
     return 0
@@ -1850,8 +1851,8 @@ handleArchiveManifest() {
     archiveRestorePathways "${manifestFile}" pathways
 
     if (( ${#pathways[@]} == 0 )); then
-        show nl "Neither ${tool}, Nix nor Homebrew is on this computer. Install one (see" blue "https://nixos.org/download" \
-             "or" blue "https://brew.sh" glue "), then run one of:" nl
+        show nl "Neither ${tool}, Nix nor Homebrew is on this computer. Install one (see" url "https://nixos.org/download" \
+             "or" url "https://brew.sh" glue "), then run one of:" nl
         showArchiveRestoreCommands "${manifestFile}" "${_manifestArchiveFile}" "${ tildePath "${_manifestKeyFile}"; }" 4
         show nl "Or, to extract its files instead, add" bold "--extract" glue "."
         return 1
@@ -1898,7 +1899,7 @@ handleArchiveManifest() {
     esac
     echo
     runArchiveRestore "${manifestFile}" "${actions[choice]}" "${_manifestArchiveFile}" "${_manifestKeyFile}" ||
-        fail "${tool} could not restore ${ tildePath "${_manifestArchiveFile}"; }"
+        fail "${tool} could not restore" path "${_manifestArchiveFile}"
     return 1
 }
 
@@ -1930,7 +1931,7 @@ openPaperKey() {
              "encrypted."
         return 0
     fi
-    ( openUrl "${pdfFile}" ) &> /dev/null || warn "Could not open" bold "${path}" glue "; open it to check and print it."
+    ( openUrl "${pdfFile}" ) &> /dev/null || warn "Could not open" path "${path}" glue warning "; open it to check and print it."
     return 0
 }
 
@@ -1952,14 +1953,14 @@ offerDefaultKey() {
         require 'rayvn/prompt'
         local choiceIndex=1
         echo
-        confirm "Use ${path} as your default key, when no key is given?" yes no choiceIndex true
+        confirm "${ show "Use" path "${path}" bold "as your default key, when no key is given?"; }" yes no choiceIndex true
         (( choiceIndex == 0 )) && makeDefault=1
     fi
 
     echo
     if (( makeDefault )); then
         setDefaultValtKeyFile "${keyFile}"
-        show "Default key set to" bold "${path}" glue "."
+        show "Default key set to" path "${path}" glue "."
         [[ -n ${VALT_KEY_FILE:-} ]] && warn "VALT_KEY_FILE is set, and overrides this setting."
     else
         show "To use this key when no key is given, run:" primary "valt default-key ${path}"
@@ -1981,8 +1982,8 @@ addRecipientArgs() {
     local keyFile="$2" usageFunction="$3"
     if (( ! _opts['no-self'] )); then
         local publicKeyFile="${keyFile%.${valtPrivateKeySuffix}}.${valtPublicKeySuffix}"
-        [[ -f "${publicKeyFile}" ]] || fail "No public key found at ${ tildePath "${publicKeyFile}"; }; recreate it with" \
-            "'valt public-key ${ tildePath "${keyFile}"; }', or use --no-self with --recipient or --recipient-file."
+        [[ -f "${publicKeyFile}" ]] || fail "No public key found at" path "${publicKeyFile}" glue error "; recreate it with" \
+            bold "valt public-key ${ tildePath "${keyFile}"; }" glue error ", or use --no-self with --recipient or --recipient-file."
         recipientArgsRef+=(-R "${publicKeyFile}")
     fi
     local recipient
@@ -1995,7 +1996,7 @@ addRecipientArgs() {
 
 assertCanWrite() {
     [[ -e "$1" ]] || return 0
-    (( _opts['force'] )) || fail "${ tildePath "$1"; } already exists; use --force to overwrite."
+    (( _opts['force'] )) || fail "already exists:" path "$1" glue error "; use --force to overwrite."
 }
 
 # Makes secure temp storage for decrypted data, setting the named var to its path, and warns if it is not RAM-backed
@@ -2019,8 +2020,8 @@ verifyEncryptedFile() {
     local originalHash; originalHash="${ sha256sum < "${originalFile}"; }"
     local decryptedHash; decryptedHash="${ sha256sum < "${workDir}/decrypted"; }"
     [[ ${originalHash} == "${decryptedHash}" ]] \
-        || fail "Verification failed: ${ tildePath "${encryptedFile}"; } does not decrypt to ${ tildePath "${originalFile}"; }."
-    show "Verified" bold "${ tildePath "${encryptedFile}"; }" "decrypts to match" cyan "${ tildePath "${originalFile}"; }"
+        || fail "Verification failed:" path "${encryptedFile}" error "does not decrypt to" path "${originalFile}"
+    show "Verified" path "${encryptedFile}" "decrypts to match" path "${originalFile}"
 }
 
 # Opens the key info page, waits for its download, imports it into the key info file, and, if that changed it, offers to
@@ -2068,18 +2069,18 @@ keyInfoCmd() {
 
     echo
     if [[ -n ${rayvnTest_KeyInfoNoBrowser:-} ]]; then
-        show "Key info page:" "${pageFile}"
+        show "Key info page:" url "${pageFile}" # not ~, for a browser
     elif ! ( openKeyInfoPage "${pageFile}" ) &> /dev/null; then
-        warn "Could not open the page; open it in your browser:" bold "${pageFile}"
+        warn "Could not open the page; open it in your browser:" url "${pageFile}"
     fi
     show "When you press" bold "Save" glue ", valt picks up" bold "valt-key-info-${pageKeys%% *}.json" "from" \
-         blue "${ tildePath "${downloads}"; }" glue "."
+         path "${downloads}" glue "."
     local spinnerId download
     startSpinner spinnerId "Waiting for your key info (Ctrl-C to cancel)"
     if ! download="${ waitForKeyInfoDownload "${downloads}" "${markerFile}" "${pageKeys}" ${deadline}; }"; then
         stopSpinner spinnerId ""
         show "Stopped waiting after ${ _countOfMinutes $(( timeoutSeconds / 60 )); }; the page has expired and" \
-             bold "${ tildePath "${keyInfoFile}"; }" "is unchanged. Run" bold "valt key-info" "again when ready."
+             path "${keyInfoFile}" "is unchanged. Run" bold "valt key-info" "again when ready."
         return 0
     fi
     stopSpinner spinnerId " ${successCheckMark}"
@@ -2089,7 +2090,7 @@ keyInfoCmd() {
     decryptKeyInfoDownload "${download}" "${pageKeys}" "${decrypted}"
     if isKeyInfoCancel "${decrypted}"; then
         rm -f "${decrypted}" "${download}" 2> /dev/null
-        show "Cancelled;" bold "${ tildePath "${keyInfoFile}"; }" "is unchanged."
+        show "Cancelled;" path "${keyInfoFile}" "is unchanged."
         return 0
     fi
     local before; before="${ keyInfoValues "${keyInfoFile}"; }"
@@ -2098,18 +2099,18 @@ keyInfoCmd() {
     local changed=1
     [[ ${ keyInfoValues "${keyInfoFile}"; } == "${before}" ]] && changed=0
     if (( changed )); then
-        show "Saved" bold "${ tildePath "${keyInfoFile}"; }" glue "."
+        show "Saved" path "${keyInfoFile}" glue "."
     else
-        show "No changes to" bold "${ tildePath "${keyInfoFile}"; }" glue "."
+        show "No changes to" path "${keyInfoFile}" glue "."
     fi
 
     # The download holds contact details, so remove it; security software may protect Downloads from deletion
 
     rm -f "${download}" 2> /dev/null
     if [[ -e ${download} ]]; then
-        warn "Could not delete" bold "${ tildePath "${download}"; }" glue \
+        warn "Could not delete" path "${download}" glue warning \
              ", perhaps because security software protects that folder. It is encrypted with a key that is now gone," \
-             "so it is useless to anyone; delete it whenever convenient."
+             warning "so it is useless to anyone; delete it whenever convenient."
     fi
     (( changed )) && offerPaperKeyRegeneration # the paper key is only out of date if the key info changed
     return 0
@@ -2165,7 +2166,7 @@ runEditor() {
     (( quick )) || return 0
 
     if (( ! _editorWaitHintShown )); then
-        show nl bold "${name}" "returned at once, so it is probably editing the file in its own window."
+        show nl bold literal "${name}" "returned at once, so it is probably editing the file in its own window."
         show "To have valt wait for it to close the file instead, add its wait option to" bold "VISUAL" glue \
              ", e.g." bold "${name} --wait" glue "."
         declare -g _editorWaitHintShown=1
@@ -2187,7 +2188,7 @@ runEditor() {
 
 editKeyInfo() {
     local keyInfoFile="$1"
-    [[ -t 0 && -t 1 ]] || fail "editing the key info needs a terminal; or edit ${ tildePath "${keyInfoFile}"; } by hand"
+    [[ -t 0 && -t 1 ]] || fail "editing the key info needs a terminal; or edit it by hand:" path "${keyInfoFile}"
     require 'rayvn/prompt'
     local editor editorName; editorCommand editor editorName
     local secureDir; _makeDecryptDir secureDir 'your key info is edited'
@@ -2196,7 +2197,7 @@ editKeyInfo() {
 
     if ! canOpenUrls; then
         show nl "There is no browser here to show the key info page on (e.g. over ssh), so edit the file instead."
-        show "First, the essentials. The full guide is at" blue "${valtGuideUrl}" nl
+        show "First, the essentials. The full guide is at" url "${valtGuideUrl}" nl
         printList "${ show "Your" bold "private key" "decrypts your files. It is itself encrypted with your" \
                          bold "passphrase" glue ", so both are needed."; }" \
                   "${ show "The" bold "paper key" "is a printed backup of it, with instructions and the people who can help."; }" \
@@ -2210,7 +2211,7 @@ editKeyInfo() {
     local -a problems choices=("Edit again" "Save it incomplete" "Discard changes")
     local choiceIndex checked="${secureDir}/checked.json"
     while true; do
-        runEditor "${draft}" "${editor}" "${editorName}" || { show "Discarded;" bold "${ tildePath "${keyInfoFile}"; }" "is unchanged."; return 0; }
+        runEditor "${draft}" "${editor}" "${editorName}" || { show "Discarded;" path "${keyInfoFile}" "is unchanged."; return 0; }
 
         # Check a tidied copy, so that editing again still shows the placeholders
 
@@ -2226,19 +2227,19 @@ editKeyInfo() {
             0) ;;
             1) jq -e . "${checked}" > /dev/null 2>&1 && break
                warn "It is not valid JSON, so cannot be saved; edit it again or discard it." ;;
-            *) show "Discarded;" bold "${ tildePath "${keyInfoFile}"; }" "is unchanged."; return 0 ;;
+            *) show "Discarded;" path "${keyInfoFile}" "is unchanged."; return 0 ;;
         esac
     done
     mv "${checked}" "${draft}" || fail
 
     if [[ ${ keyInfoValues "${draft}"; } == "${ keyInfoValues "${keyInfoFile}"; }" ]]; then
-        show "No changes to" bold "${ tildePath "${keyInfoFile}"; }" glue "."
+        show "No changes to" path "${keyInfoFile}" glue "."
         return 0
     fi
     local temp="${keyInfoFile}.new"
     jq . "${draft}" > "${temp}" && chmod 600 "${temp}" && mv "${temp}" "${keyInfoFile}" \
-        || fail "could not write ${keyInfoFile}"
-    show "Saved" bold "${ tildePath "${keyInfoFile}"; }" glue "."
+        || fail "could not write" path "${keyInfoFile}"
+    show "Saved" path "${keyInfoFile}" glue "."
     (( ${#problems[@]} )) || offerPaperKeyRegeneration # only once complete
 }
 
@@ -2253,7 +2254,7 @@ offerPaperKeyRegeneration() {
         require 'rayvn/prompt'
         local choiceIndex=1
         echo
-        confirm "Regenerate the paper key for ${ tildePath "${keyFile}"; } now?" yes no choiceIndex
+        confirm "${ show "Regenerate the paper key for" path "${keyFile}" bold "now?"; }" yes no choiceIndex
         if (( choiceIndex == 0 )); then
             generatePaperKey "${keyFile}"
             openPaperKey "${keyFile}"

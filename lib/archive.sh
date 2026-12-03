@@ -535,7 +535,7 @@ showIncludedFiles() {
             show nl bold blue "    ${file##*/}" dim italic "(note follows)" nl
             readFile "${file}.${_archiveNoteSuffix}" note
             while IFS= read -r line; do
-                show "       " "${line}"
+                show "       " literal "${line}"
             done <<< "${note%$'\n'}"
         else
             show nl bold blue "    ${file##*/}" dim italic "(no note)" nl
@@ -711,7 +711,7 @@ _assertArchiveManifest() {
                 and (.restore.args | type == "array" and all(type == "string"))
                 and ((.restore.nix // "x") | text) and ((.restore.brew // "x") | text)
              else true end)
-    ' "${manifestFile}" > /dev/null 2>&1 || invalidArgs "${manifestFile} is not a valid archive manifest"
+    ' "${manifestFile}" > /dev/null 2>&1 || invalidArgs "not a valid archive manifest:" path "${manifestFile}"
     # lint-skip-end
 }
 

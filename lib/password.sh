@@ -208,13 +208,13 @@ passwordStrength() {
         _breachSummary="${ show success "no known breaches"; }"
     elif (( _breached == 1 )); then
         local apiErrorMessage; apiErrorMessage=${ _curlErrorMessage "${_apiError}"; }
-        _breachSummary="${ show warning "unable to check for breaches:" italic "${apiErrorMessage}" ; }"
+        _breachSummary="${ show warning "unable to check for breaches:" italic literal "${apiErrorMessage}" ; }"
     elif (( _breached == 2 )); then
         local breachCountText; breachCountText="${ printf "%'d" "${_breachCount}"; }"
         _breachSummary="${ show error "present in ${breachCountText} ${ plural -n "${_breachCount}" breach breaches; }"; }"
     fi
-    _breachInfo="${ show "See" blue "https://haveibeenpwned.com/Passwords" "for more on password breaches."; }"
-    _sourcesInfo="${ show "See" blue "https://github.com/phoggy/mrld#methodology-and-sources" "for how these estimates are calculated."; }"
+    _breachInfo="${ show "See" url "https://haveibeenpwned.com/Passwords" "for more on password breaches."; }"
+    _sourcesInfo="${ show "See" url "https://github.com/phoggy/mrld#methodology-and-sources" "for how these estimates are calculated."; }"
 
     # Check strength and summarize — mrld itself now owns crack-time scenario selection,
     # attacker-type labeling, and collapsing for the given use case (see its --use-case flag

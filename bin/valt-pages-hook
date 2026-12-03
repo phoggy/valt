@@ -22,7 +22,7 @@ usage() {
 main() {
     init "$@"
     writeKeyInfoGuide "${pagesDir}/guide/index.html"
-    show "Wrote" bold "${ tildePath "${pagesDir}/guide/index.html"; }"
+    show "Wrote" path "${pagesDir}/guide/index.html"
     writeSamplePaperKey "${pagesDir}/assets/sample-paper-key.pdf"
 }
 
@@ -40,13 +40,13 @@ writeSamplePaperKey() {
         for input in "${inputs[@]}"; do
             [[ ${input} -nt ${outputFile} ]] && changed=1
         done
-        (( changed )) || { show "The sample paper key is current:" bold "${ tildePath "${outputFile}"; }"; return 0; }
+        (( changed )) || { show "The sample paper key is current:" path "${outputFile}"; return 0; }
     fi
     local pdf; newPaperKey "${samplesDir}/sample.key" pdf "${samplesDir}/key-info.json"
     ensureDir "${ dirName "${outputFile}"; }"
-    mv "${pdf}" "${outputFile}" || fail "could not move ${pdf} to ${outputFile}"
+    mv "${pdf}" "${outputFile}" || fail "could not move" path "${pdf}" error "to" path "${outputFile}"
     chmod 644 "${outputFile}" || fail # made private, as a real paper key is; this one is published
-    show "Wrote" bold "${ tildePath "${outputFile}"; }"
+    show "Wrote" path "${outputFile}"
 }
 
 init() {

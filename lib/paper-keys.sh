@@ -113,7 +113,7 @@ showPaperKeyNextSteps() {
                "where to find it."; }"
         "${ show bold "Store copies in secure locations" glue ", e.g. a safe deposit box or fire safe, and/or with" \
                "trusted people."; }"
-        "${ show bold "Back up your private key file" glue ":" "copy" cyan "${ tildePath "${keyFile}"; }" \
+        "${ show bold "Back up your private key file" glue ":" "copy" path "${keyFile}" \
                "to a password manager, USB drive or cloud storage (it is encrypted, so copies are safe)."; }"
     )
     (( replacing )) && steps+=("${ show bold "Destroy any printed copies of the previous paper key" glue \
@@ -139,7 +139,7 @@ showKeyBackupAdvice() {
     local keyFile="$1"
     echo
     header 2 "Back Up Your Private Key"
-    show "Copy" cyan "${ tildePath "${keyFile}"; }" "to at least one other place: a password manager (as an attachment), a"
+    show "Copy" path "${keyFile}" "to at least one other place: a password manager (as an attachment), a"
     echo "USB drive, or cloud storage. It is encrypted with your passphrase, so a copy is useless to anyone without it."
     echo "Without a copy, losing this computer leaves only a paper key, if you have made one, to recover your files with."
 }
@@ -184,7 +184,7 @@ _askAboutPaperKey() {
 
     require 'rayvn/prompt'
     local path; path="${ tildePath "${pdfFile}"; }"
-    header -u 5 "Paper Key Reminder 📅" "${ show "File" blue "${path}"; }"
+    header -u 5 "Paper Key Reminder 📅" "${ show "File" path "${path}"; }"
 
     if [[ ${state} == new ]]; then
         reminder="Have you printed copies of your paper key?"
@@ -303,7 +303,7 @@ _writePaperKeyState() {
         done < "${_paperKeyStateFile}"
     fi
     lines+=("${pdfFile}"$'\t'"${fingerprint}"$'\t'"${state}"$'\t'"${remindAfter}")
-    printf '%s\n' "${lines[@]}" > "${_paperKeyStateFile}" || fail "could not write ${_paperKeyStateFile}"
+    printf '%s\n' "${lines[@]}" > "${_paperKeyStateFile}" || fail "could not write" path "${_paperKeyStateFile}"
 }
 
 # Forgets the answers for a paper key, so that its questions are asked again.
@@ -317,7 +317,7 @@ _clearPaperKeyState() {
         [[ ${line%%$'\t'*} == "${pdfFile}" ]] || lines+=("${line}")
     done < "${_paperKeyStateFile}"
     if (( ${#lines[@]} )); then
-        printf '%s\n' "${lines[@]}" > "${_paperKeyStateFile}" || fail "could not write ${_paperKeyStateFile}"
+        printf '%s\n' "${lines[@]}" > "${_paperKeyStateFile}" || fail "could not write" path "${_paperKeyStateFile}"
     else
         rm -f "${_paperKeyStateFile}" || fail
     fi
@@ -349,7 +349,7 @@ _assertKeyInfoComplete() {
     mapfile -t problems < <(keyInfoProblems "${keyInfoFile}")
     (( ${#problems[@]} )) || return 0
     echo
-    show "Your key info" bold "${ tildePath "${keyInfoFile}"; }" "is not complete yet. It needs:"
+    show "Your key info" path "${keyInfoFile}" "is not complete yet. It needs:"
     printList "${problems[@]}"
     echo
     show "Fill it in with" bold blue "valt key-info" glue ", then try again."
@@ -436,7 +436,7 @@ _writeDocumentData() {
         .notes = (.notes // [])
         | .generated = {date: $date, checksum: $checksum, logo: $logo, qrCode: $qrCode, armoredKey: $armoredKey,
                         releaseTag: $releaseTag}
-    ' "${keyInfoFile}" > "${outputFile}" || fail "could not read ${ tildePath "${keyInfoFile}"; }"
+    ' "${keyInfoFile}" > "${outputFile}" || fail "could not read" path "${keyInfoFile}"
 }
 
 _createQRCodeSvg() {
