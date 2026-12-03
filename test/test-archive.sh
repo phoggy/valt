@@ -38,6 +38,7 @@ main() {
 
     # Extract
     testExtractSecureArchive
+    testExtractKeepsFileNames
     testExtractSecureArchiveCustomOutputDir
     testExtractSecureArchiveFailsOnTamperedOuter
 
@@ -399,6 +400,26 @@ testExtractSecureArchive() {
     assertFile "${outputDir}/subdir/file3.txt"
     assertInFile 'hello from file1' "${outputDir}/file1.txt"
     assertInFile 'nested content' "${outputDir}/subdir/file3.txt"
+}
+
+# File names are kept as they are: macOS tar, by default, would decompose accented letters (ñ into n and a combining ~)
+
+testExtractKeepsFileNames() {
+    local name=$'ñandú – café.txt' dirName=$'déjà vu'
+    local inputDir; inputDir="${ makeTempDir; }"
+    mkdir "${inputDir}/${dirName}" || fail
+    echo 'accented' > "${inputDir}/${name}" || fail
+    echo 'nested' > "${inputDir}/${dirName}/${name}" || fail
+    local outputDir; outputDir="${ makeTempDir; }"
+    local archive
+    archive="${ newSecureArchive -C "${inputDir}" "${name}" "${dirName}" -i "${keyFile}" -R "${pubFile}" -n accents \
+        -o "${outputDir}"; }" || fail "could not make the archive"
+    local destDir; destDir="${ makeTempDir; }"
+    extractSecureArchive "${archive}" -i "${keyFile}" -o "${destDir}" > /dev/null 2>&1 || fail "extract failed"
+    local -a found=()
+    mapfile -t found < <(cd "${destDir}" && find . -type f | sort)
+    assertEqual "${ printf '%s\n' "./${dirName}/${name}" "./${name}" | sort; }" "${ printf '%s\n' "${found[@]}"; }" \
+        "file names must be extracted exactly as they were archived"
 }
 
 testExtractSecureArchiveCustomOutputDir() {

@@ -790,6 +790,12 @@ _tarCreate() {
         metadataArgs=(--no-xattrs --no-acls --no-fflags)
         (( onMacOS )) && metadataArgs+=(--no-mac-metadata)
     fi
+
+    # bsdtar would convert file names to Unicode in the archive's default format, which on macOS decomposes accented
+    # letters (e.g. ñ into n and a combining ~), so that a file would come back with a different name: keep them as they
+    # are (pax, with names as bytes), as GNU tar does
+
+    (( _bsdTar )) && metadataArgs+=(--format pax --options hdrcharset=BINARY)
     tar cJ "${metadataArgs[@]}" "$@"
 }
 
