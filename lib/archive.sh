@@ -795,7 +795,7 @@ _tarCreate() {
     # letters (e.g. ñ into n and a combining ~), so that a file would come back with a different name: keep them as they
     # are (pax, with names as bytes), as GNU tar does
 
-    (( _bsdTar )) && metadataArgs+=(--format pax --options hdrcharset=BINARY)
+    (( _bsdTar )) && metadataArgs+=(--format=pax --options hdrcharset=BINARY)
     tar cJ "${metadataArgs[@]}" "$@"
 }
 
