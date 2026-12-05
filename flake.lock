@@ -67,11 +67,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796347270,
-        "narHash": "sha256-eg9+EDAbftGPXzqT7/lGyEKOF/Ge6zfP2b6/sGDE6EE=",
+        "lastModified": 1796513282,
+        "narHash": "sha256-VlT9wnvTmiHBsXYeI0+XystKuJB1gYLZ0anioUgSL5I=",
         "owner": "phoggy",
         "repo": "rayvn",
-        "rev": "57ea83f5583b0d680ff0933f79a91f9dcc6387f5",
+        "rev": "829d6d543166e67285165dc236b7bd0e42c1aeb4",
         "type": "github"
       },
       "original": {
