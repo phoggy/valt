@@ -316,7 +316,7 @@ testImportShortName() {
 }
 
 testImportRejectsInvalidInfo() {
-    local info="${testDir}/invalid.json" json="${testDir}/invalid-download.json" output
+    local info="${testDir}/invalid.json" json="${testDir}/invalid-download.json" data output
     writeKeyInfo "${info}"
     local before; readFile "${info}" before
     for data in "${ downloadJson ""; }" \

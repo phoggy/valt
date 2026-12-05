@@ -3,6 +3,7 @@
 # Backup sources and backups: what valt knows about each kind of data a backup holds, the helpers their hooks use,
 # and making and restoring backups of them.
 # Use via: require 'valt/source'
+#@audience For writing backup sources: the hooks a source defines, and the functions they call.
 
 #@notes
 # ## Backup sources
@@ -468,7 +469,7 @@ _backupCreate() {
         _backupOpened+=("${source}")
         callSourceHook "${source}" Open backup || fail "source ${source}: could not open it"
     done
-    header 1 "Backing Up"
+    showHeader 1 "Backing Up"
     _sourceHeldShown=0
     local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}" # forgotten on return
     prepareValtKey "${keyFile}"
@@ -598,7 +599,7 @@ restoreSourceBackup() {
         _backupOpened+=("${source}")
         callSourceHook "${source}" Open restore "${workDir}/sources/${source}" || fail "source ${source}: could not open it"
     done
-    header 1 "Restoring"
+    showHeader 1 "Restoring"
     _sourceHeldShown=0
     for source in "${names[@]}"; do
         _sourceSummaries[${source}]=''
@@ -803,7 +804,7 @@ _sourceProjectHome() {
 # without Describe. Fails if two match; returns 1 if none does. Args: name
 
 _sourceFindPrefix() {
-    local want="source${1}describe" function
+    local want="source$1describe" function
     local -a matches=()
     while read -r _ _ function; do
         [[ ${function,,} == "${want}" ]] && matches+=("${function%Describe}")
@@ -816,7 +817,7 @@ _sourceFindPrefix() {
 # Shows a source's header, which its settings questions and Open's prompts and output follow. Args: name
 
 _sourceHeader() {
-    header 1 "Preparing ${ callSourceHook "$1" Describe; }" dim "$1"
+    showHeader 1 "Preparing ${ callSourceHook "$1" Describe; }" dim "$1"
 }
 
 # Asks for each declared setting of the given sources that is not saved yet, and saves the answers; then sets every
@@ -960,7 +961,7 @@ _backupShowNotes() {
         note="${ callSourceHook "${source}" Note "${workDir}/sources/${source}"; }" ||
             { warn "source ${source}: its note failed"; continue; }
         [[ -n ${note} ]] || continue
-        (( shown )) || header "To Finish the Restore"
+        (( shown )) || showHeader "To Finish the Restore"
         shown=1
         show nl bold "${ callSourceHook "${source}" Describe; }" dim "(${source})" nl
         while IFS= read -r line; do show "    " literal "${line}"; done <<< "${note%$'\n'}"

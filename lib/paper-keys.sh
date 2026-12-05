@@ -118,8 +118,8 @@ showPaperKeyNextSteps() {
     )
     (( replacing )) && steps+=("${ show bold "Destroy any printed copies of the previous paper key" glue \
                                     ", so that its outdated information is not relied upon."; }")
-    header 2 "Important Next Steps"
-    printList "${steps[@]}"
+    showHeader 2 "Important Next Steps"
+    showList "${steps[@]}"
     echo
     echo "Both passphrase choices have trade-offs. These, and some good places to keep a passphrase, are described in"
     show bold "Where to keep the passphrase" "on the" bold "How it works" "tab of the" bold blue "valt key-info" "page."
@@ -138,7 +138,7 @@ showPaperKeyNextSteps() {
 showKeyBackupAdvice() {
     local keyFile="$1"
     echo
-    header 2 "Back Up Your Private Key"
+    showHeader 2 "Back Up Your Private Key"
     show "Copy" path "${keyFile}" "to at least one other place: a password manager (as an attachment), a"
     echo "USB drive, or cloud storage. It is encrypted with your passphrase, so a copy is useless to anyone without it."
     echo "Without a copy, losing this computer leaves only a paper key, if you have made one, to recover your files with."
@@ -184,7 +184,7 @@ _askAboutPaperKey() {
 
     require 'rayvn/prompt'
     local path; path="${ tildePath "${pdfFile}"; }"
-    header -u 5 "Paper Key Reminder 📅" "${ show "File" path "${path}"; }"
+    showHeader -u 5 "Paper Key Reminder 📅" "${ show "File" path "${path}"; }"
 
     if [[ ${state} == new ]]; then
         reminder="Have you printed copies of your paper key?"
@@ -350,7 +350,7 @@ _assertKeyInfoComplete() {
     (( ${#problems[@]} )) || return 0
     echo
     show "Your key info" path "${keyInfoFile}" "is not complete yet. It needs:"
-    printList "${problems[@]}"
+    showList "${problems[@]}"
     echo
     show "Fill it in with" bold blue "valt key-info" glue ", then try again."
     bye

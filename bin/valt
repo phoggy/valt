@@ -18,7 +18,7 @@ usage() {
     echo "    archive      Create, verify or extract a signed, encrypted archive of files and directories."
     echo "    backup       Back up one or more sources (e.g. 2FAS tokens) into one secure archive."
     echo "    restore      Restore a backup made with 'valt backup'."
-    echo "    source       List the backup sources."
+    echo "    sources      List the backup sources."
     echo "    verify       Verify a key pair, and optionally files encrypted or archived with it."
     echo "    public-key   Recreate a public key file (.pub) from its private key."
     echo "    default-key  Show or set the default private key file, used when no key is given."
@@ -62,6 +62,7 @@ init() {
         ['VALT_KEY_FILE']="The default private key file; overrides the 'valt default-key' setting."
         ['VALT_NO_PAPER_KEY_REMINDERS']="When set, valt does not remind you to print and store your paper key."
         ['VALT_BACKUP_SOURCES']="The sources 'valt backup' backs up when none is named, separated by spaces, e.g. '2fas wardn/bitwarden'."
+        ['VALT_SNAPSHOT_MAX_AGE']="The age in days after which a backup warns that a kept export, e.g. of 2FAS tokens, is old (default: 90)."
     )
 }
 
@@ -351,9 +352,9 @@ archiveCmdUsage() {
     echo
     echo "Subcommands:"
     echo
-    option "create" "Create a signed, encrypted secure archive (.valt) from files and directories, and its public" 13
-    option "extract" "Verify and extract a secure archive (.valt). Same as 'valt decrypt ARCHIVE'." 13
-    option "verify" "Verify both signatures of a secure archive (.valt) without extracting it." 13
+    showOption "create" "Create a signed, encrypted secure archive (.valt) from files and directories, and its public" 13
+    showOption "extract" "Verify and extract a secure archive (.valt). Same as 'valt decrypt ARCHIVE'." 13
+    showOption "verify" "Verify both signatures of a secure archive (.valt) without extracting it." 13
     echo
     echo "Use 'valt archive SUBCOMMAND --help' for details on a specific subcommand."
     bye "$@"
@@ -406,30 +407,30 @@ archiveCreateCmdUsage() {
     echo "                           [-o OUTPUT-DIR] [-r RECIPIENT]... [-R RECIPIENT-FILE]... [-u USER-TEXT]"
     echo "                           [-z ZONE]"
     echo
-    option "INPUT..." "Files and directories to add. '-C DIR' changes to DIR" 41
-    option "" "before processing the inputs that follow it; an '@'" 41
-    option "" "prefixed path is a tar archive whose contents are added." 41
-    option "-i, --identity IDENTITY" "Your private key file, used to sign and to find your public" 41
-    option "" "key (the .pub file next to it); default: the default key" 41
-    option "" "(see 'valt default-key')." 41
-    option "-r, --recipient RECIPIENT" "Also encrypt to this recipient (an age public key). Can be" 41
-    option "" "repeated." 41
-    option "-R, --recipient-file RECIPIENT-FILE" "Also encrypt to the recipient(s) in this file, e.g. a valt" 41
-    option "" ".pub file. Can be repeated." 41
-    option "--no-self" "Do not include your own public key as a recipient." 41
-    option "-n, --name NAME" "The archive file name prefix (default: your user name)." 41
-    option "-z, --zone ZONE" "The time zone for the timestamp in the archive name:" 41
-    option "" "'local' (the system time zone), 'UTC', or a name such as" 41
-    option "" "'America/Los_Angeles' (default: local)." 41
-    option "-u, --user-text USER-TEXT" "Text to include in the archive's README. Can contain '\\n'." 41
-    option "-o, --output-dir OUTPUT-DIR" "The directory to write the archive to (default: the current" 41
-    option "" "directory)." 41
-    option "-f, --force" "Overwrite an existing archive." 41
-    option "--no-mac-metadata" "Do not keep the macOS metadata (extended attributes such as" 41
-    option "" "Finder tags, ACLs and file flags) of the files added. It is" 41
-    option "" "kept by default, but only macOS tar restores it; other" 41
-    option "" "tars, e.g. on Linux, may warn about it." 41
-    option "-h, --help" "Print this help message." 41
+    showOption "INPUT..." "Files and directories to add. '-C DIR' changes to DIR" 41
+    showOption "" "before processing the inputs that follow it; an '@'" 41
+    showOption "" "prefixed path is a tar archive whose contents are added." 41
+    showOption "-i, --identity IDENTITY" "Your private key file, used to sign and to find your public" 41
+    showOption "" "key (the .pub file next to it); default: the default key" 41
+    showOption "" "(see 'valt default-key')." 41
+    showOption "-r, --recipient RECIPIENT" "Also encrypt to this recipient (an age public key). Can be" 41
+    showOption "" "repeated." 41
+    showOption "-R, --recipient-file RECIPIENT-FILE" "Also encrypt to the recipient(s) in this file, e.g. a valt" 41
+    showOption "" ".pub file. Can be repeated." 41
+    showOption "--no-self" "Do not include your own public key as a recipient." 41
+    showOption "-n, --name NAME" "The archive file name prefix (default: your user name)." 41
+    showOption "-z, --zone ZONE" "The time zone for the timestamp in the archive name:" 41
+    showOption "" "'local' (the system time zone), 'UTC', or a name such as" 41
+    showOption "" "'America/Los_Angeles' (default: local)." 41
+    showOption "-u, --user-text USER-TEXT" "Text to include in the archive's README. Can contain '\\n'." 41
+    showOption "-o, --output-dir OUTPUT-DIR" "The directory to write the archive to (default: the current" 41
+    showOption "" "directory)." 41
+    showOption "-f, --force" "Overwrite an existing archive." 41
+    showOption "--no-mac-metadata" "Do not keep the macOS metadata (extended attributes such as" 41
+    showOption "" "Finder tags, ACLs and file flags) of the files added. It is" 41
+    showOption "" "kept by default, but only macOS tar restores it; other" 41
+    showOption "" "tars, e.g. on Linux, may warn about it." 41
+    showOption "-h, --help" "Print this help message." 41
     echo
     echo "The public companion holds no secrets, only the archive's signature, public keys and README, so it"
     echo "is safe to share. With it, anyone can confirm that a copy of the archive is authentic and"
@@ -471,15 +472,15 @@ archiveExtractCmdUsage() {
     echo
     show "Usage:" bold blue "valt archive extract" "ARCHIVE [--extract] [-i IDENTITY] [-o OUTPUT-DIR]"
     echo
-    option "ARCHIVE" "The secure archive (.valt)." 33
-    option "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 33
-    option "" "default-key')." 33
-    option "-o, --output-dir OUTPUT-DIR" "The existing directory to extract into (default: the current" 33
-    option "" "directory)." 33
-    option "--extract" "For an archive made by another program that says how to restore it" 33
-    option "" "(e.g. a wardn vault backup), extract its files instead of restoring" 33
-    option "" "it." 33
-    option "-h, --help" "Print this help message." 33
+    showOption "ARCHIVE" "The secure archive (.valt)." 33
+    showOption "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 33
+    showOption "" "default-key')." 33
+    showOption "-o, --output-dir OUTPUT-DIR" "The existing directory to extract into (default: the current" 33
+    showOption "" "directory)." 33
+    showOption "--extract" "For an archive made by another program that says how to restore it" 33
+    showOption "" "(e.g. a wardn vault backup), extract its files instead of restoring" 33
+    showOption "" "it." 33
+    showOption "-h, --help" "Print this help message." 33
     declare -F archiveExtractCmdUsageExtra > /dev/null && archiveExtractCmdUsageExtra
     bye "$@"
 }
@@ -513,10 +514,10 @@ archiveVerifyCmdUsage() {
     echo
     show "Usage:" bold blue "valt archive verify" "ARCHIVE [-i IDENTITY]"
     echo
-    option "ARCHIVE" "The secure archive (.valt)." 29
-    option "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 29
-    option "" "default-key')." 29
-    option "-h, --help" "Print this help message." 29
+    showOption "ARCHIVE" "The secure archive (.valt)." 29
+    showOption "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 29
+    showOption "" "default-key')." 29
+    showOption "-h, --help" "Print this help message." 29
     declare -F archiveVerifyCmdUsageExtra > /dev/null && archiveVerifyCmdUsageExtra
     bye "$@"
 }
@@ -563,28 +564,28 @@ backupCmdUsage() {
     show "Usage:" bold blue "valt backup" "[SOURCE...] [-f] [-i IDENTITY] [-n NAME] [--no-self] [-o OUTPUT-DIR]"
     echo "                   [-r RECIPIENT]... [-R RECIPIENT-FILE]... [-y] [-z ZONE]"
     echo
-    option "SOURCE..." "The sources to back up: PROJECT/NAME (e.g." 41
-    option "" "wardn/bitwarden), or just NAME (e.g. 2fas, or bitwarden)" 41
-    option "" "when only one source has it, or valt has it; default: those" 41
-    option "" "in VALT_BACKUP_SOURCES. See 'valt sources'." 41
-    option "-i, --identity IDENTITY" "Your private key file, used to sign and to find your public" 41
-    option "" "key (the .pub file next to it); default: the default key" 41
-    option "" "(see 'valt default-key')." 41
-    option "-r, --recipient RECIPIENT" "Also encrypt to this recipient (an age public key). Can be" 41
-    option "" "repeated." 41
-    option "-R, --recipient-file RECIPIENT-FILE" "Also encrypt to the recipient(s) in this file, e.g. a valt" 41
-    option "" ".pub file. Can be repeated." 41
-    option "--no-self" "Do not include your own public key as a recipient." 41
-    option "-n, --name NAME" "The backup file name prefix (default: backup)." 41
-    option "-z, --zone ZONE" "The time zone for the timestamp in the backup's name:" 41
-    option "" "'local' (the system time zone), 'UTC', or a name such as" 41
-    option "" "'America/Los_Angeles' (default: local)." 41
-    option "-o, --output-dir OUTPUT-DIR" "The directory to write the backup to (default: the current" 41
-    option "" "directory)." 41
-    option "-f, --force" "Overwrite an existing backup." 41
-    option "-y, --yes" "Answer yes to the sources' questions, e.g. whether to take" 41
-    option "" "a new export." 41
-    option "-h, --help" "Print this help message." 41
+    showOption "SOURCE..." "The sources to back up: PROJECT/NAME (e.g." 41
+    showOption "" "wardn/bitwarden), or just NAME (e.g. 2fas, or bitwarden)" 41
+    showOption "" "when only one source has it, or valt has it; default: those" 41
+    showOption "" "in VALT_BACKUP_SOURCES. See 'valt sources'." 41
+    showOption "-i, --identity IDENTITY" "Your private key file, used to sign and to find your public" 41
+    showOption "" "key (the .pub file next to it); default: the default key" 41
+    showOption "" "(see 'valt default-key')." 41
+    showOption "-r, --recipient RECIPIENT" "Also encrypt to this recipient (an age public key). Can be" 41
+    showOption "" "repeated." 41
+    showOption "-R, --recipient-file RECIPIENT-FILE" "Also encrypt to the recipient(s) in this file, e.g. a valt" 41
+    showOption "" ".pub file. Can be repeated." 41
+    showOption "--no-self" "Do not include your own public key as a recipient." 41
+    showOption "-n, --name NAME" "The backup file name prefix (default: backup)." 41
+    showOption "-z, --zone ZONE" "The time zone for the timestamp in the backup's name:" 41
+    showOption "" "'local' (the system time zone), 'UTC', or a name such as" 41
+    showOption "" "'America/Los_Angeles' (default: local)." 41
+    showOption "-o, --output-dir OUTPUT-DIR" "The directory to write the backup to (default: the current" 41
+    showOption "" "directory)." 41
+    showOption "-f, --force" "Overwrite an existing backup." 41
+    showOption "-y, --yes" "Answer yes to the sources' questions, e.g. whether to take" 41
+    showOption "" "a new export." 41
+    showOption "-h, --help" "Print this help message." 41
     echo
     echo "Each source is asked for its settings, then opened (logins, checks), before anything is written;"
     echo "then each one's data is collected into secure temp storage, and the backup is made. Restore it with"
@@ -628,16 +629,16 @@ decryptCmdUsage() {
     echo
     show "Usage:" bold blue "valt decrypt" "FILE [--extract] [-f] [-i IDENTITY] [-o OUTPUT]"
     echo
-    option "FILE" "The encrypted file (.age) or secure archive (.valt)." 29
-    option "-i, --identity IDENTITY" "The private key file (default: the default key; see 'valt" 29
-    option "" "default-key')." 29
-    option "-o, --output OUTPUT" "For a file, the output file ('-' for standard output; default: FILE" 29
-    option "" "without .age). For an archive, the existing directory to extract into" 29
-    option "" "(default: the current directory)." 29
-    option "-f, --force" "Overwrite an existing output file." 29
-    option "--extract" "For an archive made by another program that says how to restore it" 29
-    option "" "(e.g. a wardn vault backup), extract its files instead of restoring it." 29
-    option "-h, --help" "Print this help message." 29
+    showOption "FILE" "The encrypted file (.age) or secure archive (.valt)." 29
+    showOption "-i, --identity IDENTITY" "The private key file (default: the default key; see 'valt" 29
+    showOption "" "default-key')." 29
+    showOption "-o, --output OUTPUT" "For a file, the output file ('-' for standard output; default: FILE" 29
+    showOption "" "without .age). For an archive, the existing directory to extract into" 29
+    showOption "" "(default: the current directory)." 29
+    showOption "-f, --force" "Overwrite an existing output file." 29
+    showOption "--extract" "For an archive made by another program that says how to restore it" 29
+    showOption "" "(e.g. a wardn vault backup), extract its files instead of restoring it." 29
+    showOption "-h, --help" "Print this help message." 29
     echo
     echo "If a signature file (FILE.minisig) is present, it is verified before decrypting and decryption"
     echo "stops if it does not match. A warning is shown if there is no signature. Archives always contain"
@@ -675,9 +676,9 @@ defaultKeyCmdUsage() {
     echo
     show "Usage:" bold blue "valt default-key" "[KEY_FILE] [--clear]"
     echo
-    option "KEY_FILE" "The valt private key file to use by default." 16
-    option "--clear" "Remove the setting, so that the built-in default is used." 16
-    option "-h, --help" "Print this help message." 16
+    showOption "KEY_FILE" "The valt private key file to use by default." 16
+    showOption "--clear" "Remove the setting, so that the built-in default is used." 16
+    showOption "-h, --help" "Print this help message." 16
     echo
     echo "With no arguments, shows the default key and where it comes from. The default is, in order:"
     echo "the VALT_KEY_FILE environment variable, the setting made here (stored in valt.conf in the"
@@ -737,25 +738,25 @@ encryptCmdUsage() {
     show "Usage:" bold blue "valt encrypt" "FILE [-a] [--delete] [-f] [-i IDENTITY] [--no-self] [--no-sign] [-o OUTPUT]"
     echo "                    [-r RECIPIENT]... [-R RECIPIENT-FILE]... [--verify]"
     echo
-    option "FILE" "The file to encrypt." 41
-    option "-i, --identity IDENTITY" "Your private key file, used to sign and to find your public" 41
-    option "" "key (the .pub file next to it); default: the default key" 41
-    option "" "(see 'valt default-key')." 41
-    option "-r, --recipient RECIPIENT" "Also encrypt to this recipient (an age public key). Can be" 41
-    option "" "repeated." 41
-    option "-R, --recipient-file RECIPIENT-FILE" "Also encrypt to the recipient(s) in this file, e.g. a valt" 41
-    option "" ".pub file. Can be repeated." 41
-    option "--no-self" "Do not include your own public key as a recipient." 41
-    option "--no-sign" "Do not sign the encrypted file." 41
-    option "-a, --armor" "Write PEM encoded (text) output." 41
-    option "-o, --output OUTPUT" "The output file ('-' for standard output, which requires" 41
-    option "" "--no-sign); default: FILE.age." 41
-    option "-f, --force" "Overwrite an existing output file." 41
-    option "--verify" "Decrypt the result with your private key and confirm it" 41
-    option "" "matches FILE." 41
-    option "--delete" "Delete FILE after a successful --verify. This is an" 41
-    option "" "ordinary delete, not a secure erase." 41
-    option "-h, --help" "Print this help message." 41
+    showOption "FILE" "The file to encrypt." 41
+    showOption "-i, --identity IDENTITY" "Your private key file, used to sign and to find your public" 41
+    showOption "" "key (the .pub file next to it); default: the default key" 41
+    showOption "" "(see 'valt default-key')." 41
+    showOption "-r, --recipient RECIPIENT" "Also encrypt to this recipient (an age public key). Can be" 41
+    showOption "" "repeated." 41
+    showOption "-R, --recipient-file RECIPIENT-FILE" "Also encrypt to the recipient(s) in this file, e.g. a valt" 41
+    showOption "" ".pub file. Can be repeated." 41
+    showOption "--no-self" "Do not include your own public key as a recipient." 41
+    showOption "--no-sign" "Do not sign the encrypted file." 41
+    showOption "-a, --armor" "Write PEM encoded (text) output." 41
+    showOption "-o, --output OUTPUT" "The output file ('-' for standard output, which requires" 41
+    showOption "" "--no-sign); default: FILE.age." 41
+    showOption "-f, --force" "Overwrite an existing output file." 41
+    showOption "--verify" "Decrypt the result with your private key and confirm it" 41
+    showOption "" "matches FILE." 41
+    showOption "--delete" "Delete FILE after a successful --verify. This is an" 41
+    showOption "" "ordinary delete, not a secure erase." 41
+    showOption "-h, --help" "Print this help message." 41
     declare -F encryptCmdUsageExtra > /dev/null && encryptCmdUsageExtra
     bye "$@"
 }
@@ -792,15 +793,15 @@ keyInfoCmdUsage() {
     echo
     show "Usage:" bold blue "valt key-info" "[-d DOWNLOADS] [-e] [-k KEY-INFO] [-t TIMEOUT]"
     echo
-    option "-k, --key-info KEY-INFO" "Key info file to write (default: key-info.json in the valt config" 31
-    option "" "directory)." 31
-    option "-d, --downloads DOWNLOADS" "Your browser's downloads directory (default: ~/Downloads, or on Linux" 31
-    option "" "your XDG_DOWNLOAD_DIR)." 31
-    option "-t, --timeout TIMEOUT" "How many minutes to wait for the page; the page expires then too." 31
-    option "" "(default: 60)" 31
-    option "-e, --edit" "Edit the key info file in your editor (\$VISUAL or \$EDITOR) instead of" 31
-    option "" "the page." 31
-    option "-h, --help" "Print this help message." 31
+    showOption "-k, --key-info KEY-INFO" "Key info file to write (default: key-info.json in the valt config" 31
+    showOption "" "directory)." 31
+    showOption "-d, --downloads DOWNLOADS" "Your browser's downloads directory (default: ~/Downloads, or on Linux" 31
+    showOption "" "your XDG_DOWNLOAD_DIR)." 31
+    showOption "-t, --timeout TIMEOUT" "How many minutes to wait for the page; the page expires then too." 31
+    showOption "" "(default: 60)" 31
+    showOption "-e, --edit" "Edit the key info file in your editor (\$VISUAL or \$EDITOR) instead of" 31
+    showOption "" "the page." 31
+    showOption "-h, --help" "Print this help message." 31
     echo
     echo "The page works offline and sends nothing anywhere: Save downloads valt-key-info-ID.json,"
     echo "encrypted with a one-time key, which valt imports and then deletes. Cancel leaves the key info"
@@ -867,30 +868,30 @@ keysCmdUsage() {
     echo "                 [--no-advice] [--no-pdf] [--no-verify] [-o OUTPUT-DIR] [-q] [-c STYLE]"
     echo "                 [-t TEMPLATE]"
     echo
-    option "-n, --name NAME" "Name for the key files, e.g. bob -> bob.pub, bob.key (default: your" 33
-    option "" "user name, so that shared public keys say whose they are; asked for" 33
-    option "" "if it is too generic, e.g. root)." 33
-    option "-o, --output-dir OUTPUT-DIR" "Directory for the key files (default: the valt config directory)." 33
-    option "-f, --force" "Replace existing key files, once the new ones have been created" 33
-    option "" "(asking first, at a terminal). The old ones are kept, renamed" 33
-    option "" "NAME-replaced-TIMESTAMP, with their paper key, since files" 33
-    option "" "encrypted to the old key need it." 33
-    option "--allow-weak-passphrase" "Accept a passphrase that fails the strength and breach check. Not" 33
-    option "" "recommended: the passphrase is all that protects the private key." 33
-    option "-d, --default" "Make the new key the default key (see 'valt default-key') without" 33
-    option "" "asking. Otherwise the first key becomes the default, and you are" 33
-    option "" "asked about later ones." 33
-    option "--no-default" "Do not make the new key the default key, and do not ask." 33
-    option "--no-verify" "Do not verify keys." 33
-    option "--no-advice" "Do not show passphrase advice." 33
-    option "-q, --quick" "Same as --no-advice --no-verify, and the default key is not offered" 33
-    option "" "(--default still applies)." 33
-    option "--no-pdf" "Do not generate the paper key PDF." 33
-    option "-k, --key-info KEY-INFO" "Key info file to use instead of the default for PDF generation." 33
-    option "-t, --template TEMPLATE" "Typst template file to use instead of the default for PDF" 33
-    option "" "generation." 33
-    option "-c, --style STYLE" "Typst file with style overrides to apply for PDF generation." 33
-    option "-h, --help" "Print this help message." 33
+    showOption "-n, --name NAME" "Name for the key files, e.g. bob -> bob.pub, bob.key (default: your" 33
+    showOption "" "user name, so that shared public keys say whose they are; asked for" 33
+    showOption "" "if it is too generic, e.g. root)." 33
+    showOption "-o, --output-dir OUTPUT-DIR" "Directory for the key files (default: the valt config directory)." 33
+    showOption "-f, --force" "Replace existing key files, once the new ones have been created" 33
+    showOption "" "(asking first, at a terminal). The old ones are kept, renamed" 33
+    showOption "" "NAME-replaced-TIMESTAMP, with their paper key, since files" 33
+    showOption "" "encrypted to the old key need it." 33
+    showOption "--allow-weak-passphrase" "Accept a passphrase that fails the strength and breach check. Not" 33
+    showOption "" "recommended: the passphrase is all that protects the private key." 33
+    showOption "-d, --default" "Make the new key the default key (see 'valt default-key') without" 33
+    showOption "" "asking. Otherwise the first key becomes the default, and you are" 33
+    showOption "" "asked about later ones." 33
+    showOption "--no-default" "Do not make the new key the default key, and do not ask." 33
+    showOption "--no-verify" "Do not verify keys." 33
+    showOption "--no-advice" "Do not show passphrase advice." 33
+    showOption "-q, --quick" "Same as --no-advice --no-verify, and the default key is not offered" 33
+    showOption "" "(--default still applies)." 33
+    showOption "--no-pdf" "Do not generate the paper key PDF." 33
+    showOption "-k, --key-info KEY-INFO" "Key info file to use instead of the default for PDF generation." 33
+    showOption "-t, --template TEMPLATE" "Typst template file to use instead of the default for PDF" 33
+    showOption "" "generation." 33
+    showOption "-c, --style STYLE" "Typst file with style overrides to apply for PDF generation." 33
+    showOption "-h, --help" "Print this help message." 33
     echo
     echo "The PDF contains your keys, also in encrypted form, to serve as a backup for you and/or your"
     echo "successors, along with detailed usage instructions. Keys are represented as a QR code and again in"
@@ -948,14 +949,14 @@ paperCmdUsage() {
     echo
     show "Usage:" bold blue "valt paper" "[KEY_FILE] [-k KEY-INFO] [-n NAME] [-c STYLE] [-t TEMPLATE]"
     echo
-    option "KEY_FILE" "The private key file (default: the default key; see 'valt" 29
-    option "" "default-key')." 29
-    option "-n, --name NAME" "Use the NAME.key file in the valt config directory, e.g. bob ->" 29
-    option "" "bob.key." 29
-    option "-k, --key-info KEY-INFO" "Key info file to use instead of the default." 29
-    option "-t, --template TEMPLATE" "Typst template file to use instead of the default." 29
-    option "-c, --style STYLE" "Typst file with style overrides to apply." 29
-    option "-h, --help" "Print this help message." 29
+    showOption "KEY_FILE" "The private key file (default: the default key; see 'valt" 29
+    showOption "" "default-key')." 29
+    showOption "-n, --name NAME" "Use the NAME.key file in the valt config directory, e.g. bob ->" 29
+    showOption "" "bob.key." 29
+    showOption "-k, --key-info KEY-INFO" "Key info file to use instead of the default." 29
+    showOption "-t, --template TEMPLATE" "Typst template file to use instead of the default." 29
+    showOption "-c, --style STYLE" "Typst file with style overrides to apply." 29
+    showOption "-h, --help" "Print this help message." 29
     echo
     echo "The PDF is opened when done, so that you can check and print it. Please ensure that you print at"
     echo "least one copy, then either write your passphrase on the last page or, more securely, say in the"
@@ -995,16 +996,16 @@ passCheckCmdUsage() {
     echo
     show "Usage:" bold blue "valt pass-check" "[-b] [-t THREAT-LEVEL] [-u account|file]"
     echo
-    option "-u, --use-case account|file" "What it protects: 'account' (an online account, whose password" 37
-    option "" "hashes could be stolen and attacked quickly) or 'file' (an" 37
-    option "" "encrypted file or private key, such as a valt key, protected by" 37
-    option "" "age's deliberately slow hashing). (default: account)" 37
-    option "-t, --threat-level THREAT-LEVEL" "How capable an attacker to judge strength against. One of:" 37
-    option "" "casual, motivated, professional, nation-state. (default:" 37
-    option "" "professional)" 37
-    option "-b, --breach-only" "Only look it up in the breach database; do not rate its" 37
-    option "" "strength." 37
-    option "-h, --help" "Print this help message." 37
+    showOption "-u, --use-case account|file" "What it protects: 'account' (an online account, whose password" 37
+    showOption "" "hashes could be stolen and attacked quickly) or 'file' (an" 37
+    showOption "" "encrypted file or private key, such as a valt key, protected by" 37
+    showOption "" "age's deliberately slow hashing). (default: account)" 37
+    showOption "-t, --threat-level THREAT-LEVEL" "How capable an attacker to judge strength against. One of:" 37
+    showOption "" "casual, motivated, professional, nation-state. (default:" 37
+    showOption "" "professional)" 37
+    showOption "-b, --breach-only" "Only look it up in the breach database; do not rate its" 37
+    showOption "" "strength." 37
+    showOption "-h, --help" "Print this help message." 37
     echo
     echo "The exit status is 0 if it appears safe to use, 1 if not, or 2 if it is strong enough but known"
     echo "breaches could not be checked (e.g. when offline). With --breach-only it is 0 if it was not"
@@ -1046,10 +1047,10 @@ passphraseCmdUsage() {
     echo
     show "Usage:" bold blue "valt passphrase" "[-n COUNT] [-s SEPARATOR] [-w WORDS]"
     echo
-    option "-w, --words WORDS" "The number of words in each passphrase. (default: 5)" 31
-    option "-n, --count COUNT" "The number of passphrases to generate. (default: 1)" 31
-    option "-s, --separator SEPARATOR" "The text between words (default: a space)." 31
-    option "-h, --help" "Print this help message." 31
+    showOption "-w, --words WORDS" "The number of words in each passphrase. (default: 5)" 31
+    showOption "-n, --count COUNT" "The number of passphrases to generate. (default: 1)" 31
+    showOption "-s, --separator SEPARATOR" "The text between words (default: a space)." 31
+    showOption "-h, --help" "Print this help message." 31
     declare -F passphraseCmdUsageExtra > /dev/null && passphraseCmdUsageExtra
     bye "$@"
 }
@@ -1083,10 +1084,10 @@ passwordCmdUsage() {
     echo
     show "Usage:" bold blue "valt password" "[-n COUNT] [--max MAX] [--min MIN]"
     echo
-    option "--min MIN" "The minimum length. (default: 24)" 23
-    option "--max MAX" "The maximum length. (default: 32)" 23
-    option "-n, --count COUNT" "The number of passwords to generate. (default: 1)" 23
-    option "-h, --help" "Print this help message." 23
+    showOption "--min MIN" "The minimum length. (default: 24)" 23
+    showOption "--max MAX" "The maximum length. (default: 32)" 23
+    showOption "-n, --count COUNT" "The number of passwords to generate. (default: 1)" 23
+    showOption "-h, --help" "Print this help message." 23
     declare -F passwordCmdUsageExtra > /dev/null && passwordCmdUsageExtra
     bye "$@"
 }
@@ -1122,11 +1123,11 @@ publicKeyCmdUsage() {
     echo
     show "Usage:" bold blue "valt public-key" "[KEY_FILE] [-f] [-o OUTPUT]"
     echo
-    option "KEY_FILE" "The private key file (default: the default key; see 'valt default-key')." 25
-    option "-o, --output OUTPUT" "The public key file to write (default: next to the private key, with a .pub" 25
-    option "" "suffix)." 25
-    option "-f, --force" "Replace an existing public key file." 25
-    option "-h, --help" "Print this help message." 25
+    showOption "KEY_FILE" "The private key file (default: the default key; see 'valt default-key')." 25
+    showOption "-o, --output OUTPUT" "The public key file to write (default: next to the private key, with a .pub" 25
+    showOption "" "suffix)." 25
+    showOption "-f, --force" "Replace an existing public key file." 25
+    showOption "-h, --help" "Print this help message." 25
     declare -F publicKeyCmdUsageExtra > /dev/null && publicKeyCmdUsageExtra
     bye "$@"
 }
@@ -1161,15 +1162,15 @@ restoreCmdUsage() {
     echo
     show "Usage:" bold blue "valt restore" "ARCHIVE [SOURCE...] [-i IDENTITY] [-o OUTPUT-DIR]"
     echo
-    option "ARCHIVE" "The backup (.valt)." 33
-    option "SOURCE..." "The sources to restore, PROJECT/NAME or just NAME (default: all of" 33
-    option "" "them)." 33
-    option "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 33
-    option "" "default-key')." 33
-    option "-o, --output-dir OUTPUT-DIR" "The existing directory to put restored files in, one directory per" 33
-    option "" "source (default: ARCHIVE-restored next to the backup, or" 33
-    option "" "ARCHIVE-restored-2 and so on if that exists)." 33
-    option "-h, --help" "Print this help message." 33
+    showOption "ARCHIVE" "The backup (.valt)." 33
+    showOption "SOURCE..." "The sources to restore, PROJECT/NAME or just NAME (default: all of" 33
+    showOption "" "them)." 33
+    showOption "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 33
+    showOption "" "default-key')." 33
+    showOption "-o, --output-dir OUTPUT-DIR" "The existing directory to put restored files in, one directory per" 33
+    showOption "" "source (default: ARCHIVE-restored next to the backup, or" 33
+    showOption "" "ARCHIVE-restored-2 and so on if that exists)." 33
+    showOption "-h, --help" "Print this help message." 33
     declare -F restoreCmdUsageExtra > /dev/null && restoreCmdUsageExtra
     bye "$@"
 }
@@ -1194,9 +1195,9 @@ sourcesCmdUsage() {
     echo
     show "Usage:" bold blue "valt sources" "[PROJECT...]"
     echo
-    option "PROJECT..." "The projects (default: every rayvn project found from the PATH, checked out or" 16
-    option "" "installed)." 16
-    option "-h, --help" "Print this help message." 16
+    showOption "PROJECT..." "The projects (default: every rayvn project found from the PATH, checked out or" 16
+    showOption "" "installed)." 16
+    showOption "-h, --help" "Print this help message." 16
     declare -F sourcesCmdUsageExtra > /dev/null && sourcesCmdUsageExtra
     bye "$@"
 }
@@ -1225,11 +1226,11 @@ verifyCmdUsage() {
     echo
     show "Usage:" bold blue "valt verify" "[FILE...] [-i IDENTITY]"
     echo
-    option "FILE..." "Public keys (.pub) to check against the private key, and encrypted" 29
-    option "" "files (e.g. .age) and secure archives (.valt) to verify." 29
-    option "-i, --identity IDENTITY" "The private key file (default: the default key; see 'valt" 29
-    option "" "default-key')." 29
-    option "-h, --help" "Print this help message." 29
+    showOption "FILE..." "Public keys (.pub) to check against the private key, and encrypted" 29
+    showOption "" "files (e.g. .age) and secure archives (.valt) to verify." 29
+    showOption "-i, --identity IDENTITY" "The private key file (default: the default key; see 'valt" 29
+    showOption "" "default-key')." 29
+    showOption "-h, --help" "Print this help message." 29
     echo
     echo "The private key must decrypt with its passphrase. Each public key must match it: the keys it"
     echo "contains must be the private key's, a file encrypted to it must decrypt with the private key,"
@@ -1640,7 +1641,7 @@ readSecret() {
 createKeys() {
     local name="$1" outputDir="$2" publicKeyFile="$3" privateKeyFile="$4" verify=$5 replacedName="${6:-}"
     echo
-    header -u "Generating Keys"
+    showHeader -u "Generating Keys"
 
     # When replacing, create the new keys elsewhere first, so that a failure (e.g. a rejected passphrase) leaves the
     # existing keys in place; then keep the existing ones, renamed to replacedName.
@@ -1666,7 +1667,7 @@ createKeys() {
 
     if (( verify )); then
         echo
-        header 2 "Verifying keys"
+        showHeader 2 "Verifying keys"
         verifyValtKeys "${publicKeyFile}" "${privateKeyFile}"
         show bold "Verified" glue ":"
         echo
@@ -1729,7 +1730,7 @@ keepReplacedKeys() {
     fi
     (( ${#kept[@]} )) || return 0
     show "Kept the previous key, for the files encrypted to it:" nl
-    printList "${kept[@]}"
+    showList "${kept[@]}"
     echo "Keep it, its backups and its printed paper key copies for as long as you have such files."
     echo
 }
@@ -1751,7 +1752,7 @@ generatePaperKey() {
     [[ -f "${existingPdf}" ]] && replacing=1
 
     echo
-    header -u "Generating Paper Key"
+    showHeader -u "Generating Paper Key"
 
     local paperKeyFile
     newPaperKey "${privateKeyFile}" paperKeyFile "${keyInfoFile}" "${styleFile}" "${templateFile}"
@@ -2198,7 +2199,7 @@ editKeyInfo() {
     if ! canOpenUrls; then
         show nl "There is no browser here to show the key info page on (e.g. over ssh), so edit the file instead."
         show "First, the essentials. The full guide is at" url "${valtGuideUrl}" nl
-        printList "${ show "Your" bold "private key" "decrypts your files. It is itself encrypted with your" \
+        showList "${ show "Your" bold "private key" "decrypts your files. It is itself encrypted with your" \
                          bold "passphrase" glue ", so both are needed."; }" \
                   "${ show "The" bold "paper key" "is a printed backup of it, with instructions and the people who can help."; }" \
                   "${ show "Write the passphrase on the paper key or, more securely, keep it elsewhere and say where in the" \
@@ -2220,7 +2221,7 @@ editKeyInfo() {
         mapfile -t problems < <(keyInfoProblems "${checked}")
         (( ${#problems[@]} )) || break
         show nl "Your key info still needs:" nl
-        printList "${problems[@]}"
+        showList "${problems[@]}"
         echo
         choose "What next?" choices choiceIndex || choiceIndex=2
         case ${choiceIndex} in

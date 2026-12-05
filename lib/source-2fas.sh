@@ -4,6 +4,7 @@
 # with a password (Settings → 2FAS Backup → Export) to a file such as 2fas-backup-20261119130716.2fas, then copied to
 # your downloads directory (see downloadsDir, e.g. ~/Downloads). A snapshot source (see valt/snapshot).
 # Use via: valt backup 2fas
+#@internal
 
 # ◇ The 2fas source's Describe hook: what it backs up.
 

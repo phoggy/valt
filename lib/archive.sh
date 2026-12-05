@@ -528,7 +528,7 @@ showIncludedFiles() {
     done
     (( ${#files[@]} )) || return 0
     mapfile -t files < <(printf '%s\n' "${files[@]}" | sort) # in name order, whatever their type
-    header "Included Files Found" "Still encrypted: open each one to finish the restore."
+    showHeader "Included Files Found" "Still encrypted: open each one to finish the restore."
     [[ -n ${intro} ]] && echo "${intro}"
     for file in "${files[@]}"; do
         if [[ -f ${file}.${_archiveNoteSuffix} ]]; then

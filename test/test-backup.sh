@@ -29,6 +29,7 @@ main() {
     testBackupVarNotShadowed
     testListSourcesNotShadowed
     testSnapshotAge
+    testSnapshotMaxAge
 
     return 0
 }
@@ -502,6 +503,13 @@ testListSourcesNotShadowed() {
     listSources found valt srcproj
     memberOf 'valt/2fas' found || fail "listSources found must set the caller's found: ${found[*]}"
     memberOf 'srcproj/thing' found || fail "listSources must list srcproj/thing: ${found[*]}"
+}
+
+testSnapshotMaxAge() {
+    assertEqual 90 "${ unset VALT_SNAPSHOT_MAX_AGE; _snapshotMaxAge; }" "the default"
+    assertEqual 30 "${ VALT_SNAPSHOT_MAX_AGE=30 _snapshotMaxAge; }"
+    assertEqual 8 "${ VALT_SNAPSHOT_MAX_AGE=08 _snapshotMaxAge; }" "a leading zero is not octal"
+    assertFalse "a value that is not a number of days fails" eval '( VALT_SNAPSHOT_MAX_AGE=3w _snapshotMaxAge ) &> /dev/null'
 }
 
 testSnapshotAge() {

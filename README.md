@@ -1,9 +1,9 @@
 # valt
 
-Public key encryption for files and archives, using [age](https://age-encryption.org/) and
-[minisign](https://jedisct1.github.io/minisign/), designed so that what you encrypt today can still be opened years, or
-decades, from now: by you, or by the people who come after you, such as your heirs, your executor and whoever helps
-them.
+Public key encryption and signing for files and archives, using [age](https://age-encryption.org/) with **post-quantum**
+keys and [minisign](https://jedisct1.github.io/minisign/). Designed so that what you encrypt today can still be opened
+years, or decades, from now: by you, or by the people who come after you, such as your heirs, your executor and whoever
+helps them.
 
 That goal shapes the design:
 
@@ -24,9 +24,12 @@ That goal shapes the design:
 - **Tampering is detected.** Files are encrypted to your own key (and optionally to others), and signed, so that any
   change is detected on decryption. Any number of files and directories can be kept together in a signed, encrypted
   [secure archive](https://rayvn.ink/valt/api/valt-archive#secure-archives).
+- **Backups for recovery.** `valt backup` gathers what someone needs to recover into one signed, encrypted backup,
+  from *sources* such as your authenticator app's tokens or, with [wardn](https://rayvn.ink/wardn), your Bitwarden vault
+  (see [Backups](#backups)).
 
-New to keys and passphrases? The [guide](https://rayvn.ink/valt/guide/) explains how valt's keys and paper key
-work, where to keep the passphrase, and what makes a passphrase strong.
+New to keys and passphrases? The [guide](https://rayvn.ink/valt/guide/) explains how valt's keys and paper key work,
+where to keep the passphrase, and what makes a passphrase strong.
 
 ## Installation
 
@@ -45,6 +48,9 @@ valt can be installed with [Homebrew](https://brew.sh) or [Nix](https://nixos.or
 | `valt archive create INPUT...` | Create a signed, encrypted archive of files and directories. |
 | `valt archive verify ARCHIVE` | Verify both signatures of a secure archive without extracting it. |
 | `valt archive extract ARCHIVE` | Verify and extract a secure archive. |
+| `valt backup [SOURCE...]` | Back up one or more sources, e.g. 2FAS tokens and a Bitwarden vault, into one secure archive (see [Backups](#backups)). |
+| `valt restore BACKUP [SOURCE...]` | Restore a backup made with `valt backup`: every source in it, or those named. |
+| `valt sources` | List the backup sources, with what each backs up. |
 | `valt verify [FILE...]` | Verify a key pair (the private key decrypts, and matches its public key), and optionally encrypted files and secure archives. |
 | `valt public-key [KEY_FILE]` | Recreate a lost public key file (`.pub`) from its private key. |
 | `valt default-key [KEY_FILE]` | Show or set the default private key file, used when no key is given. |
@@ -52,10 +58,11 @@ valt can be installed with [Homebrew](https://brew.sh) or [Nix](https://nixos.or
 | `valt password` | Generate random passwords. |
 | `valt pass-check` | Check a password or passphrase: rate its strength, and look it up in known data breaches. |
 
-An archive made by another program can say what it is and how to restore it, in its
-[manifest](https://rayvn.ink/valt/api/valt-archive#manifests): a [wardn](https://rayvn.ink/wardn) vault backup, for
-example, is restored by importing it with wardn, not by extracting its files. `valt decrypt` then offers to restore it
-that way, with the program if it is installed, or with Nix or Homebrew; add `--extract` to extract its files instead.
+An archive can say what it is and how to restore it, in its
+[manifest](https://rayvn.ink/valt/api/valt-archive#manifests): a backup made with `valt backup`, for example, is
+restored with `valt restore`, which puts each source back, not by extracting its files. `valt decrypt` then offers to
+restore it that way, with the program that made it if it is installed, or with Nix or Homebrew; add `--extract` to
+extract its files instead.
 
 Use `valt COMMAND --help` for details. Commands that need a private key use `-i KEY_FILE`, or the default key: the
 `VALT_KEY_FILE` environment variable, else the key set with `valt default-key` (your first key, unless you change
@@ -81,6 +88,37 @@ computer leaves only the paper key to recover your files with.
 
 To encrypt for someone else as well, add `-r AGE_PUBLIC_KEY` or `-R their.pub` (both can be
 repeated). Use `--no-self` to leave your own key out.
+
+## Backups
+
+`valt backup` makes one signed, encrypted backup of several *sources*, each a kind of data that matters for recovery,
+so that whoever restores it has everything in one place:
+
+```bash
+valt sources                       # list the sources, and what each backs up
+valt backup 2fas bitwarden         # back up 2FAS tokens and, with wardn installed, a Bitwarden vault
+valt restore backup-TIMESTAMP.valt # restore every source in it
+```
+
+- **Sources.** valt has `2fas`, for [2FAS](https://2fas.com) authenticator tokens. Other projects add their own, such
+  as [wardn](https://rayvn.ink/wardn)'s `bitwarden`, for a Bitwarden vault with its attachments. To back up the same
+  ones each time without naming them, set `VALT_BACKUP_SOURCES`, e.g. `export VALT_BACKUP_SOURCES='2fas bitwarden'` in
+  your profile.
+- **Questions first.** Every source asks its questions, logs in and checks what it needs before anything is written,
+  and your passphrase is asked for once, so a backup is never left waiting halfway for an answer.
+- **Settings**, such as which vault item holds the 2FAS export password, are asked for the first time and kept in
+  `~/.config/valt/sources.json`. They are never secrets.
+- **Exports made by hand.** Some data can only be exported from its app. For 2FAS, export a backup with a password
+  (Settings → 2FAS Backup → Export), keep the password in your vault, and copy the export to your Downloads folder.
+  The next backup offers to take it: it keeps it encrypted to your key in `~/valt-sources/`, deletes it from Downloads,
+  and uses the kept copy in later backups, warning once it is more than 90 days old (set `VALT_SNAPSHOT_MAX_AGE` to a
+  number of days to change that). Export again when you add tokens.
+- **Restoring** puts each source back: a Bitwarden vault into an empty vault, and a 2FAS export, still encrypted, into
+  `BACKUP-restored/`. Then it says how to finish, e.g. how to open the export, and where the restored vault keeps its
+  password.
+- **Sources are code** that runs inside valt while it holds your key's passphrase, so only install projects whose
+  sources you trust. To write one, run `rayvn new backup-source NAME` in a [rayvn](https://rayvn.ink/rayvn) project: the
+  template it makes documents each step.
 
 ## Recovery
 
@@ -235,8 +273,8 @@ To remove Nix later: after the Determinate installer, run `/nix/nix-installer un
 
 ## Optional: RAM-backed Temp Storage
 
-valt keeps unencrypted data, such as the files going into an archive or a decrypted passphrase, only in RAM-backed
-temporary storage, so that nothing it deletes can be recovered from the disk:
+valt keeps unencrypted data, such as the files going into an archive, the data a backup collects or a decrypted
+passphrase, only in RAM-backed temporary storage, so that nothing it deletes can be recovered from the disk:
 
 - **Linux:** `/dev/shm` is used automatically: nothing to configure.
 - **macOS 10.15+:** a RAM disk is created each time one is needed, which takes a second or two. To skip that, set up a

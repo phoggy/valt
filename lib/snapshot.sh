@@ -3,6 +3,7 @@
 # Snapshot sources: backup sources (see valt/source) whose data only exists when you export it by hand, e.g. from an
 # authenticator app. Their hooks call these functions.
 # Use via: require 'valt/snapshot'
+#@audience For writing backup sources: these are all a source of data exported by hand needs.
 
 #@notes
 # ## Snapshot sources
@@ -14,11 +15,11 @@
 # - On backup, snapshotOpen calls the source's one extra hook, `Find`, which outputs a line for each new export it
 #   finds: its path, or, when the export's name holds a better time than its file's, that time (epoch seconds), a tab,
 #   then its path. For the newest one, it asks whether to take it; if that is no newer than the stored copy, it asks
-#   instead whether to delete what it found, and does so then. It fails if there is neither an export
-#   taken nor a copy in the store, saying how to make one (the source gives snapshotOpen that text), and warns about a
-#   copy older than 90 days. Then, once your key's passphrase has been asked for, snapshotCollect encrypts a taken export to your
-#   key, signs it, checks that it decrypts to the export, deletes every export found and the older copy in the store,
-#   and adds the copy to the backup.
+#   instead whether to delete what it found, and does so then. It fails if there is neither an export taken nor a copy
+#   in the store, saying how to make one (the source gives snapshotOpen that text), and warns about a copy older than
+#   VALT_SNAPSHOT_MAX_AGE days (90 if not set). Then, once your key's passphrase has been asked for, snapshotCollect
+#   encrypts a taken export to your key, signs it, checks that it decrypts to the export, deletes every export found and
+#   the older copy in the store, and adds the copy to the backup.
 # - On restore, snapshotRestore saves it, still encrypted, into the restore's directory for the source (see
 #   sourceRestoreDir), with its signature checked: the source's note says how to open it, with `valt decrypt`.
 #
@@ -74,7 +75,7 @@ snapshotOpen() {
     show "The stored export from" bold "${ _snapshotTimeStamp "${storedEpoch}"; }" \
          dim "(${ _snapshotAge "${storedEpoch}"; })" "will be backed up."
     local days=$(( (EPOCHSECONDS - storedEpoch) / 86400 ))
-    (( days > _snapshotMaxAgeDays )) &&
+    (( days > ${ _snapshotMaxAge; } )) &&
         warn "The ${description} export is ${days} days old: if they have changed since, make a new one." glue "${how}"
     return 0
 }
@@ -183,8 +184,16 @@ PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/snapshot' PRIV
 _init_valt_snapshot() {
     require 'valt/source' 'valt/keys' 'valt/encrypt' 'valt/decrypt' 'valt/sign' 'rayvn/prompt'
     declare -gr _snapshotStoreDirName='valt-sources'
-    declare -gri _snapshotMaxAgeDays=90
     declare -gA _snapshotTaken=() _snapshotTakenEpoch=() _snapshotFound=() # by source, from Open for Collect
+}
+
+# Outputs the number of days after which a stored export is old enough to warn about: VALT_SNAPSHOT_MAX_AGE, if set,
+# else 90. Fails if it is set to anything but a whole number of days.
+
+_snapshotMaxAge() {
+    local days="${VALT_SNAPSHOT_MAX_AGE:-90}"
+    [[ ${days} =~ ^[0-9]+$ ]] || fail "VALT_SNAPSHOT_MAX_AGE must be a number of days, not" bold "'${days}'" glue error "."
+    echo $(( 10#${days} ))
 }
 
 # Outputs the running source's store directory, ~/valt-sources/PROJECT/NAME (which may not exist yet).
