@@ -3,7 +3,7 @@ layout: default
 title: "valt/password"
 parent: "Passwords"
 grand_parent: API Reference
-nav_order: 8
+nav_order: 10
 ---
 
 # valt/password
@@ -11,6 +11,15 @@ nav_order: 8
 Password and passphrase generation, secure input and strength estimates.
 
 ## Functions
+
+| | |
+|---|---|
+| [**generatePassword**](#generatepassword) | Generates a random password of random length within a given range. |
+| [**generatePassphrase**](#generatepassphrase) | Generates a random passphrase using the Orchard Street Long word list (17,576 words) via phraze. |
+| [**readConfirmedPassword**](#readconfirmedpassword) | Interactively prompts for a password twice and stores the confirmed result in resultVarRef. |
+| [**readPassword**](#readpassword) | Interactively prompts for a password, storing the result in resultVarRef. |
+| [**passwordStrength**](#passwordstrength) | Evaluates password strength and breach status, populating a formatted report array. |
+{: .list-table}
 
 ### generatePassword()
 
@@ -115,4 +124,3 @@ later elements give more detail.
 | `1` | Password is unsafe: present in a known breach, or strength score is below 3. |
 | `2` | Password is strong enough but breach status could not be checked (e.g. offline). |
 {: .args-table}
-

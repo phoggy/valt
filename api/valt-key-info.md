@@ -3,7 +3,7 @@ layout: default
 title: "valt/key-info"
 parent: "Paper Keys"
 grand_parent: API Reference
-nav_order: 7
+nav_order: 9
 ---
 
 # valt/key-info
@@ -13,6 +13,23 @@ The paper key's personal information (the key info file), and filling it in.
 See [Key Info File Format](#key-info-file-format) below for details.
 
 ## Functions
+
+| | |
+|---|---|
+| [**newKeyInfoPage**](#newkeyinfopage) | Writes the key info web page (a single HTML file with no network access) to a directory, with the current values from the key info file filled in, so that it can be opened in a browser. |
+| [**newKeyInfoDraft**](#newkeyinfodraft) | Writes the key info file's values to a file for editing by hand: pretty printed, with every value the page edits. |
+| [**tidyKeyInfoDraft**](#tidykeyinfodraft) | Tidies a key info file edited by hand, as the page does on save. |
+| [**writeKeyInfoGuide**](#writekeyinfoguide) | Writes the guide to keys and passphrases for valt's web site (a Jekyll page). |
+| [**decryptKeyInfoDownload**](#decryptkeyinfodownload) | Decrypts the key info page's download, written with the one-time keys from newKeyInfoPage, into a file for importKeyInfo. |
+| [**openKeyInfoPage**](#openkeyinfopage) | Opens the key info page in the default web browser. |
+| [**waitForKeyInfoDownload**](#waitforkeyinfodownload) | Waits for the key info page's download (valt-key-info-ID.json, or a browser's renamed copy such as 'valt-key-info-ID (1).json') to appear in a directory after a marker file was created, and outputs its path. |
+| [**isKeyInfoCancel**](#iskeyinfocancel) | Succeeds if a decrypted key info download is the page's Cancel, rather than its Save. |
+| [**importKeyInfo**](#importkeyinfo) | Imports the key info page's JSON into the key info file, which is replaced. |
+| [**keyInfoValues**](#keyinfovalues) | Outputs the key info file's values as compact JSON with sorted keys, or nothing if it does not exist, so that two versions can be compared by value whatever their layout. |
+| [**keyInfoProblems**](#keyinfoproblems) | Outputs what the key info file still needs before a paper key can be made from it, one item per line (e.g. 'a greeting'), or nothing if it is complete. |
+| [**isKeyInfoComplete**](#iskeyinfocomplete) | Succeeds if the key info file is complete, so that a paper key can be made from it (see keyInfoProblems). |
+| [**migrateLegacyKeyInfo**](#migratelegacykeyinfo) | Converts the key.info file that earlier versions of valt used (a bash file, in the same directory) to the key info file, if that does not exist yet, keeping the old file as key.info.bak. |
+{: .list-table}
 
 ### newKeyInfoPage()
 
@@ -212,7 +229,6 @@ file was marked completed. Says so on stderr when it converts.
 |---|---|
 | `keyInfoFile` *(string)* | Path to the key info file. |
 {: .args-table}
-
 
 ## Key Info File Format
 

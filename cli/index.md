@@ -9,6 +9,27 @@ nav_order: 2
 valt is a single command with subcommands for creating keys and paper keys, encrypting and decrypting files, and
 working with secure archives.
 
+## Commands
+
+| | |
+|---|---|
+| [**keys**](#valt-keys) | Create a key pair with an encrypted private key and a paper key as backup. |
+| [**paper**](#valt-paper) | Create or regenerate the paper key for an existing key pair. |
+| [**key-info**](#valt-key-info) | Fill in the paper key's personal information in a web page. |
+| [**encrypt**](#valt-encrypt) | Encrypt and sign a single file. |
+| [**decrypt**](#valt-decrypt) | Decrypt a file, or verify and extract a secure archive. |
+| [**archive**](#valt-archive-create) | Create, verify or extract a signed, encrypted archive of files and directories. |
+| [**backup**](#valt-backup) | Back up one or more sources (e.g. 2FAS tokens) into one secure archive. |
+| [**restore**](#valt-restore) | Restore a backup made with 'valt backup'. |
+| [**sources**](#valt-sources) | List the backup sources. |
+| [**verify**](#valt-verify) | Verify a key pair, and optionally files encrypted or archived with it. |
+| [**public-key**](#valt-public-key) | Recreate a public key file (.pub) from its private key. |
+| [**default-key**](#valt-default-key) | Show or set the default private key file, used when no key is given. |
+| [**passphrase**](#valt-passphrase) | Generate random passphrases. |
+| [**password**](#valt-password) | Generate random passwords. |
+| [**pass-check**](#valt-pass-check) | Check a password or passphrase: its strength, and whether it is in a known breach. |
+{: .list-table}
+
 ## Usage
 
 ```
@@ -24,6 +45,9 @@ Commands
     encrypt      Encrypt and sign a single file.
     decrypt      Decrypt a file, or verify and extract a secure archive.
     archive      Create, verify or extract a signed, encrypted archive of files and directories.
+    backup       Back up one or more sources (e.g. 2FAS tokens) into one secure archive.
+    restore      Restore a backup made with 'valt backup'.
+    sources      List the backup sources.
     verify       Verify a key pair, and optionally files encrypted or archived with it.
     public-key   Recreate a public key file (.pub) from its private key.
     default-key  Show or set the default private key file, used when no key is given.
@@ -45,13 +69,19 @@ Debug Options
     --debug-new      Enable debug, clear log file, write output to log file and show on exit.
     --debug-out      Enable debug, write output to the current terminal.
     --debug-tty TTY  Enable debug, write output to the specified TTY (e.g., /dev/ttys001).
-    --debug-tty .    Enable debug, write output to the TTY path read from the '~/.debug.tty' file
+    --debug-tty .    Enable debug, write output to the TTY path read from the '~/.debug.tty' file.
 
 Environment Variables
 
     RAYVN_PROMPT_TIMEOUT         Default prompt timeout seconds (default: 30).
-    VALT_KEY_FILE                The default private key file; overrides the 'valt default-key' setting.
-    VALT_NO_PAPER_KEY_REMINDERS  When set, valt does not remind you to print and store your paper key.
+    VALT_BACKUP_SOURCES          The sources 'valt backup' backs up when none is named, separated by
+                                 spaces, e.g. '2fas wardn/bitwarden'.
+    VALT_KEY_FILE                The default private key file; overrides the 'valt default-key'
+                                 setting.
+    VALT_NO_PAPER_KEY_REMINDERS  When set, valt does not remind you to print and store your paper
+                                 key.
+    VALT_SNAPSHOT_MAX_AGE        The age in days after which a backup warns that a kept export, e.g.
+                                 of 2FAS tokens, is old (default: 90).
 ```
 
 ## Shell Completions
@@ -151,7 +181,8 @@ Usage: valt key-info [-d DOWNLOADS] [-e] [-k KEY-INFO] [-t TIMEOUT]
 
     -k, --key-info KEY-INFO    Key info file to write (default: key-info.json in the valt config
                                directory).
-    -d, --downloads DOWNLOADS  Your browser's downloads directory (default: ~/Downloads).
+    -d, --downloads DOWNLOADS  Your browser's downloads directory (default: ~/Downloads, or on Linux
+                               your XDG_DOWNLOAD_DIR).
     -t, --timeout TIMEOUT      How many minutes to wait for the page; the page expires then too.
                                (default: 60)
     -e, --edit                 Edit the key info file in your editor ($VISUAL or $EDITOR) instead of
@@ -294,9 +325,9 @@ Create a signed, encrypted secure archive (.valt) from files and directories, an
 companion (.valt.pub). Your own public key is always a recipient unless --no-self is given. You will
 be prompted for the passphrase that protects your private key.
 
-Usage: valt archive create [INPUT...] [-f] [-i IDENTITY] [--include INCLUDE]... [-n NAME]
-                           [--no-mac-metadata] [--no-self] [-o OUTPUT-DIR] [-r RECIPIENT]...
-                           [-R RECIPIENT-FILE]... [-u USER-TEXT] [-z ZONE]
+Usage: valt archive create [INPUT...] [-f] [-i IDENTITY] [-n NAME] [--no-mac-metadata] [--no-self]
+                           [-o OUTPUT-DIR] [-r RECIPIENT]... [-R RECIPIENT-FILE]... [-u USER-TEXT]
+                           [-z ZONE]
 
     INPUT...                             Files and directories to add. '-C DIR' changes to DIR
                                          before processing the inputs that follow it; an '@'
@@ -321,12 +352,6 @@ Usage: valt archive create [INPUT...] [-f] [-i IDENTITY] [--include INCLUDE]... 
                                          Finder tags, ACLs and file flags) of the files added. It is
                                          kept by default, but only macOS tar restores it; other
                                          tars, e.g. on Linux, may warn about it.
-    --include INCLUDE                    Include an encrypted file, still encrypted: a secure
-                                         archive (.valt) or a file encrypted with 'valt encrypt'
-                                         (.age); or every such file in a directory. Each must be
-                                         signed by, and openable with, your key. A FILE.note next to
-                                         one is included as its note, saying how to recover from it.
-                                         Can be repeated.
     -h, --help                           Print this help message.
 
 The public companion holds no secrets, only the archive's signature, public keys and README, so it
@@ -365,6 +390,79 @@ Usage: valt archive extract ARCHIVE [--extract] [-i IDENTITY] [-o OUTPUT-DIR]
                                  (e.g. a wardn vault backup), extract its files instead of restoring
                                  it.
     -h, --help                   Print this help message.
+```
+
+## Backups
+
+A backup (`.valt`) is a secure archive of one or more *sources*, each a kind of data that matters for recovery, such
+as 2FAS authenticator tokens or, with [wardn](/wardn), a Bitwarden vault. Every source asks its questions, logs in and
+checks what it needs before anything is written, and the passphrase is asked for once. See
+[Backups](/valt/#backups).
+
+### valt backup
+
+```
+Back up one or more sources into one signed, encrypted secure archive, asking every question first.
+
+Usage: valt backup [SOURCE...] [-f] [-i IDENTITY] [-n NAME] [--no-self] [-o OUTPUT-DIR]
+                   [-r RECIPIENT]... [-R RECIPIENT-FILE]... [-y] [-z ZONE]
+
+    SOURCE...                            The sources to back up: PROJECT/NAME (e.g.
+                                         wardn/bitwarden), or just NAME (e.g. 2fas, or bitwarden)
+                                         when only one source has it, or valt has it; default: those
+                                         in VALT_BACKUP_SOURCES. See 'valt sources'.
+    -i, --identity IDENTITY              Your private key file, used to sign and to find your public
+                                         key (the .pub file next to it); default: the default key
+                                         (see 'valt default-key').
+    -r, --recipient RECIPIENT            Also encrypt to this recipient (an age public key). Can be
+                                         repeated.
+    -R, --recipient-file RECIPIENT-FILE  Also encrypt to the recipient(s) in this file, e.g. a valt
+                                         .pub file. Can be repeated.
+    --no-self                            Do not include your own public key as a recipient.
+    -n, --name NAME                      The backup file name prefix (default: backup).
+    -z, --zone ZONE                      The time zone for the timestamp in the backup's name:
+                                         'local' (the system time zone), 'UTC', or a name such as
+                                         'America/Los_Angeles' (default: local).
+    -o, --output-dir OUTPUT-DIR          The directory to write the backup to (default: the current
+                                         directory).
+    -f, --force                          Overwrite an existing backup.
+    -y, --yes                            Answer yes to the sources' questions, e.g. whether to take
+                                         a new export.
+    -h, --help                           Print this help message.
+
+Each source is asked for its settings, then opened (logins, checks), before anything is written;
+then each one's data is collected into secure temp storage, and the backup is made. Restore it with
+'valt restore', which 'valt decrypt' offers.
+```
+
+### valt restore
+
+```
+Restore a backup made with 'valt backup': every source in it, or those named.
+
+Usage: valt restore ARCHIVE [SOURCE...] [-i IDENTITY] [-o OUTPUT-DIR]
+
+    ARCHIVE                      The backup (.valt).
+    SOURCE...                    The sources to restore, PROJECT/NAME or just NAME (default: all of
+                                 them).
+    -i, --identity IDENTITY      Your private key file (default: the default key; see 'valt
+                                 default-key').
+    -o, --output-dir OUTPUT-DIR  The existing directory to put restored files in, one directory per
+                                 source (default: ARCHIVE-restored next to the backup, or
+                                 ARCHIVE-restored-2 and so on if that exists).
+    -h, --help                   Print this help message.
+```
+
+### valt sources
+
+```
+List the backup sources of rayvn projects, with what each backs up.
+
+Usage: valt sources [PROJECT...]
+
+    PROJECT...  The projects (default: every rayvn project found from the PATH, checked out or
+                installed).
+    -h, --help  Print this help message.
 ```
 
 ## Passwords

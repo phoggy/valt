@@ -12,6 +12,12 @@ File signing and verification with valt keys.
 
 ## Functions
 
+| | |
+|---|---|
+| [**signFile**](#signfile) | Sign a file using a valt private key, creating a detached signature file. |
+| [**verifyFileSignature**](#verifyfilesignature) | Verify the signature of a file using a valt key. |
+{: .list-table}
+
 ### signFile()
 
 Sign a file using a valt private key, creating a detached signature file.
@@ -45,4 +51,3 @@ Verify the signature of a file using a valt key. Accepts either a public or priv
 | `targetFile` *(string)* | Path to the file to verify. |
 | `signatureFile` *(string)* | Optional path to the signature file (default: targetFile.minisig). |
 {: .usage-table}
-

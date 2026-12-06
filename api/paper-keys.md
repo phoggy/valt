@@ -2,6 +2,6 @@
 layout: default
 title: "Paper Keys"
 parent: API Reference
-nav_order: 2
+nav_order: 3
 has_children: true
 ---

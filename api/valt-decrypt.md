@@ -12,6 +12,12 @@ Decryption with a private key or a passphrase.
 
 ## Functions
 
+| | |
+|---|---|
+| [**decrypt**](#decrypt) | Decrypt input using age, via identity key or passphrase. |
+| [**isAgeEncryptedFile**](#isageencryptedfile) | Succeeds if the file is age encrypted (binary or armored), judged by its header. |
+{: .list-table}
+
 ### decrypt()
 
 Decrypt input using age, via identity key or passphrase.
@@ -42,4 +48,3 @@ Succeeds if the file is age encrypted (binary or armored), judged by its header.
 |---|---|
 | `file` *(file)* | The file to check. |
 {: .args-table}
-

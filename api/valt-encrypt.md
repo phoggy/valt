@@ -12,6 +12,11 @@ Encryption with public keys or a passphrase.
 
 ## Functions
 
+| | |
+|---|---|
+| [**encrypt**](#encrypt) | Encrypt input. |
+{: .list-table}
+
 ### encrypt()
 
 Encrypt input.
@@ -43,4 +48,3 @@ encrypt -v test -R "${keyDir}/bob.pub" -o "test.enc"           # Encrypt value o
 encrypt "test.txt" -R "${keyDir}/bob.pub" -o "test.enc"        # Encrypt test.txt file to test.enc file.
 encrypt "foo" -R "${keyDir}/bob.pub"  -o "foo.tar.xz"          # Encrypt tar file created from foo directory.
 ```
-

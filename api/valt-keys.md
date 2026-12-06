@@ -14,6 +14,26 @@ See [Design Notes](#design-notes) below for details.
 
 ## Functions
 
+| | |
+|---|---|
+| [**newValtKeys**](#newvaltkeys) | Create new valt keys, encrypting the private key with a passphrase. |
+| [**verifyValtKeys**](#verifyvaltkeys) | Verifies a valt key pair by encrypting sample text with the public key, then decrypting with the private key and comparing results. |
+| [**keyType**](#keytype) | Outputs the key type suffix for a valt key file, either "pub" or "key". |
+| [**recipient**](#recipient) | Extracts the public encryption key from a valt key file and writes it to standard output. |
+| [**writeValtPublicKey**](#writevaltpublickey) | Writes the public key file (.pub) for a valt private key, recreating it from the private key, which contains everything in it. |
+| [**newRecipientsFile**](#newrecipientsfile) | Convert one or more valt key files into a recipients file. |
+| [**publicSigningKeyToTempFile**](#publicsigningkeytotempfile) | Extracts the public signing key from a valt private key file into a temp file. |
+| [**signingKeyToTempFile**](#signingkeytotempfile) | Extracts the signing key from a valt private key file into a temp file. |
+| [**armorKeyFile**](#armorkeyfile) | Outputs an ASCII-armored PEM-style encoding of a key file to stdout, in age's armor format. |
+| [**assertCompatibleRecipients**](#assertcompatiblerecipients) | Fail if the recipients mix post-quantum (age1pq1...) and classic age keys, which age refuses to encrypt to (the file would be open to quantum computers). |
+| [**valtReleaseTag**](#valtreleasetag) | Outputs the tag of the valt release current when this valt was built (e.g. v0.1.1), for recovery commands pinned to it (nix run github:phoggy/valt/TAG#recover ...). |
+| [**defaultValtKeyFile**](#defaultvaltkeyfile) | Output the path of the default valt private key file, used when no key is specified. |
+| [**defaultValtKeyName**](#defaultvaltkeyname) | Output the name for a new key when none is given. |
+| [**defaultValtKeyFileSource**](#defaultvaltkeyfilesource) | Output where the default valt private key file comes from. |
+| [**setDefaultValtKeyFile**](#setdefaultvaltkeyfile) | Set the default valt private key file in valt.conf in the valt config directory, or remove the setting. |
+| [**prepareValtKey**](#preparevaltkey) | Ask for the passphrase of a valt private key, unless already known, so that what uses the key next does not ask again. |
+{: .list-table}
+
 ### newValtKeys()
 
 Create new valt keys, encrypting the private key with a passphrase. May show passphrase advice and offer to generate
@@ -246,6 +266,27 @@ Set the default valt private key file in valt.conf in the valt config directory,
 | `[keyFile]` *(file)* | The valt private key file to use by default; omit to remove the setting. |
 {: .args-table}
 
+### prepareValtKey()
+
+Ask for the passphrase of a valt private key, unless already known, so that what uses the key next does not ask
+again: the passphrase is kept in rayvnTest_ValtKeyPassphrase, which the caller must declare local, so that it is
+forgotten when the caller returns. It is tried on the key at once, and asked for again if wrong, up to 3 times.
+
+
+*args*
+
+| | |
+|---|---|
+| `keyFile` *(file)* | The valt private key file. |
+{: .args-table}
+
+*example*
+
+```bash
+local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
+prepareValtKey "${keyFile}"   # asks once, for all of what follows
+newSecureArchive -i "${keyFile}" ...
+```
 
 ## Design Notes
 

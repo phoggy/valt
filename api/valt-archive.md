@@ -14,6 +14,18 @@ See [Secure Archives](#secure-archives) below for details.
 
 ## Functions
 
+| | |
+|---|---|
+| [**newSecureArchive**](#newsecurearchive) | Create an encrypted, signed archive from one or more files, directories and archives. |
+| [**verifySecureArchive**](#verifysecurearchive) | Verify the signatures of a secure archive. |
+| [**extractSecureArchive**](#extractsecurearchive) | Verify and extract the contents of a secure archive into a directory. |
+| [**extractPublicArchive**](#extractpublicarchive) | Extracts the public portion of a secure archive, writing ARCHIVE.pub (e.g. |
+| [**archiveRestorePathways**](#archiverestorepathways) | Set the named array to the ways an archive's manifest offers to restore it that are available here, in order of preference. |
+| [**runArchiveRestore**](#runarchiverestore) | Restore an archive the way its manifest says, by one of the ways archiveRestorePathways lists. |
+| [**showArchiveRestoreCommands**](#showarchiverestorecommands) | Output the commands to restore an archive the way its manifest says, one way per paragraph (with the program installed, with Nix, with Homebrew), whether or not each is available here. |
+| [**showIncludedFiles**](#showincludedfiles) | Show the files an archive includes (see Included files), extracted to a directory. |
+{: .list-table}
+
 ### newSecureArchive()
 
 Create an encrypted, signed archive from one or more files, directories and archives. The archive file path is written to
@@ -37,8 +49,6 @@ Secure Archives below for details.
 | `-u, --user-text TEXT` | User text to include in readme. Can contain '\n'. |
 | `-o, --output-dir DIR` | Specify the archive destination directory path (default: ${PWD}). |
 | `-m, --manifest PATH` | A manifest (JSON) saying what the archive is and how to restore it, for an archive made by another program, e.g. a wardn vault backup (default: one saying that it is a valt secure archive). See Manifests below. |
-| `--include PATH` | Include an encrypted file, still encrypted: a secure archive (.valt), or a file encrypted with valt encrypt (.age, next to its .age.minisig); or every such file in a directory (not its subdirectories). Each must be signed by, and openable with, the `-i` key, or the archive is not created. A FILE.note next to one is included as its note. See Included files below. Can be repeated. |
-| `--include-max-age DAYS` | Warn about included files last modified more than DAYS days ago (default: no warning). |
 | `--no-mac-metadata` | Do not keep the macOS metadata (extended attributes such as Finder tags, ACLs and file flags) of the INPUT files. It is kept by default, but only macOS tar restores it; other tars may warn about it. Metadata is never kept for the archive's own files. |
 | `--no-public` | Do not create the public companion (ARCHIVE.pub). |
 | `-C DIR` | Change to the specified directory before processing the remaining relative INPUT paths. |
@@ -163,8 +173,9 @@ the Homebrew commands tap and trust it first.
 
 ### showIncludedFiles()
 
-Show the files an archive includes (see Included files), extracted to a directory: each one's name, followed by
-its note, if it has one, then how to open them. Shows nothing if the directory has no included files.
+Show the files an archive includes (see Included files), extracted to a directory: a header, then the given
+intro (e.g. where they are), then, in name order, each one's name, followed by its note, or, if it has none, how to
+open it. Shows nothing if the directory has no included files.
 
 
 *args*
@@ -172,8 +183,8 @@ its note, if it has one, then how to open them. Shows nothing if the directory h
 | | |
 |---|---|
 | `dir` *(dir)* | The directory holding the included files, e.g. an extracted archive's included/. |
+| `[intro]` *(string)* | Text to show after the header, e.g. where the files are. |
 {: .args-table}
-
 
 ## Secure Archives
 
@@ -252,18 +263,9 @@ archive, it is only accepted when signed by the key that decrypts it. The archiv
 
 ### Included files
 
-An archive can include other encrypted files, still encrypted: secure archives (`.valt`) and files encrypted with
-`valt encrypt` (`.age`, with its `.age.minisig` signature), e.g. a wardn vault backup can carry an export of an
-authenticator app's tokens, so that everything needed to recover is in one place. They are added under `included/`,
-listed in the manifest (`included`: each file's path, type and modification time) and in the README, and opened
-with `valt decrypt` like any other.
-
-The one rule: an included file must be signed by, and openable with, the archive's key (other recipients are fine).
-So the key that opens the archive opens everything in it, and a file someone else made cannot be slipped in: a
-public key is public, so anyone can encrypt to it, but only its owner can sign. A file that breaks the rule fails
-the archive, rather than being left out unnoticed.
-
-A file can have a note: plain text in a file of the same name plus `.note` (e.g. `tokens.age.note`), saying what it
-is and how to recover from it, e.g. how to import the tokens and where to find the export's password. The note is
-included with it, and shown in the README, by `valt decrypt` when it extracts the archive, and by programs that
-restore it (see showIncludedFiles). It is inside the encrypted part, but should still never hold a secret itself.
+Archives made with valt 0.3.6's `archive create --include` can include other encrypted files, still encrypted
+(`.valt` archives, and `.age` files with their signatures), under `included/` in the payload, each perhaps with a
+note beside it (`FILE.note`) saying how to recover from it. valt no longer makes them: back such files up with
+`valt backup` and a backup source instead (see Backup sources in valt/source). When it extracts one, `valt decrypt`
+still shows the included files and their notes (see showIncludedFiles), as does `wardn restore` for its older
+backups.

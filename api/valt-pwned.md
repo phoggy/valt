@@ -3,7 +3,7 @@ layout: default
 title: "valt/pwned"
 parent: "Passwords"
 grand_parent: API Reference
-nav_order: 9
+nav_order: 11
 ---
 
 # valt/pwned
@@ -11,6 +11,11 @@ nav_order: 9
 HaveIBeenPwned breach checking.
 
 ## Functions
+
+| | |
+|---|---|
+| [**hasNotBeenPwned**](#hasnotbeenpwned) | Check whether a password appears in the HaveIBeenPwned breach database via k-anonymity API. |
+{: .list-table}
 
 ### hasNotBeenPwned()
 
@@ -34,4 +39,3 @@ Check whether a password appears in the HaveIBeenPwned breach database via k-ano
 | `1` | API request failed; apiErrorRef contains the curl exit code. |
 | `2` | Password found; breachCountRef contains the number of times it appeared. |
 {: .args-table}
-

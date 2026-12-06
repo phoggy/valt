@@ -3,7 +3,7 @@ layout: default
 title: "valt/paper-keys"
 parent: "Paper Keys"
 grand_parent: API Reference
-nav_order: 6
+nav_order: 8
 ---
 
 # valt/paper-keys
@@ -11,6 +11,16 @@ nav_order: 6
 Paper key PDF generation from your key info, and reminders to keep it current.
 
 ## Functions
+
+| | |
+|---|---|
+| [**preparePaperKey**](#preparepaperkey) | Checks that the key info file is complete, so that a paper key PDF can be made from it, exiting with what it still needs if not (see keyInfoProblems). |
+| [**remindPaperKey**](#remindpaperkey) | Warns if a valt private key has no paper key, or if its paper key is older than the key or the key info file. |
+| [**paperKeyCommand**](#paperkeycommand) | Outputs the paper command for a private key file, omitting the path if it is the default key. |
+| [**newPaperKey**](#newpaperkey) | Generates a paper key PDF from a private key file, storing the output path in a result variable. |
+| [**showPaperKeyNextSteps**](#showpaperkeynextsteps) | Shows the steps to take after a paper key is generated, as a numbered list, and that valt will ask about them later (see remindPaperKey). |
+| [**showKeyBackupAdvice**](#showkeybackupadvice) | Shows why and how to back up a private key file. |
+{: .list-table}
 
 ### preparePaperKey()
 
@@ -104,4 +114,3 @@ passphrase, and without one, losing the computer leaves only the paper key (if a
 |---|---|
 | `keyFile` *(string)* | Path to the private key file. |
 {: .args-table}
-
