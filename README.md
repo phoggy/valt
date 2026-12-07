@@ -43,7 +43,7 @@ valt can be installed with [Homebrew](https://brew.sh) or [Nix](https://nixos.or
 |---------|-------------|
 | `valt keys` | Create a key pair with an encrypted private key and a paper key as backup. |
 | `valt paper` | Create or regenerate the paper key ([sample](https://rayvn.ink/valt/assets/sample-paper-key.pdf)) for an existing key pair. |
-| `valt key-info` | Fill in the paper key's personal information (`key-info.json`) in a web page, or your editor. |
+| `valt key-info` | Fill in the paper key's personal information (`key-info.json`, shared by your keys, or a key's own) in a web page, or your editor. |
 | `valt encrypt FILE` | Encrypt and sign a single file. |
 | `valt decrypt FILE` | Decrypt a file, or verify and extract a [secure archive](https://rayvn.ink/valt/api/valt-archive#secure-archives). |
 | `valt archive create INPUT...` | Create a signed, encrypted archive of files and directories. |

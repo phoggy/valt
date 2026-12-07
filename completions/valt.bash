@@ -100,10 +100,12 @@ __valtComplete() {
                     local _relIdx=$(( cword - 2 ))
                     ;;
                 key-info)
-                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--downloads --edit --help --key-info --timeout -d -e -h -k -t" -- "${cur}")); return; }
+                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--downloads --edit --help --key-info --name --own --timeout -d -e -h -k -n -t" -- "${cur}")); return; }
                     case "${prev}" in
                         --downloads|-d) COMPREPLY=($(compgen -d -- "${cur}")); return ;;
                     esac
+                    local _relIdx=$(( cword - 2 ))
+                    (( _relIdx == 0 )) && { COMPREPLY=($(compgen -f -- "${cur}")); return; }
                     ;;
                 keys)
                     [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--allow-weak-passphrase --default --force --help --key-info --name --no-advice --no-default --no-pdf --no-verify --output-dir --quick --style --template --update-signing -c -d -f -h -k -n -o -q -t" -- "${cur}")); return; }

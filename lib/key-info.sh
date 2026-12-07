@@ -337,7 +337,8 @@ isKeyInfoComplete() {
 # ◇ Converts the key.info file that earlier versions of valt used (a bash file, in the same directory) to the key info
 #   file, if that does not exist yet, keeping the old file as key.info.bak. Each contact's ways are split out, their
 #   types guessed as the key info page does. Values that are still the old template's samples are left out, unless the
-#   file was marked completed. Says so on stderr when it converts.
+#   file was marked completed. Says so on stderr when it converts. Only converts to the shared key info file
+#   (key-info.json), never to a key's own (see keyInfoFileFor in 'valt/paper-keys').
 #
 # · ARGS
 #
@@ -346,7 +347,8 @@ isKeyInfoComplete() {
 migrateLegacyKeyInfo() {
     local keyInfoFile="$1"
     local legacyFile; legacyFile="${ dirName "${keyInfoFile}"; }/key.info"
-    [[ -f ${keyInfoFile} || ! -f ${legacyFile} || ${keyInfoFile} == "${legacyFile}" ]] && return 0
+    [[ -f ${keyInfoFile} || ! -f ${legacyFile} ]] && return 0
+    [[ ${ baseName "${keyInfoFile}"; } == "${_sharedKeyInfoFileName}" ]] || return 0 # not a key's own (see paper-keys)
     local json; json="${ _legacyKeyInfoJson "${legacyFile}"; }" || fail "could not convert" path "${legacyFile}"
     local temp="${keyInfoFile}.new"
     jq . <<< "${json}" > "${temp}" && chmod 600 "${temp}" && mv "${temp}" "${keyInfoFile}" \
@@ -360,6 +362,7 @@ PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/key-info' PRIV
 
 _init_valt_key-info() {
     require 'rayvn/config'
+    declare -gr _sharedKeyInfoFileName='key-info.json' # the only one converted to (see migrateLegacyKeyInfo)
     declare -gr _keyInfoPageFile="${valtHome}/etc/key-info.html"
     declare -gr _keyInfoGuideHead="${valtHome}/etc/key-info-guide-head.html" # the guide's front matter and styles
     declare -gr _keyInfoGuideTail="${valtHome}/etc/key-info-guide-tail.html" # its script

@@ -23,6 +23,8 @@ main() {
     testPaperDocumentData
     testTypstVersionCheck
     testPaperIncompleteKeyInfo
+    testRemindUsesKeysOwnInfo
+    testPaperUsesKeysOwnInfo
     testPaperRejectsNameAndKeyFile
     testPaperMissingKeyFile
 
@@ -238,6 +240,52 @@ testPaperDocumentData() {
     assertEqual 'key.pem' "${ jq -r '.generated.armoredKey' "${jsonFile}"; }"
 }
 
+# A key with its own key info file (see keyInfoFileFor) is reminded when that changes, not the shared one
+
+testRemindUsesKeysOwnInfo() {
+    local key; newKeyCopy key
+    local pdf; pdf="${ _paperKeyFile "${key}"; }"
+    local own; own="${ ownKeyInfoFile "${key}"; }"
+    local shared; shared="${ sharedKeyInfoFile; }"
+    mkdir -p "${ dirName "${shared}"; }" || fail
+    cp "${completedInfoFile}" "${own}" || fail
+    cp "${completedInfoFile}" "${shared}" || fail
+    setTimes "${key}" "${own}" "${pdf}" 202001010000 202001020000 202001030000
+    touch -t 202001040000 "${shared}" || fail
+    local output; output="${ remindPaperKey "${key}" 2>&1 < /dev/null; }"
+    [[ ${output} != *"key info has changed"* ]] || fail "a change to the shared key info must not matter: ${output}"
+    touch -t 202001040000 "${own}" || fail
+    output="${ remindPaperKey "${key}" 2>&1 < /dev/null; }"
+    assertContains "key info has changed" "${output}"
+    rm -f "${shared}"
+}
+
+# A key's paper key is made from its own key info file if it has one, otherwise from the shared one, which says how to
+# give it its own
+
+testPaperUsesKeysOwnInfo() {
+    local key; newKeyCopy key
+    local own; own="${ ownKeyInfoFile "${key}"; }"
+    local shared; shared="${ sharedKeyInfoFile; }"
+    mkdir -p "${ dirName "${shared}"; }" || fail
+    cp "${completedInfoFile}" "${shared}" || fail
+    local output; output="${ valt paper "${key}" 2>&1; }"
+    assertEqual 0 $? "paper must succeed with the shared key info: ${output}"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "Key info file:  ${ tildePath "${shared}"; }" "${output}"
+    assertContains "--own" "${output}" "a key other than the default must be told how to give it its own key info"
+
+    cp "${incompleteInfoFile}" "${own}" || fail
+    output="${ valt paper "${key}" 2>&1; }"
+    assertContains "is not complete yet" "${output}" "paper must use the key's own, incomplete, key info"
+
+    cp "${completedInfoFile}" "${own}" || fail
+    output="${ stripAnsi "${ valt paper "${key}" 2>&1; }"; }"
+    assertContains "Key info file:  ${ tildePath "${own}"; }" "${output}"
+    [[ ${output} != *"--own"* ]] || fail "a key with its own key info must not be told how to make some: ${output}"
+    rm -f "${shared}"
+}
+
 testPaperIncompleteKeyInfo() {
     local key; newKeyCopy key
     local output; output="${ valt paper -k "${incompleteInfoFile}" "${key}" 2>&1; }"
@@ -296,5 +344,6 @@ testKeysHelp() {
 }
 
 declare -gx USER='alex' # so that the default key name is alex
+declare -gx HOME; HOME="${ mktemp -d; }" # so that the real valt config (e.g. the shared key info file) is never touched
 source rayvn.up 'rayvn/test' 'valt/paper-keys'
 main "$@"

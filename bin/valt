@@ -83,7 +83,7 @@ declare -gA cliSpec=(
     #   --no-advice   Do not show passphrase advice.
     #   --quick       Same as --no-advice --no-verify, and the default key is not offered (--default still applies).
     #   --no-pdf      Do not generate the paper key PDF.
-    #   --key-info    Key info file to use instead of the default for PDF generation.
+    #   --key-info    Key info file to use for PDF generation, instead of the key's own or the shared one (see 'valt key-info').
     #   --template    Typst template file to use instead of the default for PDF generation.
     #   --style       Typst file with style overrides to apply for PDF generation.
     #
@@ -123,7 +123,7 @@ declare -gA cliSpec=(
     # passphrase is not required, since the private key is included in its encrypted form.
     #   KEY_FILE    The private key file (default: the default key; see 'valt default-key').
     #   --name      Use the NAME.key file in the valt config directory, e.g. bob -> bob.key.
-    #   --key-info  Key info file to use instead of the default.
+    #   --key-info  Key info file to use instead of the key's own or the shared one (see 'valt key-info').
     #   --template  Typst template file to use instead of the default.
     #   --style     Typst file with style overrides to apply.
     #
@@ -136,7 +136,10 @@ declare -gA cliSpec=(
     # Fill in the paper key's personal information (your key info) in a web page: the letter, the people who can
     # help, and notes. The page opens in your browser with the current values; when you save it, valt imports it into
     # the key info file and offers to regenerate the paper key.
-    #   --key-info   Key info file to write (default: key-info.json in the valt config directory).
+    #   KEY_FILE     The private key whose key info to fill in (default: the shared key info; see Key Info for Each Key, below).
+    #   --name       Use the NAME.key file in the valt config directory, e.g. bob -> bob.key.
+    #   --own        For a key without its own key info, make it some, starting from a copy of the shared key info, without asking.
+    #   --key-info   Key info file to write instead.
     #   --downloads  Your browser's downloads directory (default: ~/Downloads, or on Linux your XDG_DOWNLOAD_DIR).
     #   --timeout    How many minutes to wait for the page; the page expires then too.
     #   --edit       Edit the key info file in your editor ($VISUAL or $EDITOR) instead of the page.
@@ -147,7 +150,16 @@ declare -gA cliSpec=(
     # editor instead, as with --edit: $VISUAL or $EDITOR, run by the shell as git does. valt adds the
     # wait option of editors known to open their own window (e.g. idea, code); for others, it asks you
     # to say when you have saved the file.
-    ['key-info']='keyInfo(--key-info|-k:str --downloads|-d:dir --timeout|-t:+int=60 --edit|-e --help|-h)'
+    #
+    # Key Info for Each Key
+    #
+    # Your keys share one key info file, key-info.json in the valt config directory, since most of it is about
+    # you: a change to it reaches every key that uses it. A key can have its own instead, NAME.key-info.json
+    # next to NAME.key, e.g. a key made for someone else, or one whose passphrase is kept elsewhere. Given a
+    # key without its own, valt asks which to fill in: the shared key info, or some just for that key,
+    # starting from a copy of the shared one (--own chooses that; without a terminal, the shared one is used).
+    # A key with its own key info file always uses it, for its paper key too.
+    ['key-info']='keyInfo(file? --name|-n:str --own --key-info|-k:str --downloads|-d:dir --timeout|-t:+int=60 --edit|-e --help|-h)'
 
     # Decrypt an encrypted file, or verify and extract a secure archive (.valt). You will be prompted
     # for the passphrase that protects the private key.
@@ -780,21 +792,29 @@ parseKeyInfoArgs() {
     _opts+=(['timeout']="60")
     local _prevFailHandler="${_failHandler}"
     declare -g _failHandler=keyInfoCmdUsage
-    local _value
+    local _argIndex=0 _value
     while (( $# > 0 )); do
         case "$1" in
-            --downloads | -d) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--edit|-t|-d|-e|-k|-h|--key-info|--downloads|--timeout|--help)$ ) ]] && fail "missing value for --downloads"; assertDirectory "$2"; _opts+=(['downloads']="$2"); shift 2 ;;
+            --downloads | -d) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--own|--edit|-t|-d|-e|-n|-k|-h|--key-info|--downloads|--name|--timeout|--help)$ ) ]] && fail "missing value for --downloads"; assertDirectory "$2"; _opts+=(['downloads']="$2"); shift 2 ;;
             --downloads=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --downloads"; assertDirectory "${_value}"; _opts+=(['downloads']="${_value}"); shift ;;
             --edit | -e) _opts+=(['edit']="1"); shift ;;
             --edit=*) fail "--edit does not accept a value" ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --key-info | -k) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--edit|-t|-d|-e|-k|-h|--key-info|--downloads|--timeout|--help)$ ) ]] && fail "missing value for --key-info"; _opts+=(['key-info']="$2"); shift 2 ;;
+            --key-info | -k) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--own|--edit|-t|-d|-e|-n|-k|-h|--key-info|--downloads|--name|--timeout|--help)$ ) ]] && fail "missing value for --key-info"; _opts+=(['key-info']="$2"); shift 2 ;;
             --key-info=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --key-info"; _opts+=(['key-info']="${_value}"); shift ;;
-            --timeout | -t) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--edit|-t|-d|-e|-k|-h|--key-info|--downloads|--timeout|--help)$ ) ]] && fail "missing value for --timeout"; assertPositiveInt "$2"; _opts+=(['timeout']="$2"); shift 2 ;;
+            --name | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--own|--edit|-t|-d|-e|-n|-k|-h|--key-info|--downloads|--name|--timeout|--help)$ ) ]] && fail "missing value for --name"; _opts+=(['name']="$2"); shift 2 ;;
+            --name=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --name"; _opts+=(['name']="${_value}"); shift ;;
+            --own) _opts+=(['own']="1"); shift ;;
+            --own=*) fail "--own does not accept a value" ;;
+            --timeout | -t) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--own|--edit|-t|-d|-e|-n|-k|-h|--key-info|--downloads|--name|--timeout|--help)$ ) ]] && fail "missing value for --timeout"; assertPositiveInt "$2"; _opts+=(['timeout']="$2"); shift 2 ;;
             --timeout=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --timeout"; assertPositiveInt "${_value}"; _opts+=(['timeout']="${_value}"); shift ;;
-            --) shift; (( $# == 0 )) || unknownArg "$1" ;;
-            *) unknownArg "$1" ;;
+            --) shift
+                while (( $# > 0 )); do
+                    (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
+                    _args+=("$1"); (( _argIndex++ )); shift
+                done ;;
+            *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
         esac
     done
     declare -g _failHandler="${_prevFailHandler}"
@@ -806,10 +826,15 @@ keyInfoCmdUsage() {
     show bold "who can help, and notes. The page opens in your browser with the current values; when you save it,"
     show bold "valt imports it into the key info file and offers to regenerate the paper key."
     echo
-    show "Usage:" bold blue "valt key-info" "[-d DOWNLOADS] [-e] [-k KEY-INFO] [-t TIMEOUT]"
+    show "Usage:" bold blue "valt key-info" "[KEY_FILE] [-d DOWNLOADS] [-e] [-k KEY-INFO] [-n NAME] [--own] [-t TIMEOUT]"
     echo
-    showOption "-k, --key-info KEY-INFO" "Key info file to write (default: key-info.json in the valt config" 31
-    showOption "" "directory)." 31
+    showOption "KEY_FILE" "The private key whose key info to fill in (default: the shared key" 31
+    showOption "" "info; see Key Info for Each Key, below)." 31
+    showOption "-n, --name NAME" "Use the NAME.key file in the valt config directory, e.g. bob ->" 31
+    showOption "" "bob.key." 31
+    showOption "--own" "For a key without its own key info, make it some, starting from a" 31
+    showOption "" "copy of the shared key info, without asking." 31
+    showOption "-k, --key-info KEY-INFO" "Key info file to write instead." 31
     showOption "-d, --downloads DOWNLOADS" "Your browser's downloads directory (default: ~/Downloads, or on Linux" 31
     showOption "" "your XDG_DOWNLOAD_DIR)." 31
     showOption "-t, --timeout TIMEOUT" "How many minutes to wait for the page; the page expires then too." 31
@@ -824,6 +849,15 @@ keyInfoCmdUsage() {
     echo "editor instead, as with --edit: \$VISUAL or \$EDITOR, run by the shell as git does. valt adds the"
     echo "wait option of editors known to open their own window (e.g. idea, code); for others, it asks you"
     echo "to say when you have saved the file."
+    echo
+    echo "Key Info for Each Key"
+    echo
+    echo "Your keys share one key info file, key-info.json in the valt config directory, since most of it is about"
+    echo "you: a change to it reaches every key that uses it. A key can have its own instead, NAME.key-info.json"
+    echo "next to NAME.key, e.g. a key made for someone else, or one whose passphrase is kept elsewhere. Given a"
+    echo "key without its own, valt asks which to fill in: the shared key info, or some just for that key,"
+    echo "starting from a copy of the shared one (--own chooses that; without a terminal, the shared one is used)."
+    echo "A key with its own key info file always uses it, for its paper key too."
     declare -F keyInfoCmdUsageExtra > /dev/null && keyInfoCmdUsageExtra
     bye "$@"
 }
@@ -907,7 +941,8 @@ keysCmdUsage() {
     showOption "-q, --quick" "Same as --no-advice --no-verify, and the default key is not offered" 33
     showOption "" "(--default still applies)." 33
     showOption "--no-pdf" "Do not generate the paper key PDF." 33
-    showOption "-k, --key-info KEY-INFO" "Key info file to use instead of the default for PDF generation." 33
+    showOption "-k, --key-info KEY-INFO" "Key info file to use for PDF generation, instead of the key's own" 33
+    showOption "" "or the shared one (see 'valt key-info')." 33
     showOption "-t, --template TEMPLATE" "Typst template file to use instead of the default for PDF" 33
     showOption "" "generation." 33
     showOption "-c, --style STYLE" "Typst file with style overrides to apply for PDF generation." 33
@@ -985,7 +1020,8 @@ paperCmdUsage() {
     showOption "" "default-key')." 29
     showOption "-n, --name NAME" "Use the NAME.key file in the valt config directory, e.g. bob ->" 29
     showOption "" "bob.key." 29
-    showOption "-k, --key-info KEY-INFO" "Key info file to use instead of the default." 29
+    showOption "-k, --key-info KEY-INFO" "Key info file to use instead of the key's own or the shared one (see" 29
+    showOption "" "'valt key-info')." 29
     showOption "-t, --template TEMPLATE" "Typst template file to use instead of the default." 29
     showOption "-c, --style STYLE" "Typst file with style overrides to apply." 29
     showOption "-h, --help" "Print this help message." 29
@@ -1314,7 +1350,7 @@ keysCmd() {
 
     if (( _opts['no-pdf'] )); then
         showKeyBackupAdvice "${privateKeyFile}"
-    elif isKeyInfoComplete "${_opts['key-info']:-${valtConfigDir}/key-info.json}"; then
+    elif isKeyInfoComplete "${ keyInfoFileOption "${privateKeyFile}"; }"; then
         generatePaperKey "${privateKeyFile}"
         openPaperKey "${privateKeyFile}"
     else
@@ -1795,7 +1831,7 @@ updateSigningKey() {
 
     if (( _opts['no-pdf'] )); then
         return 0
-    elif isKeyInfoComplete "${_opts['key-info']:-${valtConfigDir}/key-info.json}"; then
+    elif isKeyInfoComplete "${ keyInfoFileOption "${keyFile}"; }"; then
         if ! confirmPaperKeyNow; then
             echo
             show "Make the new paper key when you are ready, with:"
@@ -1906,7 +1942,11 @@ generatePaperKey() {
     # newPaperKey changes to a work directory, so resolve all paths first.
 
     setFileVar privateKeyFile "$1" "private key file"
-    [[ -n ${_opts['key-info']} ]] && setFileVar keyInfoFile "${_opts['key-info']}" "key info file"
+    if [[ -n ${_opts['key-info']} ]]; then
+        setFileVar keyInfoFile "${_opts['key-info']}" "key info file"
+    else
+        keyInfoFile="${ keyInfoFileFor "${privateKeyFile}"; }"
+    fi
     [[ -n ${_opts['style']} ]] && setFileVar styleFile "${_opts['style']}" "style file"
     [[ -n ${_opts['template']} ]] && setFileVar templateFile "${_opts['template']}" "template file"
 
@@ -1921,9 +1961,42 @@ generatePaperKey() {
     newPaperKey "${privateKeyFile}" paperKeyFile "${keyInfoFile}" "${styleFile}" "${templateFile}"
 
     show "Paper key file:" path "${paperKeyFile}"
+    show "Key info file: " path "${keyInfoFile}"
+
+    # A key other than the default that uses the shared key info may be one that needs its own, e.g. made for someone else
+
+    if [[ ${keyInfoFile} == "${ sharedKeyInfoFile; }" && ${privateKeyFile} != "${ defaultValtKeyFile; }" ]]; then
+        show "This key uses your shared key info. To give it its own instead, run" \
+             bold blue "${ keyInfoCommand "${privateKeyFile}"; } --own" glue "."
+    fi
     echo
 
     showPaperKeyNextSteps "${privateKeyFile}" ${replacing}
+}
+
+# Outputs the key info file for a private key's paper key: the --key-info option's, otherwise the key's (see
+# keyInfoFileFor).
+
+keyInfoFileOption() {
+    if [[ -n ${_opts['key-info']} ]]; then
+        echo "${_opts['key-info']}"
+    else
+        keyInfoFileFor "$1"
+    fi
+}
+
+# Outputs the key-info command for a private key: with the --key-info option if given, otherwise naming the key, unless
+# it is the default key and uses the shared key info.
+
+keyInfoCommand() {
+    local keyFile="$1"
+    if [[ -n ${_opts['key-info']} ]]; then
+        echo "valt key-info -k ${ tildePath "${_opts['key-info']}"; }"
+    elif [[ ${keyFile} == "${ defaultValtKeyFile; }" && ${ keyInfoFileFor "${keyFile}"; } == "${ sharedKeyInfoFile; }" ]]; then
+        echo 'valt key-info'
+    else
+        echo "valt key-info ${ tildePath "${keyFile}"; }"
+    fi
 }
 
 # Decrypts a single file, verifying its signature first if present.
@@ -2192,13 +2265,14 @@ verifyEncryptedFile() {
 }
 
 # Opens the key info page, waits for its download, imports it into the key info file, and, if that changed it, offers to
-# regenerate the default key's paper key.
+# regenerate the paper key of the key it is for.
 
 keyInfoCmd() {
     require 'valt/key-info' 'valt/paper-keys' 'rayvn/spinner'
-    local keyInfoFile="${_opts['key-info']:-${valtConfigDir}/key-info.json}"
+    local keyFile keyInfoFile
+    selectKeyInfoFile keyFile keyInfoFile
     if (( _opts['edit'] )) || { [[ -z ${rayvnTest_KeyInfoNoBrowser:-} ]] && ! canOpenUrls; }; then
-        editKeyInfo "${keyInfoFile}"
+        editKeyInfo "${keyInfoFile}" "${keyFile}"
         return 0
     fi
     local downloads="${_opts['downloads']:-}"
@@ -2262,6 +2336,7 @@ keyInfoCmd() {
     fi
     local before; before="${ keyInfoValues "${keyInfoFile}"; }"
     importKeyInfo "${decrypted}" "${keyInfoFile}"
+    keepNewKeyInfoFile
     rm -f "${decrypted}"
     local changed=1
     [[ ${ keyInfoValues "${keyInfoFile}"; } == "${before}" ]] && changed=0
@@ -2279,7 +2354,97 @@ keyInfoCmd() {
              ", perhaps because security software protects that folder. It is encrypted with a key that is now gone," \
              warning "so it is useless to anyone; delete it whenever convenient."
     fi
-    (( changed )) && offerPaperKeyRegeneration # the paper key is only out of date if the key info changed
+    (( changed )) && offerPaperKeyRegeneration "${keyInfoFile}" "${keyFile}" # only out of date if the key info changed
+    return 0
+}
+
+# Sets the named vars to the key whose key info 'valt key-info' fills in (empty for the shared key info) and the key info
+# file to write, and says which that is. For a key without its own key info, asks whether to make it some (see
+# startOwnKeyInfo), unless --own says so; without a terminal, the shared key info is used.
+
+selectKeyInfoFile() {
+    local -n _skiKeyRef=$1
+    local -n _skiFileRef=$2
+    local selectedKey="${_args[0]:-}"
+    if [[ -n ${_opts['name']} ]]; then
+        [[ -z ${selectedKey} ]] || keyInfoCmdUsage "Specify either --name or KEY_FILE, not both."
+        assertValidFileName "${_opts['name']}"
+        selectedKey="${valtConfigDir}/${_opts['name']}.${valtPrivateKeySuffix}"
+    fi
+    if [[ -n ${selectedKey} ]]; then
+        assertFile "${selectedKey}" "private key file"
+        [[ ${selectedKey} == *.${valtPrivateKeySuffix} ]] || keyInfoCmdUsage "${selectedKey} is not a private key (.key) file."
+    elif (( _opts['own'] )); then
+        keyInfoCmdUsage "--own needs a key: KEY_FILE or --name."
+    fi
+    _skiKeyRef="${selectedKey}"
+
+    if [[ -n ${_opts['key-info']} ]]; then
+        (( _opts['own'] )) && keyInfoCmdUsage "--own cannot be used with --key-info."
+        _skiFileRef="${_opts['key-info']}"
+    elif [[ -z ${selectedKey} ]]; then
+        _skiFileRef="${ sharedKeyInfoFile; }"
+        echo
+        show "Filling in your shared key info, used by keys without their own:" path "${_skiFileRef}"
+        return 0
+    else
+        local ownFile; ownFile="${ ownKeyInfoFile "${selectedKey}"; }"
+        if [[ -f ${ownFile} ]] || (( _opts['own'] )) || chooseOwnKeyInfo "${selectedKey}"; then
+            [[ -f ${ownFile} ]] || startOwnKeyInfo "${ownFile}"
+            _skiFileRef="${ownFile}"
+            echo
+            show "Filling in the key info for" path "${selectedKey}" glue ":" path "${_skiFileRef}"
+            return 0
+        fi
+        _skiFileRef="${ sharedKeyInfoFile; }"
+        echo
+        show "Filling in your shared key info, used by" path "${selectedKey}" "and other keys without their own:" \
+             path "${_skiFileRef}"
+    fi
+}
+
+# Asks, at a terminal, whether to fill in the shared key info or make some just for a key; succeeds for the latter. Without
+# a terminal, fails (the shared key info is used). Exits if cancelled.
+
+chooseOwnKeyInfo() {
+    local keyFile="$1"
+    [[ -t 0 && -t 1 ]] || return 1
+    require 'rayvn/prompt'
+    local name; name="${ baseName "${keyFile%.${valtPrivateKeySuffix}}"; }"
+    local start='starting from a copy of the shared one'
+    [[ -f ${ sharedKeyInfoFile; } ]] || start='starting empty'
+    local -a choices=("Your shared key info, used by keys without their own"
+                      "Key info just for ${name}, ${start}")
+    local choiceIndex
+    echo
+    show path "${keyFile}" "has no key info of its own, so its paper key uses your shared key info."
+    echo
+    choose "Which key info do you want to fill in?" choices choiceIndex || bye "Cancelled; nothing was changed."
+    (( choiceIndex == 1 ))
+}
+
+# Starts a key's own key info file as a copy of the shared one (if any), keeping its time, so that the key's paper key is
+# not taken to be out of date; the copy is removed on exit unless kept (see keepNewKeyInfoFile), e.g. if cancelled.
+
+startOwnKeyInfo() {
+    local ownFile="$1"
+    local sharedFile; sharedFile="${ sharedKeyInfoFile; }"
+    [[ -f ${sharedFile} ]] || return 0
+    declare -g _newKeyInfoFile="${ownFile}"
+    addExitHandler removeNewKeyInfoFile
+    cp -p "${sharedFile}" "${ownFile}" && chmod 600 "${ownFile}" || fail "could not write" path "${ownFile}"
+}
+
+# Keeps a key info file started by startOwnKeyInfo, once saved.
+
+keepNewKeyInfoFile() {
+    declare -g _newKeyInfoFile=''
+}
+
+# Removes a key info file started by startOwnKeyInfo that was not saved (an exit handler).
+
+removeNewKeyInfoFile() {
+    [[ -n ${_newKeyInfoFile:-} ]] && rm -f "${_newKeyInfoFile}"
     return 0
 }
 
@@ -2354,7 +2519,7 @@ runEditor() {
 # incomplete or discards it, then replaces the key info file if it changed.
 
 editKeyInfo() {
-    local keyInfoFile="$1"
+    local keyInfoFile="$1" keyFile="$2"
     [[ -t 0 && -t 1 ]] || fail "editing the key info needs a terminal; or edit it by hand:" path "${keyInfoFile}"
     require 'rayvn/prompt'
     local editor editorName; editorCommand editor editorName
@@ -2399,6 +2564,7 @@ editKeyInfo() {
     done
     mv "${checked}" "${draft}" || fail
 
+    keepNewKeyInfoFile # saved, even if unchanged from the copy it started as
     if [[ ${ keyInfoValues "${draft}"; } == "${ keyInfoValues "${keyInfoFile}"; }" ]]; then
         show "No changes to" path "${keyInfoFile}" glue "."
         return 0
@@ -2407,16 +2573,18 @@ editKeyInfo() {
     jq . "${draft}" > "${temp}" && chmod 600 "${temp}" && mv "${temp}" "${keyInfoFile}" \
         || fail "could not write" path "${keyInfoFile}"
     show "Saved" path "${keyInfoFile}" glue "."
-    (( ${#problems[@]} )) || offerPaperKeyRegeneration # only once complete
+    (( ${#problems[@]} )) || offerPaperKeyRegeneration "${keyInfoFile}" "${keyFile}" # only once complete
 }
 
-# Offers to regenerate the default key's paper key from the new key info (only on a terminal); otherwise shows how.
+# Offers to regenerate a key's paper key (default: the default key's) from changed key info (only on a terminal);
+# otherwise shows how. Does nothing if the key's paper key is not made from that key info file.
 
 offerPaperKeyRegeneration() {
-    local keyFile; keyFile="${ defaultValtKeyFile; }"
+    local keyInfoFile="$1" keyFile="${2:-}"
+    [[ -n ${keyFile} ]] || keyFile="${ defaultValtKeyFile; }"
     [[ -f ${keyFile} ]] || return 0
-    local command; command="${ paperKeyCommand "${keyFile}"; }"
-    [[ -n ${_opts['key-info']} ]] && command+=" -k ${ tildePath "${_opts['key-info']}"; }"
+    [[ ${ keyInfoFileOption "${keyFile}"; } == "${keyInfoFile}" ]] || return 0
+    local command; command="${ paperKeyCommandWithOptions "${keyFile}"; }"
     if [[ -t 0 && -t 1 ]]; then
         require 'rayvn/prompt'
         local choiceIndex=1
@@ -2439,8 +2607,8 @@ showPaperKeyDeferred() {
     echo
     show bold yellow "Paper key not generated:" "your key info is not complete yet."
     echo
-    show "Your keys are ready to use now. Fill in your key info with" bold blue "valt key-info" glue \
-         ", then generate the paper key with:"
+    show "Your keys are ready to use now. Fill in your key info with" \
+         bold blue "${ keyInfoCommand "${privateKeyFile}"; }" glue ", then generate the paper key with:"
     echo
     show "    " bold blue "${ paperKeyCommandWithOptions "${privateKeyFile}"; }"
 }

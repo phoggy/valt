@@ -148,8 +148,11 @@ _valt() {
                     '(--downloads -d)'{--downloads,-d}'[Your browser'\''s downloads directory (default: ~/Downloads, or on Linux your XDG_DOWNLOAD_DIR).]:downloads:_files -/' \
                     '(--edit -e)'{--edit,-e}'[Edit the key info file in your editor ($VISUAL or $EDITOR) instead of the page.]' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
-                    '(--key-info -k)'{--key-info,-k}'[Key info file to write (default: key-info.json in the valt config directory).]:key-info:' \
-                    '(--timeout -t)'{--timeout,-t}'[How many minutes to wait for the page; the page expires then too.]:timeout:'
+                    '(--key-info -k)'{--key-info,-k}'[Key info file to write instead.]:key-info:' \
+                    '(--name -n)'{--name,-n}'[Use the NAME.key file in the valt config directory, e.g. bob -> bob.key.]:name:' \
+                    '(--own)'--own'[For a key without its own key info, make it some, starting from a copy of the shared key info, without asking.]' \
+                    '(--timeout -t)'{--timeout,-t}'[How many minutes to wait for the page; the page expires then too.]:timeout:' \
+                    '1:KEY_FILE:_files'
                     ;;
                 keys)
                     _arguments \
@@ -157,7 +160,7 @@ _valt() {
                     '(--default -d --no-default)'{--default,-d}'[Make the new key the default key (see '\''valt default-key'\'') without asking. Otherwise the first key becomes the default, and you are asked about later ones.]' \
                     '(--force -f)'{--force,-f}'[Replace existing key files, once the new ones have been created (asking first, at a terminal). The old ones are kept, renamed NAME-replaced-TIMESTAMP, with their paper key, since files encrypted to the old key need it.]' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
-                    '(--key-info -k)'{--key-info,-k}'[Key info file to use instead of the default for PDF generation.]:key-info:_files' \
+                    '(--key-info -k)'{--key-info,-k}'[Key info file to use for PDF generation, instead of the key'\''s own or the shared one (see '\''valt key-info'\'').]:key-info:_files' \
                     '(--name -n)'{--name,-n}'[Name for the key files, e.g. bob -> bob.pub, bob.key (default: your user name, so that shared public keys say whose they are; asked for if it is too generic, e.g. root).]:name:' \
                     '(--no-advice)'--no-advice'[Do not show passphrase advice.]' \
                     '(--default -d --no-default)'--no-default'[Do not make the new key the default key, and do not ask.]' \
@@ -172,7 +175,7 @@ _valt() {
                 paper)
                     _arguments \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
-                    '(--key-info -k)'{--key-info,-k}'[Key info file to use instead of the default.]:key-info:_files' \
+                    '(--key-info -k)'{--key-info,-k}'[Key info file to use instead of the key'\''s own or the shared one (see '\''valt key-info'\'').]:key-info:_files' \
                     '(--name -n)'{--name,-n}'[Use the NAME.key file in the valt config directory, e.g. bob -> bob.key.]:name:' \
                     '(--style -c)'{--style,-c}'[Typst file with style overrides to apply.]:style:_files' \
                     '(--template -t)'{--template,-t}'[Typst template file to use instead of the default.]:template:_files' \

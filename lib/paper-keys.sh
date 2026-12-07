@@ -1,5 +1,48 @@
 #!/usr/bin/env bash
 
+#@notes
+# ## Key Info for Each Key
+#
+# A paper key is personalized from key info (see 'valt/key-info'). Most of it is about the person whose keys they are,
+# so the keys share one key info file, key-info.json in the valt config directory. A key can instead have its own,
+# NAME.key-info.json next to NAME.key, e.g. a key made for someone else, or one whose passphrase is kept elsewhere;
+# 'valt key-info KEY' makes one, starting from a copy of the shared one. A key uses its own key info file if it has
+# one, otherwise the shared one (see keyInfoFileFor), so that a change to the shared one reaches every key that uses it.
+#@end
+
+# ◇ Outputs the key info file a private key's paper key is made from: its own (see ownKeyInfoFile) if it has one,
+#   otherwise the shared one (see sharedKeyInfoFile).
+#
+# · ARGS
+#
+#   keyFile (string)  Path to a private key file.
+
+keyInfoFileFor() {
+    local ownFile; ownFile="${ ownKeyInfoFile "$1"; }"
+    if [[ -f ${ownFile} ]]; then
+        echo "${ownFile}"
+    else
+        echo "${_defaultKeyInfoFile}"
+    fi
+}
+
+# ◇ Outputs the path of a private key's own key info file, NAME.key-info.json next to NAME.key, whether or not it exists.
+#
+# · ARGS
+#
+#   keyFile (string)  Path to a private key file.
+
+ownKeyInfoFile() {
+    echo "${1%.${valtPrivateKeySuffix}}.${_keyInfoFileSuffix}"
+}
+
+# ◇ Outputs the path of the shared key info file, key-info.json in the valt config directory, used by keys without their
+#   own (see keyInfoFileFor).
+
+sharedKeyInfoFile() {
+    echo "${_defaultKeyInfoFile}"
+}
+
 # ◇ Checks that the key info file is complete, so that a paper key PDF can be made from it, exiting with what it still
 #   needs if not (see keyInfoProblems).
 #
@@ -21,7 +64,7 @@ preparePaperKey() {
 # · ARGS
 #
 #   keyFile (string)        Path to a private key file.
-#   [keyInfoFile] (string)  Path to the key info file (default: ${valtConfigDir}/key-info.json)
+#   [keyInfoFile] (string)  Path to the key info file (default: the key's, see keyInfoFileFor)
 #
 # · ENV VARS
 #
@@ -30,7 +73,8 @@ preparePaperKey() {
 
 remindPaperKey() {
     local keyFile="$1"
-    local keyInfoFile="${2:-${_defaultKeyInfoFile}}"
+    local keyInfoFile="${2:-}"
+    [[ -n ${keyInfoFile} ]] || keyInfoFile="${ keyInfoFileFor "${keyFile}"; }"
     local type; type="${ ( keyType "${keyFile}" ) 2> /dev/null; }"
     [[ ${type} == "${valtPrivateKeySuffix}" ]] || return 0
 
@@ -73,7 +117,7 @@ paperKeyCommand() {
 #
 #   privateKeyFile (string)   Path to the private key file.
 #   resultVarRef   (string)   Name of the variable to receive the output paper key file path.
-#   [keyInfoFile]  (string)   Path to the key info file (default: ${valtConfigDir}/key-info.json).
+#   [keyInfoFile]  (string)   Path to the key info file (default: the key's, see keyInfoFileFor).
 #   [styleFile]    (string)   Path to an optional typst style override file (see etc/key-doc-style.typ).
 #   [templateFile] (string)   Path to a typst template file (default: ${valtHome}/etc/key-doc-template.typ).
 
@@ -81,7 +125,8 @@ newPaperKey() {
     _assertValtKey "$1"
     local privateKeyFile="$1"
     local -n resultVarRef="$2"
-    local keyInfoFile="${3:-${_defaultKeyInfoFile}}"
+    local keyInfoFile="${3:-}"
+    [[ -n ${keyInfoFile} ]] || keyInfoFile="${ keyInfoFileFor "${privateKeyFile}"; }"
     local styleFile="${4:-}"
     local templateFile="${5:-}"
     local _paperKeyFile; _paperKeyFile="${ _paperKeyFile "${privateKeyFile}"; }"
@@ -152,7 +197,8 @@ _init_valt_paper-keys() {
     currentProjectName='valt' # force, since part of valt project
     local configDir; configDir="${ configDirPath; }"
     declare -gr valtConfigDir="${configDir}"
-    declare -gr _defaultKeyInfoFile="${valtConfigDir}/key-info.json"
+    declare -gr _defaultKeyInfoFile="${valtConfigDir}/${_sharedKeyInfoFileName}"
+    declare -gr _keyInfoFileSuffix='key-info.json' # a key's own: NAME.key-info.json
     declare -gr _defaultTemplateFile="${valtHome}/etc/key-doc-template.typ"
     declare -gr _defaultStyleFile="${valtHome}/etc/key-doc-style.typ"
     declare -gr _paperKeyStateFile="${valtConfigDir}/paper-keys.state" # answers to the printed and stored questions

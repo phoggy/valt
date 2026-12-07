@@ -40,6 +40,12 @@ main() {
     testTidyDropsEmptyWaysAndPeople
     testTidyLeavesInvalidJsonAlone
     testCommandEditsWithoutDisplay
+    testKeyInfoFileFor
+    testMigrateOnlyToSharedFile
+    testCommandOwnKeyInfo
+    testCommandSharedKeyInfoForKey
+    testCommandOwnKeyInfoCancel
+    testCommandOwnNeedsKey
 
     return 0
 }
@@ -427,13 +433,15 @@ testValuesIgnoreLayout() {
     assertEqual '' "${ keyInfoValues "${testDir}/missing.json"; }"
 }
 
-# Runs 'valt key-info' (without a browser) with the given download, setting the named var to its output.
+# Runs 'valt key-info' (without a browser) with the given download and args, setting the named var to its output.
+# Args: outputRef json downloads arg...
 
 keyInfoCommandWith() {
     local -n commandOutputRef=$1
-    local json="$2" info="$3" downloads="$4"
+    local json="$2" downloads="$3"
+    shift 3
     local outputFile="${testDir}/offer.out"
-    env rayvnTest_KeyInfoNoBrowser=1 valt key-info -k "${info}" -d "${downloads}" > "${outputFile}" 2>&1 &
+    env rayvnTest_KeyInfoNoBrowser=1 valt key-info "$@" -d "${downloads}" > "${outputFile}" 2>&1 &
     local pid=$!
     local page; page="${ waitForPageFromOutput "${outputFile}"; }" || fail "no key info page: ${ cat "${outputFile}"; }"
     local keys; keys="${ pageKeys "${page}"; }"
@@ -455,13 +463,92 @@ testCommandOffersRegenerationOnlyOnChange() {
     newValtKeys alex "${configDir}" pub key
 
     local json; json="${ downloadJson "Offer"; }"
-    keyInfoCommandWith output "${json}" "${info}" "${downloads}"
+    keyInfoCommandWith output "${json}" "${downloads}" -k "${info}"
     assertContains "Saved" "${output}"
     assertContains "To regenerate the paper key, run:" "${output}"
 
-    keyInfoCommandWith output "${json}" "${info}" "${downloads}"
+    keyInfoCommandWith output "${json}" "${downloads}" -k "${info}"
     assertContains "No changes to" "${output}"
     [[ ${output} != *"To regenerate"* ]] || fail "unchanged key info must not offer to regenerate: ${output}"
+}
+
+# ---- key info for each key ----
+
+# A key uses its own key info file, next to it, if it has one, otherwise the shared one
+
+testKeyInfoFileFor() {
+    local dir; dir="${ makeTempDir; }"
+    assertEqual "${dir}/bob.key-info.json" "${ ownKeyInfoFile "${dir}/bob.key"; }"
+    assertEqual "${HOME}/.config/valt/key-info.json" "${ sharedKeyInfoFile; }"
+    assertEqual "${ sharedKeyInfoFile; }" "${ keyInfoFileFor "${dir}/bob.key"; }"
+    writeKeyInfo "${dir}/bob.key-info.json"
+    assertEqual "${dir}/bob.key-info.json" "${ keyInfoFileFor "${dir}/bob.key"; }"
+}
+
+# The old key.info is only ever converted to the shared key info file, never to a key's own
+
+testMigrateOnlyToSharedFile() {
+    local dir; dir="${ makeTempDir; }"
+    printf '%s\n' 'author="Bob"' > "${dir}/key.info"
+    migrateLegacyKeyInfo "${dir}/bob.key-info.json" 2> /dev/null
+    assertFileDoesNotExist "${dir}/bob.key-info.json"
+    assertFile "${dir}/key.info"
+}
+
+# Makes a key named bob in the valt config dir (a test's HOME is a temp dir), with complete shared key info by Shared
+# Author, setting the named var to the key file.
+
+newBobKeyWithSharedInfo() {
+    local -n bobKeyRef=$1
+    local configDir="${HOME}/.config/valt" pub
+    mkdir -p "${configDir}" || fail
+    local -x rayvnTest_ValtKeyPassphrase='valt-test-passphrase-12345'
+    local skipKeyPassphraseAdvice=1 allowWeakKeyPassphrase=1
+    [[ -f ${configDir}/bob.key ]] || newValtKeys bob "${configDir}" pub bobKeyRef
+    bobKeyRef="${configDir}/bob.key"
+    rm -f "${configDir}/bob.key-info.json"
+    downloadJson "Shared Author" | jq . > "${ sharedKeyInfoFile; }" || fail
+}
+
+# --own makes a key its own key info file, starting from the shared one, and the page's values go there
+
+testCommandOwnKeyInfo() {
+    local downloads="${testDir}/downloads-own" output bobKey
+    mkdir -p "${downloads}" || fail
+    newBobKeyWithSharedInfo bobKey
+    keyInfoCommandWith output "${ downloadJson "Own Author"; }" "${downloads}" --name bob --own
+    assertContains "Filling in the key info for" "${output}"
+    assertEqual "Own Author" "${ keyInfoValue "${HOME}/.config/valt/bob.key-info.json" author; }"
+    assertEqual "Shared Author" "${ keyInfoValue "${ sharedKeyInfoFile; }" author; }" "the shared key info must be unchanged"
+    assertContains "valt paper" "${output}" "regenerating bob's paper key must be offered: ${output}"
+}
+
+# Without a terminal, a key without its own key info fills in the shared one, and says so
+
+testCommandSharedKeyInfoForKey() {
+    local downloads="${testDir}/downloads-shared" output bobKey
+    mkdir -p "${downloads}" || fail
+    newBobKeyWithSharedInfo bobKey
+    keyInfoCommandWith output "${ downloadJson "New Shared"; }" "${downloads}" --name bob
+    assertContains "shared key info, used by" "${output}"
+    assertEqual "New Shared" "${ keyInfoValue "${ sharedKeyInfoFile; }" author; }"
+    assertFileDoesNotExist "${HOME}/.config/valt/bob.key-info.json"
+}
+
+# A key's own key info file that was started but not saved is removed
+
+testCommandOwnKeyInfoCancel() {
+    local downloads="${testDir}/downloads-own-cancel" output bobKey
+    mkdir -p "${downloads}" || fail
+    newBobKeyWithSharedInfo bobKey
+    keyInfoCommandWith output '{"cancelled":true}' "${downloads}" --name bob --own
+    assertContains "Cancelled;" "${output}"
+    assertFileDoesNotExist "${HOME}/.config/valt/bob.key-info.json"
+}
+
+testCommandOwnNeedsKey() {
+    local output; output="${ valt key-info --own < /dev/null 2>&1; }" && fail "--own without a key must fail"
+    assertContains "--own needs a key" "${ stripAnsi "${output}"; }"
 }
 
 # ---- editing by hand, without a browser ----
