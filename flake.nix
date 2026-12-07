@@ -57,7 +57,7 @@
         # Signing needs minisign 2.0 or later, for post-quantum (SLH-DSA) keys (see lib/sign.sh), but nixpkgs has 0.12.
         # Build 2.0 with nixpkgs' own recipe until nixpkgs catches up, then switch back to pkgs.minisign.
         minisignPkg = pkgs.minisign.overrideAttrs (old: rec {
-          version = "2.0.0";
+          version = "0.6.0";
           src = pkgs.fetchFromGitHub {
             owner = "jedisct1";
             repo = "minisign";
@@ -105,7 +105,7 @@
 
         valt = pkgs.stdenv.mkDerivation {
           pname = "valt";
-          version = "0.5.0";
+          version = "0.6.0";
           src = self;
 
           nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -173,7 +173,7 @@ EOF
         # Minimal recovery package with just decryption deps
         valtRecover = pkgs.stdenv.mkDerivation {
           pname = "valt-recover";
-          version = "0.5.0";
+          version = "0.6.0";
           src = self;
 
           nativeBuildInputs = [ pkgs.makeWrapper ];
