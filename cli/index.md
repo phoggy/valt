@@ -124,7 +124,8 @@ Usage: valt keys [-d | --no-default] [--allow-weak-passphrase] [-f] [-k KEY-INFO
     -q, --quick                  Same as --no-advice --no-verify, and the default key is not offered
                                  (--default still applies).
     --no-pdf                     Do not generate the paper key PDF.
-    -k, --key-info KEY-INFO      Key info file to use instead of the default for PDF generation.
+    -k, --key-info KEY-INFO      Key info file to use for PDF generation, instead of the key's own
+                                 or the shared one (see 'valt key-info').
     -t, --template TEMPLATE      Typst template file to use instead of the default for PDF
                                  generation.
     -c, --style STYLE            Typst file with style overrides to apply for PDF generation.
@@ -174,7 +175,8 @@ Usage: valt paper [KEY_FILE] [-k KEY-INFO] [-n NAME] [-c STYLE] [-t TEMPLATE]
                              default-key').
     -n, --name NAME          Use the NAME.key file in the valt config directory, e.g. bob ->
                              bob.key.
-    -k, --key-info KEY-INFO  Key info file to use instead of the default.
+    -k, --key-info KEY-INFO  Key info file to use instead of the key's own or the shared one (see
+                             'valt key-info').
     -t, --template TEMPLATE  Typst template file to use instead of the default.
     -c, --style STYLE        Typst file with style overrides to apply.
     -h, --help               Print this help message.
@@ -192,10 +194,15 @@ Fill in the paper key's personal information (your key info) in a web page: the 
 who can help, and notes. The page opens in your browser with the current values; when you save it,
 valt imports it into the key info file and offers to regenerate the paper key.
 
-Usage: valt key-info [-d DOWNLOADS] [-e] [-k KEY-INFO] [-t TIMEOUT]
+Usage: valt key-info [KEY_FILE] [-d DOWNLOADS] [-e] [-k KEY-INFO] [-n NAME] [--own] [-t TIMEOUT]
 
-    -k, --key-info KEY-INFO    Key info file to write (default: key-info.json in the valt config
-                               directory).
+    KEY_FILE                   The private key whose key info to fill in (default: the shared key
+                               info; see Key Info for Each Key, below).
+    -n, --name NAME            Use the NAME.key file in the valt config directory, e.g. bob ->
+                               bob.key.
+    --own                      For a key without its own key info, make it some, starting from a
+                               copy of the shared key info, without asking.
+    -k, --key-info KEY-INFO    Key info file to write instead.
     -d, --downloads DOWNLOADS  Your browser's downloads directory (default: ~/Downloads, or on Linux
                                your XDG_DOWNLOAD_DIR).
     -t, --timeout TIMEOUT      How many minutes to wait for the page; the page expires then too.
@@ -210,6 +217,15 @@ file unchanged. Without a browser to show the page on, e.g. over ssh, the file i
 editor instead, as with --edit: $VISUAL or $EDITOR, run by the shell as git does. valt adds the
 wait option of editors known to open their own window (e.g. idea, code); for others, it asks you
 to say when you have saved the file.
+
+Key Info for Each Key
+
+Your keys share one key info file, key-info.json in the valt config directory, since most of it is about
+you: a change to it reaches every key that uses it. A key can have its own instead, NAME.key-info.json
+next to NAME.key, e.g. a key made for someone else, or one whose passphrase is kept elsewhere. Given a
+key without its own, valt asks which to fill in: the shared key info, or some just for that key,
+starting from a copy of the shared one (--own chooses that; without a terminal, the shared one is used).
+A key with its own key info file always uses it, for its paper key too.
 ```
 
 ### valt verify

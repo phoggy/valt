@@ -220,7 +220,8 @@ Succeeds if the key info file is complete, so that a paper key can be made from 
 Converts the key.info file that earlier versions of valt used (a bash file, in the same directory) to the key info
 file, if that does not exist yet, keeping the old file as key.info.bak. Each contact's ways are split out, their
 types guessed as the key info page does. Values that are still the old template's samples are left out, unless the
-file was marked completed. Says so on stderr when it converts.
+file was marked completed. Says so on stderr when it converts. Only converts to the shared key info file
+(key-info.json), never to a key's own (see keyInfoFileFor in 'valt/paper-keys').
 
 
 *args*
