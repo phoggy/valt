@@ -79,6 +79,7 @@ declare -gA cliSpec=(
     #   --default     Make the new key the default key (see 'valt default-key') without asking. Otherwise the first key becomes the default, and you are asked about later ones.
     #   --no-default  Do not make the new key the default key, and do not ask.
     #   --no-verify   Do not verify keys.
+    #   --update-signing  Update an existing key instead, made by valt 0.5 or earlier, to sign with a post-quantum key (see Updating a Key, below). The key is the default key, or the one given by --name and --output-dir.
     #   --no-advice   Do not show passphrase advice.
     #   --quick       Same as --no-advice --no-verify, and the default key is not offered (--default still applies).
     #   --no-pdf      Do not generate the paper key PDF.
@@ -96,6 +97,18 @@ declare -gA cliSpec=(
     # Notes section where to find it, and store copies in secure locations, e.g. safe deposit box/fire
     # safe and/or with trusted people!
     #
+    # Updating a Key
+    #
+    # Keys made by valt 0.5 and earlier sign with Ed25519 keys, which are not post-quantum. --update-signing
+    # gives such a key a post-quantum (SLH-DSA) signing key, which needs minisign 2.0 or later, and keeps
+    # everything else: files encrypted to it still decrypt, its public key still encrypts to it, and
+    # signatures made with it still verify. You will be asked for its passphrase, which stays the same. Before
+    # the key files are replaced, all of that is checked by using the updated key with the previous one, and
+    # also that new signatures are post-quantum and that only the private Ed25519 key is gone. The previous
+    # key files are kept, renamed NAME-before-update-TIMESTAMP, until you are sure of the new ones. Share the
+    # new public key with anyone who checks your signatures, replace your backups of the private key, and
+    # print the new paper key, which is generated as when making a key.
+    #
     # Document Customization
     #
     # The PDF is typeset by typst (https://typst.app). The template can be replaced, and style overrides
@@ -103,7 +116,7 @@ declare -gA cliSpec=(
     # (key-doc-style.typ) are in the valt 'etc' directory. Every value in the key info file is available
     # to the template as data.NAME (e.g. data.author; each of data.contacts has a name and ways, each with
     # a type and value); data.generated holds values set by valt.
-    ['keys']='keys(--name|-n:str --output-dir|-o:dir --force|-f --allow-weak-passphrase --default|-d --no-default [--default|--no-default] --no-verify --no-advice --quick|-q --no-pdf --key-info|-k:file --template|-t:file --style|-c:file --help|-h)'
+    ['keys']='keys(--name|-n:str --output-dir|-o:dir --force|-f --allow-weak-passphrase --default|-d --no-default [--default|--no-default] --no-verify --update-signing --no-advice --quick|-q --no-pdf --key-info|-k:file --template|-t:file --style|-c:file --help|-h)'
 
     # Generate the paper key PDF for an existing key pair, personalized from your key info. The PDF is written
     # next to the key and replaces any existing one, so this can be re-run whenever your key info changes. The
@@ -144,14 +157,15 @@ declare -gA cliSpec=(
     #   --force     Overwrite an existing output file.
     #   --extract   For an archive made by another program that says how to restore it (e.g. a wardn vault backup), extract its files instead of restoring it.
     #
-    # If a signature file (FILE.minisig) is present, it is verified before decrypting and decryption
-    # stops if it does not match. A warning is shown if there is no signature. Archives always contain
+    # If a signature file (FILE.minisig2, or FILE.minisig from a key made by valt 0.5 or earlier) is
+    # present, it is verified before decrypting and decryption stops if it does not match. A warning
+    # is shown if there is no signature, or if minisign is too old to check it. Archives always contain
     # signatures, which are verified before extracting. An archive made by another program, e.g. a wardn
     # vault backup, can say what it is and how to restore it: valt then offers to restore it with that
     # program (installed, or with Nix or Homebrew), rather than extracting its files.
     ['decrypt']='decrypt(file --identity|-i:file --output|-o:str --force|-f --extract --help|-h)'
 
-    # Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig). Your own
+    # Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig2). Your own
     # public key is always a recipient unless --no-self is given. Use 'valt archive create' for
     # directories or multiple files.
     #   FILE              The file to encrypt.
@@ -271,8 +285,8 @@ declare -gA cliSpec=(
     # file next to the private key is used, if there is one.
     #
     # Each encrypted file must decrypt with the private key (nothing is written), and its signature
-    # (FILE.minisig) must verify if it has one; a warning is shown if it does not. Each secure
-    # archive must have both of its signatures verify, as with 'valt archive verify'.
+    # (FILE.minisig2 or FILE.minisig) must verify if it has one; a warning is shown if it does not.
+    # Each secure archive must have both of its signatures verify, as with 'valt archive verify'.
     ['verify']='verify(--identity|-i:file --help|-h *)'
 
     # Recreate the public key file (.pub) for a private key, e.g. if it was lost. The private key contains
@@ -640,8 +654,9 @@ decryptCmdUsage() {
     showOption "" "(e.g. a wardn vault backup), extract its files instead of restoring it." 29
     showOption "-h, --help" "Print this help message." 29
     echo
-    echo "If a signature file (FILE.minisig) is present, it is verified before decrypting and decryption"
-    echo "stops if it does not match. A warning is shown if there is no signature. Archives always contain"
+    echo "If a signature file (FILE.minisig2, or FILE.minisig from a key made by valt 0.5 or earlier) is"
+    echo "present, it is verified before decrypting and decryption stops if it does not match. A warning"
+    echo "is shown if there is no signature, or if minisign is too old to check it. Archives always contain"
     echo "signatures, which are verified before extracting. An archive made by another program, e.g. a wardn"
     echo "vault backup, can say what it is and how to restore it: valt then offers to restore it with that"
     echo "program (installed, or with Nix or Homebrew), rather than extracting its files."
@@ -731,7 +746,7 @@ parseEncryptArgs() {
 
 encryptCmdUsage() {
     echo
-    show bold "Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig). Your own"
+    show bold "Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig2). Your own"
     show bold "public key is always a recipient unless --no-self is given. Use 'valt archive create' for"
     show bold "directories or multiple files."
     echo
@@ -827,9 +842,9 @@ parseKeysArgs() {
             --force=*) fail "--force does not accept a value" ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --key-info | -k) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --key-info"; assertFile "$2"; _opts+=(['key-info']="$2"); shift 2 ;;
+            --key-info | -k) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--update-signing|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --key-info"; assertFile "$2"; _opts+=(['key-info']="$2"); shift 2 ;;
             --key-info=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --key-info"; assertFile "${_value}"; _opts+=(['key-info']="${_value}"); shift ;;
-            --name | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --name"; _opts+=(['name']="$2"); shift 2 ;;
+            --name | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--update-signing|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --name"; _opts+=(['name']="$2"); shift 2 ;;
             --name=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --name"; _opts+=(['name']="${_value}"); shift ;;
             --no-advice) _opts+=(['no-advice']="1"); shift ;;
             --no-advice=*) fail "--no-advice does not accept a value" ;;
@@ -839,14 +854,16 @@ parseKeysArgs() {
             --no-pdf=*) fail "--no-pdf does not accept a value" ;;
             --no-verify) _opts+=(['no-verify']="1"); shift ;;
             --no-verify=*) fail "--no-verify does not accept a value" ;;
-            --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
+            --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--update-signing|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
             --output-dir=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output-dir"; assertDirectory "${_value}"; _opts+=(['output-dir']="${_value}"); shift ;;
             --quick | -q) _opts+=(['quick']="1"); shift ;;
             --quick=*) fail "--quick does not accept a value" ;;
-            --style | -c) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --style"; assertFile "$2"; _opts+=(['style']="$2"); shift 2 ;;
+            --style | -c) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--update-signing|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --style"; assertFile "$2"; _opts+=(['style']="$2"); shift 2 ;;
             --style=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --style"; assertFile "${_value}"; _opts+=(['style']="${_value}"); shift ;;
-            --template | -t) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --template"; assertFile "$2"; _opts+=(['template']="$2"); shift 2 ;;
+            --template | -t) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--update-signing|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --template"; assertFile "$2"; _opts+=(['template']="$2"); shift 2 ;;
             --template=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --template"; assertFile "${_value}"; _opts+=(['template']="${_value}"); shift ;;
+            --update-signing) _opts+=(['update-signing']="1"); shift ;;
+            --update-signing=*) fail "--update-signing does not accept a value" ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
             *) unknownArg "$1" ;;
         esac
@@ -866,7 +883,7 @@ keysCmdUsage() {
     echo
     show "Usage:" bold blue "valt keys" "[-d | --no-default] [--allow-weak-passphrase] [-f] [-k KEY-INFO] [-n NAME]"
     echo "                 [--no-advice] [--no-pdf] [--no-verify] [-o OUTPUT-DIR] [-q] [-c STYLE]"
-    echo "                 [-t TEMPLATE]"
+    echo "                 [-t TEMPLATE] [--update-signing]"
     echo
     showOption "-n, --name NAME" "Name for the key files, e.g. bob -> bob.pub, bob.key (default: your" 33
     showOption "" "user name, so that shared public keys say whose they are; asked for" 33
@@ -883,6 +900,9 @@ keysCmdUsage() {
     showOption "" "asked about later ones." 33
     showOption "--no-default" "Do not make the new key the default key, and do not ask." 33
     showOption "--no-verify" "Do not verify keys." 33
+    showOption "--update-signing" "Update an existing key instead, made by valt 0.5 or earlier, to" 33
+    showOption "" "sign with a post-quantum key (see Updating a Key, below). The key" 33
+    showOption "" "is the default key, or the one given by --name and --output-dir." 33
     showOption "--no-advice" "Do not show passphrase advice." 33
     showOption "-q, --quick" "Same as --no-advice --no-verify, and the default key is not offered" 33
     showOption "" "(--default still applies)." 33
@@ -902,6 +922,18 @@ keysCmdUsage() {
     echo "least one copy, then either write your passphrase on the last page or, more securely, say in the"
     echo "Notes section where to find it, and store copies in secure locations, e.g. safe deposit box/fire"
     echo "safe and/or with trusted people!"
+    echo
+    echo "Updating a Key"
+    echo
+    echo "Keys made by valt 0.5 and earlier sign with Ed25519 keys, which are not post-quantum. --update-signing"
+    echo "gives such a key a post-quantum (SLH-DSA) signing key, which needs minisign 2.0 or later, and keeps"
+    echo "everything else: files encrypted to it still decrypt, its public key still encrypts to it, and"
+    echo "signatures made with it still verify. You will be asked for its passphrase, which stays the same. Before"
+    echo "the key files are replaced, all of that is checked by using the updated key with the previous one, and"
+    echo "also that new signatures are post-quantum and that only the private Ed25519 key is gone. The previous"
+    echo "key files are kept, renamed NAME-before-update-TIMESTAMP, until you are sure of the new ones. Share the"
+    echo "new public key with anyone who checks your signatures, replace your backups of the private key, and"
+    echo "print the new paper key, which is generated as when making a key."
     echo
     echo "Document Customization"
     echo
@@ -1238,8 +1270,8 @@ verifyCmdUsage() {
     echo "file next to the private key is used, if there is one."
     echo
     echo "Each encrypted file must decrypt with the private key (nothing is written), and its signature"
-    echo "(FILE.minisig) must verify if it has one; a warning is shown if it does not. Each secure"
-    echo "archive must have both of its signatures verify, as with 'valt archive verify'."
+    echo "(FILE.minisig2 or FILE.minisig) must verify if it has one; a warning is shown if it does not."
+    echo "Each secure archive must have both of its signatures verify, as with 'valt archive verify'."
     declare -F verifyCmdUsageExtra > /dev/null && verifyCmdUsageExtra
     bye "$@"
 }
@@ -1250,6 +1282,7 @@ SECTION="--+-+-----+-++(-++(---++++(---+( COMMANDS )+---)++++---)++-)++-+------+
 
 keysCmd() {
     require 'valt/paper-keys'
+    (( _opts['update-signing'] )) && { updateSigningKey; return 0; }
     local name="${_opts['name']}"
     [[ -n ${name} ]] || name="${ defaultValtKeyName; }" || askKeyName name
     assertValidFileName "${name}"
@@ -1332,7 +1365,12 @@ encryptCmd() {
         (( _opts['verify'] )) && encryptCmdUsage "--verify requires an output file."
     else
         assertCanWrite "${output}"
-        (( sign )) && assertCanWrite "${output}.${_signatureFileSuffix}"
+        if (( sign )); then
+            local suffix
+            for suffix in "${_signatureFileSuffixes[@]}"; do
+                assertCanWrite "${output}.${suffix}"
+            done
+        fi
     fi
 
     local keyFile; keyFile="${ identityKeyFile; }"
@@ -1356,6 +1394,7 @@ encryptCmd() {
         return 0
     fi
     encrypt "${encryptArgs[@]}" -o "${output}" || fail
+    removeSignatureFiles "${output}" # any are for what it replaced
     show "Encrypted" path "${file}" "to" path "${output}"
 
     if (( sign )); then
@@ -1516,7 +1555,7 @@ passCheckCmd() {
 }
 
 publicKeyCmd() {
-    local keyFile="${_args[0]:-${ defaultValtKeyFile; }}"
+    local keyFile; keyFile="${_args[0]:-${ defaultValtKeyFile; }}"
     assertFile "${keyFile}" "private key file"
     local pubFile="${_opts['output']:-${keyFile%.${valtPrivateKeySuffix}}.${valtPublicKeySuffix}}"
     if [[ -e ${pubFile} ]] && (( ! _opts['force'] )); then
@@ -1564,7 +1603,7 @@ verifyCmd() {
     for file in "${encryptedFiles[@]}"; do
         verifySignatureIfPresent "${file}" "${keyFile}"
         decrypt -i "${keyFile}" -o /dev/null "${file}" || fail
-        if [[ -f "${file}.${_signatureFileSuffix}" ]]; then
+        if findSignatureFile "${file}" > /dev/null; then
             show "Encrypted file" path "${file}" "decrypts with the private key, and its signature verifies. ${successCheckMark}"
         else
             show "Encrypted file" path "${file}" "decrypts with the private key. ${successCheckMark}"
@@ -1676,6 +1715,130 @@ createKeys() {
     fi
 }
 
+# Updates an existing key to sign with a post-quantum key (keys --update-signing), keeping the previous key files.
+
+updateSigningKey() {
+    local option
+    for option in force allow-weak-passphrase default no-default no-verify no-advice quick; do
+        (( _opts[${option}] )) && keysCmdUsage "--${option} cannot be used with --update-signing."
+    done
+    local keyFile
+    if [[ -n ${_opts['name']} || -n ${_opts['output-dir']} ]]; then
+        local keyName="${_opts['name']}"
+        [[ -n ${keyName} ]] || keyName="${ defaultValtKeyName; }" || keysCmdUsage "Name the key with --name."
+        assertValidFileName "${keyName}"
+        keyFile="${_opts['output-dir']:-${valtConfigDir}}/${keyName}.${valtPrivateKeySuffix}"
+    else
+        keyFile="${ defaultValtKeyFile; }"
+    fi
+    assertFile "${keyFile}" "private key file"
+    local keyDir; keyDir="${ dirName "${keyFile}"; }"
+    local base="${keyFile%.${valtPrivateKeySuffix}}"
+    local name; name="${ baseName "${base}"; }"
+    local pubFile="${base}.${valtPublicKeySuffix}"
+    assertMinisignSupports slh-dsa "Updating a signing key"
+
+    echo
+    showHeader -u "Updating Signing Key"
+    if [[ -f ${pubFile} && ${ signingKeyId "${pubFile}"; } == *' slh-dsa' ]]; then
+        bye "${ tildePath "${keyFile}"; } already signs with a post-quantum key."
+    fi
+    confirmSigningKeyUpdate "${keyFile}"
+
+    # Make the updated keys in a staging directory, in the same directory so that the moves are renames, and check them
+
+    local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
+    _prepareKey "${keyFile}"
+    declare -g keysStagingDir="${keyDir}/.${name}-update-$$"
+    addExitHandler removeKeysStagingDir
+    withUmask 0077 mkdir "${keysStagingDir}" || fail "could not create" path "${keysStagingDir}"
+    local newKey="${keysStagingDir}/${name}.${valtPrivateKeySuffix}" newPub="${keysStagingDir}/${name}.${valtPublicKeySuffix}"
+    require 'rayvn/spinner'
+    local spinnerId='' # startSpinner sets it only when interactive
+    echo
+    startSpinner spinnerId "Updating the signing key"
+    updateValtSigningKey "${keyFile}" "${newKey}" "${newPub}"
+    stopSpinner spinnerId " ${successCheckMark}"
+    startSpinner spinnerId "Verifying the updated key"
+    verifyUpdatedValtKey "${keyFile}" "${newKey}" "${newPub}"
+    local oldId; oldId="${ signingKeyId "${newPub}" ed25519; }"
+    local newId; newId="${ signingKeyId "${newPub}" slh-dsa; }"
+    stopSpinner spinnerId " ${successCheckMark}"
+
+    # Keep the previous key files, then put the updated ones in their place
+
+    local keptBase; keptBase="${base}-before-update-${ printf '%(%Y-%m-%d_%H.%M.%S)T' -1; }"
+    mv "${keyFile}" "${keptBase}.${valtPrivateKeySuffix}" || fail "could not keep" path "${keyFile}"
+    if [[ -e ${pubFile} ]]; then
+        mv "${pubFile}" "${keptBase}.${valtPublicKeySuffix}" || fail "could not keep" path "${pubFile}"
+    fi
+    mv -f "${newKey}" "${keyFile}" || fail
+    mv -f "${newPub}" "${pubFile}" || fail
+    removeKeysStagingDir
+
+    echo
+    show "Updated" path "${ tildePath "${keyFile}"; }" "and" path "${ tildePath "${pubFile}"; }" glue ":" nl
+    show "  · Signing key:" bold "${newId% *}" "(post-quantum, SLH-DSA), replacing" bold "${oldId% *}" "(Ed25519)."
+    echo
+    echo "Checked, with the previous and the updated keys:"
+    echo
+    show "  · Files encrypted to the key still decrypt, with the same passphrase. ${successCheckMark}"
+    show "  · Signatures made before still verify, with the private and public keys. ${successCheckMark}"
+    show "  · New signatures are post-quantum (SLH-DSA), and verify. ${successCheckMark}"
+    show "  · The previous private signing key is gone; nothing else is. ${successCheckMark}"
+    echo
+    show "The previous key files are kept as" path "${ tildePath "${keptBase}"; }.*" glue "; delete them once your"
+    echo "backups have the new private key. Share the new public key with anyone who checks your signatures."
+    showKeyBackupAdvice "${keyFile}"
+
+    # The paper key holds the private key, so it needs remaking
+
+    if (( _opts['no-pdf'] )); then
+        return 0
+    elif isKeyInfoComplete "${_opts['key-info']:-${valtConfigDir}/key-info.json}"; then
+        if ! confirmPaperKeyNow; then
+            echo
+            show "Make the new paper key when you are ready, with:"
+            echo
+            show "    " bold blue "${ paperKeyCommandWithOptions "${keyFile}"; }"
+            return 0
+        fi
+        generatePaperKey "${keyFile}"
+        echo
+        echo "Print the new paper key to replace your printed copies: they still decrypt your files, but have the"
+        echo "old signing key."
+        openPaperKey "${keyFile}"
+    else
+        showPaperKeyDeferred "${keyFile}"
+    fi
+}
+
+# Asks, at a terminal, whether to make the new paper key now, so that the update's results are read before its output
+# scrolls them away; fails if not, if cancelled or after 10 minutes. Without a terminal, succeeds.
+
+confirmPaperKeyNow() {
+    [[ -t 0 && -t 1 ]] || return 0
+    require 'rayvn/prompt'
+    local choiceIndex=1
+    echo
+    confirm "Make the new paper key now?" yes later choiceIndex false 600 || return 1
+    (( choiceIndex == 0 ))
+}
+
+# Asks, at a terminal, whether to update a key's signing key (which --update-signing asks for); exits if not. Without a
+# terminal, --update-signing is taken as the answer.
+
+confirmSigningKeyUpdate() {
+    local keyFile="$1"
+    [[ -t 0 && -t 1 ]] || return 0
+    require 'rayvn/prompt'
+    local choiceIndex=1
+    show path "${ tildePath "${keyFile}"; }" "signs with an Ed25519 key, which is not post-quantum. Updating it replaces" \
+         "that with" nl "a post-quantum (SLH-DSA) key, and keeps everything else; the previous key files are kept too." nl
+    confirm "Update its signing key?" yes no choiceIndex true
+    (( choiceIndex == 0 )) || bye "Cancelled; ${ tildePath "${keyFile}"; } is unchanged."
+}
+
 # Sets the named var to a name for a new key, asked for at a terminal (for when the user name is too generic to name
 # it by; see defaultValtKeyName), otherwise fails.
 
@@ -1779,7 +1942,7 @@ decryptFile() {
     # local so that it goes out of scope when we return.
 
     local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
-    [[ -f "${file}.${_signatureFileSuffix}" ]] && _prepareKey "${keyFile}"
+    findSignatureFile "${file}" > /dev/null && _prepareKey "${keyFile}"
     verifySignatureIfPresent "${file}" "${keyFile}"
 
     if [[ ${output} == '-' ]]; then
@@ -1794,12 +1957,15 @@ decryptFile() {
 
 verifySignatureIfPresent() {
     local file="$1" keyFile="$2"
-    local signatureFile="${file}.${_signatureFileSuffix}"
+    local signatureFile; signatureFile="${ findSignatureFile "${file}"; }"
     local path; path="${ tildePath "${file}"; }"
-    if [[ ! -f "${signatureFile}" ]]; then
+    if [[ -z ${signatureFile} ]]; then
         warn "No signature found for" path "${path}" glue warning "; its authenticity cannot be verified."
     elif ! command -v minisign &> /dev/null; then
         warn "minisign is not installed; the signature for" path "${path}" warning "was not verified."
+    elif ! minisignSupports "${ minisignAlgorithm "${signatureFile}"; }"; then
+        warn "The signature for" path "${path}" warning "was not verified: it is post-quantum (SLH-DSA), which needs" \
+             "minisign 2.0 or later, and this is minisign ${ minisignVersion; }."
     else
         ( verifyFileSignature "${keyFile}" "${file}" "${signatureFile}" ) &> /dev/null \
             || fail "Signature verification failed for" path "${path}" glue error \
@@ -2270,18 +2436,23 @@ offerPaperKeyRegeneration() {
 
 showPaperKeyDeferred() {
     local privateKeyFile="$1"
-    local command; command=("${ paperKeyCommand "${privateKeyFile}"; }")
-    [[ -n ${_opts['key-info']} ]] && command+=(-k "${ tildePath "${_opts['key-info']}"; }")
-    [[ -n ${_opts['template']} ]] && command+=(-t "${ tildePath "${_opts['template']}"; }")
-    [[ -n ${_opts['style']} ]] && command+=(-c "${ tildePath "${_opts['style']}"; }")
-
     echo
     show bold yellow "Paper key not generated:" "your key info is not complete yet."
     echo
     show "Your keys are ready to use now. Fill in your key info with" bold blue "valt key-info" glue \
          ", then generate the paper key with:"
     echo
-    show "    " bold blue "${command[*]}"
+    show "    " bold blue "${ paperKeyCommandWithOptions "${privateKeyFile}"; }"
+}
+
+# Outputs the command that generates the paper key for a key file, with the key info, template and style options given.
+
+paperKeyCommandWithOptions() {
+    local command; command=("${ paperKeyCommand "$1"; }")
+    [[ -n ${_opts['key-info']} ]] && command+=(-k "${ tildePath "${_opts['key-info']}"; }")
+    [[ -n ${_opts['template']} ]] && command+=(-t "${ tildePath "${_opts['template']}"; }")
+    [[ -n ${_opts['style']} ]] && command+=(-c "${ tildePath "${_opts['style']}"; }")
+    echo "${command[*]}"
 }
 
 source rayvn.up 'rayvn/core' 'valt/keys' || exit

@@ -359,7 +359,7 @@ You need *one* of the following:
 - A command line tool that performs age file encryption and decryption (the format is described at
   #link("https://c2sp.org/age")[c2sp.org/age]), such as age 1.3.0 or later, from
   #link("https://github.com/FiloSottile/age")[github.com/FiloSottile/age], plus `tar`, which is included with macOS and
-  Linux, and optionally `minisign`, to check signatures, from
+  Linux, and optionally `minisign` 2.0 or later, to check signatures, from
   #link("https://github.com/jedisct1/minisign")[github.com/jedisct1/minisign]. Another age implementation will work, so
   long as it supports post-quantum (`-pq`) keys.
 
@@ -368,8 +368,8 @@ You need *one* of the following:
 The end of the file name tells you what kind of file you have. File browsers often hide it; running `ls` in a terminal
 shows full names.
 
-- *`.age`*: a single encrypted file. A file with the same name plus `.minisig` may be next to it; keep the two in the
-  same directory so the signature can be checked.
+- *`.age`*: a single encrypted file. A file with the same name plus `.minisig2` (or `.minisig`) may be next to it; keep
+  the two in the same directory so the signature can be checked.
 - *`.valt`*: a secure archive, which can contain any number of files and directories. A file with the same name plus
   `.pub` may be next to it; it contains no secrets and can be ignored.
 
@@ -496,14 +496,16 @@ you want.
 
 For an encrypted file, using `age`, and `minisign` to check its signature:
 
-+ If a signature file (`FILE.age.minisig`) is next to it, check that the file has not been tampered with. The public
++ If a signature file (`FILE.age.minisig2`) is next to it, check that the file has not been tampered with. The public
   key that checks the signature is inside the private key file; this extracts it (asking for the passphrase), then
   checks the signature:
   ```
-  age -d KEY_FILE | sed -n 's/^# \[minisign\.pub\] //p' > minisign.pub
-  minisign -V -p minisign.pub -m FILE.age
+  age -d KEY_FILE | sed -n 's/^# \[minisign2\.pub\] //p' > minisign2.pub
+  minisign -V -p minisign2.pub -m FILE.age
   ```
-  You should see `Signature and comment signature verified`. If not, stop: the file has been changed.
+  You should see `Signature and comment signature verified`. If not, stop: the file has been changed. A key made by
+  valt 0.5 or earlier signs with an older kind of key, making `FILE.age.minisig`: use `minisign` in place of
+  `minisign2` in both commands.
 + Decrypt it:
   ```
   age -d -i KEY_FILE -o DECRYPTED_FILE FILE.age

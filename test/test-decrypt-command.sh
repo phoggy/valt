@@ -13,6 +13,8 @@ main() {
     testDecryptVerifiesSignature
     testDecryptFailsOnForeignSignature
     testDecryptDoesNotRemindPaperKey
+    testDecryptWarnsWhenMinisignTooOld
+    testDecryptVerifiesEd25519Signature
 
     # Archives
     testDecryptExtractsArchive
@@ -37,6 +39,40 @@ init() {
     keyDir="${ makeTempDir; }"
     newValtKeys 'test' "${keyDir}" pubFile keyFile
     newValtKeys 'other' "${keyDir}" otherPubFile otherKeyFile
+}
+
+# minisign 0.12 cannot check a post-quantum (SLH-DSA) signature: decrypting warns that it was not verified, as when
+# minisign is missing, rather than saying the file may have been modified
+
+testDecryptWarnsWhenMinisignTooOld() {
+    local file; newEncryptedFile file
+    signFile "${keyFile}" "${file}"
+    local shimDir; shimDir="${ makeTempDir; }"
+    printf '#!/usr/bin/env bash\n[[ $1 == -v ]] && { echo "minisign 0.12"; exit 0; }\nexec "%s" "$@"\n' \
+        "${ command -v minisign; }" > "${shimDir}/minisign"
+    chmod +x "${shimDir}/minisign"
+    local output; output="${ PATH="${shimDir}:${PATH}" valt decrypt -i "${keyFile}" "${file}" 2>&1; }"
+    assertEqual 0 $? "decrypt must succeed: ${output}"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "was not verified: it is post-quantum (SLH-DSA), which needs minisign 2.0 or later" "${output}"
+    assertContains "this is minisign 0.12" "${output}"
+    assertEqual 'secret content' "${ cat "${file%.age}"; }"
+}
+
+# A file signed by a key made by valt 0.5 or earlier (FILE.age.minisig) is checked with that key
+
+testDecryptVerifiesEd25519Signature() {
+    local edKey="${valtHome}/test/fixtures/ed25519.key" edPub="${valtHome}/test/fixtures/ed25519.pub"
+    local dir; dir="${ makeTempDir; }"
+    echo 'old secret' > "${dir}/old.txt"
+    encrypt "${dir}/old.txt" -R "${edPub}" -o "${dir}/old.txt.age" || fail
+    rm "${dir}/old.txt" || fail
+    signFile "${edKey}" "${dir}/old.txt.age"
+    assertFile "${dir}/old.txt.age.minisig"
+    local output; output="${ valt decrypt -i "${edKey}" "${dir}/old.txt.age" 2>&1; }"
+    assertEqual 0 $? "decrypt must succeed: ${output}"
+    [[ ${ stripAnsi "${output}"; } != *ignature* ]] || fail "the signature must verify quietly: ${output}"
+    assertEqual 'old secret' "${ cat "${dir}/old.txt"; }"
 }
 
 # Creates FILE.age in a new directory, encrypted to the test key, setting the named var to its path.

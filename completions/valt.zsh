@@ -34,7 +34,7 @@ _valt() {
                 'backup:Back up one or more sources into one signed, encrypted secure archive, asking every question first.'
                 'decrypt:Decrypt an encrypted file, or verify and extract a secure archive (.valt). You will be prompted'
                 'default-key:Show or set the default private key file, used by any command when no key is given.'
-                'encrypt:Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig). Your own'
+                'encrypt:Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig2). Your own'
                 'key-info:Fill in the paper key'\''s personal information (your key info) in a web page: the letter, the people who can'
                 'keys:Generate an age key pair, with the private key encrypted by a passphrase, plus a PDF paper key as backup'
                 'paper:Generate the paper key PDF for an existing key pair, personalized from your key info. The PDF is written'
@@ -166,7 +166,8 @@ _valt() {
                     '(--output-dir -o)'{--output-dir,-o}'[Directory for the key files (default: the valt config directory).]:output-dir:_files -/' \
                     '(--quick -q)'{--quick,-q}'[Same as --no-advice --no-verify, and the default key is not offered (--default still applies).]' \
                     '(--style -c)'{--style,-c}'[Typst file with style overrides to apply for PDF generation.]:style:_files' \
-                    '(--template -t)'{--template,-t}'[Typst template file to use instead of the default for PDF generation.]:template:_files'
+                    '(--template -t)'{--template,-t}'[Typst template file to use instead of the default for PDF generation.]:template:_files' \
+                    '(--update-signing)'--update-signing'[Update an existing key instead, made by valt 0.5 or earlier, to sign with a post-quantum key (see Updating a Key, below). The key is the default key, or the one given by --name and --output-dir.]'
                     ;;
                 paper)
                     _arguments \

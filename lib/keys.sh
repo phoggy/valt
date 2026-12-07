@@ -9,7 +9,7 @@
 # valt uses the [age](https://github.com/FiloSottile/age) file encryption system and
 # [minisign](https://github.com/jedisct1/minisign) digital signatures.
 #
-# ### Post-Quantum Encryption
+# ### Post-Quantum Encryption and Signatures
 #
 # valt keys are always post-quantum age keys (made with `age-keygen -pq`, their public keys starting with `age1pq1`):
 # a hybrid of ML-KEM-768 and X25519, so that files are protected against future quantum computers, which could break
@@ -18,8 +18,20 @@
 # classic ones have 62. age will not encrypt to both post-quantum and classic keys at once, since the result would be
 # only as strong as the classic key, so neither does valt.
 #
-# Signatures use minisign's Ed25519 keys, which are not post-quantum: a signature only needs to resist forgery when it
-# is checked.
+# Signatures are post-quantum too: valt keys sign with minisign's SLH-DSA keys, which need minisign 2.0 or later. A
+# signature only needs to resist forgery when it is checked, but archives and backups are kept for years, and a
+# signature checked then should still mean something. SLH-DSA relies only on hash functions, so it is the most
+# conservative choice; the cost is signatures of about 10 KB, where Ed25519's are under 300 bytes.
+#
+# Keys made by valt 0.5 and earlier sign with Ed25519 keys instead. They keep working, with any version of minisign,
+# and their signature files are named `FILE.minisig`, where SLH-DSA ones are `FILE.minisig2` (see 'valt/sign'). An
+# older minisign cannot check an SLH-DSA signature: valt says so, rather than reporting it as not verifying.
+#
+# `valt keys --update-signing` gives such a key a post-quantum signing key (see updateValtSigningKey), keeping the rest:
+# the age key and passphrase, so that files encrypted to it still decrypt, and the public Ed25519 key, so that the
+# signatures made with it still verify. Only its public key changes for others: those who check its signatures need the
+# new one for files signed after the update. Before the key files are replaced, verifyUpdatedValtKey checks all of this
+# by using the updated key with the previous one.
 #
 # ### Key Files
 #
@@ -27,14 +39,16 @@
 # which are shared, say whose they are. A valt private key (`NAME.key`) is encrypted with a passphrase, and holds the
 # age private key, with both minisign keys and the age public key as comments. A valt public key (`NAME.pub`) is plain
 # text: the age public key, with the minisign public key as comments. Since the private key holds every key,
-# signature verification and encryption also accept it.
+# signature verification and encryption also accept it. The minisign keys are tagged as minisign names their files:
+# `[minisign2.pub]` and `[minisign2.key]` for SLH-DSA keys, and `[minisign.pub]` and `[minisign.key]` for the Ed25519
+# keys of keys made by valt 0.5 and earlier.
 #
 # An example public key, `bob.pub`:
 #
 #     # created: 2026-04-08T15:20:15-07:00
 #     #
-#     # [minisign.pub] untrusted comment: minisign public key EE5CD48146AE435D
-#     # [minisign.pub] RWRdQ65GgdRc7jF1xg1QozGtd1gWfi7I4RJ58i8ElDvV4qCuzE+zENKo
+#     # [minisign2.pub] untrusted comment: minisign2 public key 1E4EF3692D1105D4
+#     # [minisign2.pub] U0zUBREtafNOHlkgAntbSl/WXmufFlxpgUyENAHGKh71EXZrZq3ocWdc
 #     #
 #     age1pq1m43p0m52f544e868gyh09rx0wrr6jg8thvcr5cekpdkhzapwa7jjdgh54zlnjp0wny04tcae7h3k5x0s25l3znxpvvq  [ ... ]
 #
@@ -42,11 +56,11 @@
 #
 #     # created: 2026-03-10T16:57:47-07:00
 #     #
-#     # [minisign.pub] untrusted comment: minisign public key 86DA637D4FBBE4E5
-#     # [minisign.pub] RWTl5LtPfWPahiYfMcUk9+c/cFAfruNplL79ijRei9i1HzJlDa741qHp
+#     # [minisign2.pub] untrusted comment: minisign2 public key 1E4EF3692D1105D4
+#     # [minisign2.pub] U0zUBREtafNOHlkgAntbSl/WXmufFlxpgUyENAHGKh71EXZrZq3ocWdc
 #     #
-#     # [minisign.key] untrusted comment: minisign encrypted secret key
-#     # [minisign.key] RWQAAEIyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5eS7T31j2oY  [ ... ]
+#     # [minisign2.key] untrusted comment: minisign2 encrypted secret key
+#     # [minisign2.key] U0wAAEIyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA  [ ... ]
 #     # public key: age1pq1m43p0m52f544e868gyh09rx0wrr6jg8thvcr5cekpdkhzapwa7jjdgh54zlnjp0wny04tcae7h3k5x0s25l3znxpvvq  [ ... ]
 #     AGE-SECRET-KEY-PQ-1KVCTA4K9RSW85YHCSE62L9XJ2ULTPG9ZVRF7K6KGGALCGYUDFHGQY2SYX7
 #
@@ -81,7 +95,8 @@
 #@end
 
 # ◇ Create new valt keys, encrypting the private key with a passphrase. May show passphrase advice and offer to generate
-#   passphrases. Produces keys that combine age and minisign keys:
+#   passphrases. Needs minisign 2.0 or later, for post-quantum (SLH-DSA) signing keys. Produces keys that combine age
+#   and minisign keys:
 #
 #   NAME.pub: age public key + minisign public key
 #   NAME.key: age public key + minisign public key + age secret key + minisign secret key
@@ -134,6 +149,7 @@ newValtKeys() {
     _assertKeyFileDoesNotExist "${_keyFile}"
     _assertKeyFileDoesNotExist "${_publicKeyFile}"
     _assertKeyFileDoesNotExist "${_publicSigningKeyFile}"
+    assertMinisignSupports slh-dsa "Creating a valt key"
 
     # Get a good passphrase first, offering advice and generated ones (see _readNewKeyPassphrase)
 
@@ -153,16 +169,11 @@ newValtKeys() {
     line="${agePrivateKey[index]}"
     agePublicKey="${line:${#_agePublicKeyPrefix}}"
 
-    # Generate unencrypted signing keys and load into our signingPrivateKey array
+    # Generate unencrypted post-quantum (SLH-DSA) signing keys, minisign 2's default, and load them into our arrays
 
     local signingPublicKey=()
     local signingPrivateKey=()
-    local _signingPublicKeyFile; _signingPublicKeyFile="${ tempDirPath -r; }"
-    local _signingPrivateKeyFile; _signingPrivateKeyFile="${ tempDirPath -r; }"
-    minisign -G -p "${_signingPublicKeyFile}" -s "${_signingPrivateKeyFile}" -W > /dev/null || fail
-    mapfile -t signingPublicKey < <(cat "${_signingPublicKeyFile}")  || fail
-    mapfile -t signingPrivateKey < <(cat "${_signingPrivateKeyFile}") || fail
-    rm "${_signingPublicKeyFile}" "${_signingPrivateKeyFile}" &> /dev/null
+    _newSigningKeyPair signingPublicKey signingPrivateKey
 
     # Construct the common key comments
 
@@ -170,7 +181,7 @@ newValtKeys() {
     commonKey=("${ageCreated}")
     commonKey+=('#')
     for line in "${signingPublicKey[@]}"; do
-        commonKey+=("${_signingPublicKeyPrefix}${line}")
+        commonKey+=("${_slhDsaPublicKeyPrefix}${line}")
     done
     commonKey+=("#")
 
@@ -184,7 +195,7 @@ newValtKeys() {
     local plainPrivate
     plainPrivate=("${commonKey[@]}")
     for line in "${signingPrivateKey[@]}"; do
-        plainPrivate+=("${_signingPrivateKeyPrefix}${line}")
+        plainPrivate+=("${_slhDsaPrivateKeyPrefix}${line}")
     done
     plainPrivate+=('#')
     plainPrivate+=("${agePrivateKey[@]}")
@@ -238,23 +249,16 @@ verifyValtKeys() {
 
     # Extract public signing key from valt.key and ensure it matches valt.pub
 
-    local publicSign; mapfile -t publicSign < <( grep -m 2 '^# \[minisign\.pub\] ' "${valtPubFile}" )
+    local publicSignFile; publicSigningKeyToTempFile "${valtPubFile}" publicSignFile
     local extractedPublicSignFile; publicSigningKeyToTempFile "${valtKeyFile}" extractedPublicSignFile
-    local extractedPublicSign; mapfile -t extractedPublicSign < <( cat "${extractedPublicSignFile}" )
-    (( ${#publicSign[@]} == 2 )) || fail "public signing key must be 2 lines"
-    (( ${#extractedPublicSign[@]} == 2 )) || fail "extracted public signing key must be 2 lines"
-    local i line
-    for (( i=0; i < 2; i++ )); do
-        line="${publicSign[i]:17}"
-        [[ "${line}" == "${extractedPublicSign[i]}" ]] || fail "extracted public signing key does not match"
-    done
+    cmp -s "${publicSignFile}" "${extractedPublicSignFile}" || fail "extracted public signing key does not match"
 
     # Encrypt, decrypt and verify
 
     local sampleText; _setSampleText sampleText
-    local sampleTextFile; sampleTextFile="${ makeTempFile sample.txt; }"
-    local encryptedFile; encryptedFile="${ makeTempFile sample.encrypted; }"
-    local plainTextFile; plainTextFile="${ makeTempFile sample.plain; }"
+    local sampleTextFile; sampleTextFile="${ makeTempFile sample-XXXXXX.txt; }"
+    local encryptedFile; encryptedFile="${ makeTempFile sample-XXXXXX.encrypted; }"
+    local plainTextFile; plainTextFile="${ makeTempFile sample-XXXXXX.plain; }"
     echo "${sampleText}" > "${sampleTextFile}"
 
     encrypt -R "${valtPubFile}" "${sampleTextFile}" -o "${encryptedFile}"
@@ -337,7 +341,7 @@ writeValtPublicKey() {
     local -a pubLines=()
     local line agePublicKey='' inCommon=1
     for line in "${plain[@]}"; do
-        [[ ${line} == "${_signingPrivateKeyPrefix}"* ]] && inCommon=0
+        [[ ${line} == "${_slhDsaPrivateKeyPrefix}"* || ${line} == "${_ed25519PrivateKeyPrefix}"* ]] && inCommon=0
         (( inCommon )) && pubLines+=("${line}")
         [[ ${line} == "${_agePublicKeyPrefix}"* ]] && agePublicKey="${line:${#_agePublicKeyPrefix}}"
     done
@@ -348,6 +352,172 @@ writeValtPublicKey() {
 
     local temp="${pubFile}.new"
     printf '%s\n' "${pubLines[@]}" > "${temp}" && mv "${temp}" "${pubFile}" || fail "could not write" path "${pubFile}"
+}
+
+# ◇ Writes a copy of a valt private key that signs with an Ed25519 key, as keys made by valt 0.5 and earlier do, with a
+#   new post-quantum (SLH-DSA) signing key in its place, and the copy's public key. Everything else is kept: the age
+#   key, so that files encrypted to the key still decrypt and its public key still encrypts to it; and the public
+#   Ed25519 key, so that signatures made with it still verify. Only the private Ed25519 key is dropped. The copy is
+#   encrypted with the same passphrase, which is asked for unless already known. Needs minisign 2.0 or later.
+#
+# · USAGE
+#
+#   updateValtSigningKey keyFile newKeyFile newPubFile
+#
+#   keyFile    (file)    Path to the valt private key file to update; it is not changed.
+#   newKeyFile (string)  Path to write the updated private key file to; it must not exist.
+#   newPubFile (string)  Path to write the updated public key file to; it must not exist.
+
+updateValtSigningKey() {
+    local keyFile="$1" newKeyFile="$2" newPubFile="$3"
+    _assertValtKey "${keyFile}"
+    _assertKeyFileDoesNotExist "${newKeyFile}"
+    _assertKeyFileDoesNotExist "${newPubFile}"
+    assertMinisignSupports slh-dsa "Updating a signing key"
+
+    # Shadow with a local, so that the passphrase goes out of scope when we return
+
+    local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
+    _prepareKey "${keyFile}"
+    local -a plain=() updated=() signingPublicKey=() signingPrivateKey=()
+    _valtKeyLines "${keyFile}" false plain
+    local line
+    for line in "${plain[@]}"; do
+        [[ ${line} == "${_slhDsaPrivateKeyPrefix}"* ]] || continue
+        eraseVars plain
+        fail "the key" path "${ tildePath "${keyFile}"; }" error "already has a post-quantum signing key"
+    done
+
+    # Put the new public key before the old one, and the new private key in place of the old one
+
+    _newSigningKeyPair signingPublicKey signingPrivateKey
+    local addedPublic=0 addedPrivate=0 signingLine
+    for line in "${plain[@]}"; do
+        if [[ ${line} == "${_ed25519PublicKeyPrefix}"* ]] && (( ! addedPublic )); then
+            for signingLine in "${signingPublicKey[@]}"; do
+                updated+=("${_slhDsaPublicKeyPrefix}${signingLine}")
+            done
+            updated+=('#')
+            addedPublic=1
+        elif [[ ${line} == "${_ed25519PrivateKeyPrefix}"* ]]; then
+            if (( ! addedPrivate )); then
+                for signingLine in "${signingPrivateKey[@]}"; do
+                    updated+=("${_slhDsaPrivateKeyPrefix}${signingLine}")
+                done
+                addedPrivate=1
+            fi
+            continue
+        fi
+        updated+=("${line}")
+    done
+    eraseVars plain signingPrivateKey signingLine
+    if (( ! addedPublic || ! addedPrivate )); then
+        eraseVars updated
+        fail "no Ed25519 signing key in" path "${ tildePath "${keyFile}"; }"
+    fi
+
+    printf '%s\n' "${updated[@]}" | _age --encrypt --passphrase-var rayvnTest_ValtKeyPassphrase > "${newKeyFile}" \
+        || { rm -f "${newKeyFile}"; eraseVars updated; fail; }
+    eraseVars updated
+    chmod 600 "${newKeyFile}" 2> /dev/null
+    writeValtPublicKey "${newKeyFile}" "${newPubFile}"
+
+    # The copy must still have the public Ed25519 key, to check signatures made with it
+
+    local oldPublic newPublic
+    oldPublic="${ makeTempFile; }"
+    newPublic="${ makeTempFile; }"
+    _extractSigningKey "${keyFile}" pub "${oldPublic}" ed25519 &&
+        _extractSigningKey "${newPubFile}" pub "${newPublic}" ed25519 &&
+        cmp -s "${oldPublic}" "${newPublic}" || fail "the updated key lost the Ed25519 public key"
+}
+
+# ◇ Verifies a key updated by updateValtSigningKey against the key it was made from, by using both, as a person would
+#   after the update. The updated pair must pass verifyValtKeys; a file encrypted to the previous key must decrypt with
+#   the updated one, with the same passphrase; a signature made with the previous key must verify with the updated
+#   private and public keys; a signature made with the updated key must be post-quantum (SLH-DSA), and verify; and the
+#   updated key must not have the previous private Ed25519 key. Fails, saying which, if any does not hold. The
+#   passphrase is asked for unless already known.
+#
+# · USAGE
+#
+#   verifyUpdatedValtKey keyFile newKeyFile newPubFile
+#
+#   keyFile    (file)  Path to the valt private key file before the update.
+#   newKeyFile (file)  Path to the updated private key file.
+#   newPubFile (file)  Path to the updated public key file.
+
+verifyUpdatedValtKey() {
+    require 'valt/sign'
+    local keyFile="$1" newKeyFile="$2" newPubFile="$3"
+    local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
+    _prepareKey "${keyFile}"
+    verifyValtKeys "${newPubFile}" "${newKeyFile}"
+
+    # Files encrypted to the previous key decrypt with the updated one
+
+    local dir; dir="${ makeTempDir update-check-XXXXXX; }"
+    local sample="${dir}/sample.txt" sampleText
+    _setSampleText sampleText
+    echo "${sampleText}" > "${sample}"
+    [[ ${ recipient "${newKeyFile}"; } == "${ recipient "${keyFile}"; }" ]] ||
+        fail "the updated key has a different age key"
+    encrypt -R "${keyFile}" "${sample}" -o "${dir}/before.age"
+    decrypt -i "${newKeyFile}" "${dir}/before.age" -o "${dir}/before.txt"
+    cmp -s "${sample}" "${dir}/before.txt" || fail "a file encrypted to the previous key did not decrypt with the updated key"
+
+    # Signatures made with the previous key verify with the updated keys
+
+    signFile "${keyFile}" "${dir}/before.age"
+    [[ -f "${dir}/before.age.${_ed25519SignatureSuffix}" ]] || fail "the previous key did not make an Ed25519 signature"
+    verifyFileSignature "${newKeyFile}" "${dir}/before.age"
+    verifyFileSignature "${newPubFile}" "${dir}/before.age"
+
+    # Signatures made with the updated key are post-quantum, and verify
+
+    encrypt -R "${newPubFile}" "${sample}" -o "${dir}/after.age"
+    signFile "${newKeyFile}" "${dir}/after.age"
+    local signature="${dir}/after.age.${_slhDsaSignatureSuffix}"
+    [[ -f ${signature} && ${ minisignAlgorithm "${signature}"; } == 'slh-dsa' ]] ||
+        fail "the updated key did not make a post-quantum (SLH-DSA) signature"
+    verifyFileSignature "${newPubFile}" "${dir}/after.age"
+
+    # Only the private Ed25519 key is gone: the rest of the key, apart from the new signing key, is the same
+
+    _extractSigningKey "${newKeyFile}" key "${dir}/ed25519.key" ed25519 &&
+        fail "the updated key still has the previous private Ed25519 key"
+    local -a before=() after=()
+    _valtKeyLinesExcept "${keyFile}" before "${_ed25519PrivateKeyPrefix}"
+    _valtKeyLinesExcept "${newKeyFile}" after "${_slhDsaPublicKeyPrefix}" "${_slhDsaPrivateKeyPrefix}"
+    local same=0
+    if (( ${#before[@]} == ${#after[@]} )); then
+        same=1
+        local -i i
+        for (( i = 0; i < ${#before[@]}; i++ )); do
+            [[ ${before[i]} == "${after[i]}" ]] || { same=0; break; }
+        done
+    fi
+    eraseVars before after
+    (( same )) || fail "the updated key changed more than its signing key"
+    rm -rf "${dir}" &> /dev/null
+}
+
+# ◇ Outputs the ID of a key file's public signing key, from its untrusted comment, followed by its algorithm (see
+#   minisignAlgorithm), e.g. 'DC0E47FA730A43C0 ed25519'. Accepts a valt .pub or .key file; algorithm picks one of a key
+#   that has both kinds (default: the SLH-DSA one).
+#
+# · USAGE
+#
+#   signingKeyId keyFile [algorithm]
+#
+#   keyFile   (file)    Path to a valt .pub or .key file.
+#   algorithm (string)  Optional: slh-dsa or ed25519.
+
+signingKeyId() {
+    local publicFile; publicFile="${ makeTempFile; }"
+    _extractSigningKey "$1" pub "${publicFile}" "${2:-}" || return 1
+    local id; id="${ gawk '/^untrusted comment:/ { print $NF; exit }' "${publicFile}"; }"
+    echo "${id} ${ minisignAlgorithm "${publicFile}"; }"
 }
 
 # ◇ Convert one or more valt key files into a recipients file. Will accept private keys; each will require passphrase input to
@@ -374,24 +544,26 @@ newRecipientsFile() {
     done
 }
 
-# ◇ Extracts the public signing key from a valt private key file into a temp file.
+# ◇ Extracts the public signing key from a valt key file into a temp file: the post-quantum (SLH-DSA) one, or the
+#   Ed25519 one of a key made by valt 0.5 or earlier.
 #
 # · USAGE
 #
 #   publicSigningKeyToTempFile valtKeyFile resultFileRef
 #
-#   valtKeyFile (string)       Path to the valt private key file.
+#   valtKeyFile (string)       Path to a valt .pub or .key file.
 #   resultFileRef (stringRef)  Name of the variable to receive the path to the temp public signing key file.
 
 publicSigningKeyToTempFile() {
     local valtKeyFile="$1"
     local -n resultFileRef="$2"
     local _tempFile; _tempFile="${ makeTempFile; }"
-    _extractKey "${valtKeyFile}" true "${_signingPublicKeyPrefix}" 2 "${_tempFile}"
+    _extractSigningKey "${valtKeyFile}" pub "${_tempFile}" || fail "no public signing key in" path "${valtKeyFile}"
     resultFileRef="${_tempFile}"
 }
 
-# ◇ Extracts the signing key from a valt private key file into a temp file.
+# ◇ Extracts the signing key from a valt private key file into a temp file: the post-quantum (SLH-DSA) one, or the
+#   Ed25519 one of a key made by valt 0.5 or earlier.
 #
 # · USAGE
 #
@@ -404,7 +576,7 @@ signingKeyToTempFile() {
     local valtKeyFile="$1"
     local -n resultFileRef="$2"
     local tempFile; tempFile="${ makeTempFile; }"
-    _extractKey "${valtKeyFile}" false "${_signingPrivateKeyPrefix}" 2 "${tempFile}"
+    _extractSigningKey "${valtKeyFile}" key "${tempFile}" || fail "no signing key in" path "${valtKeyFile}"
     resultFileRef="${tempFile}"
 }
 
@@ -573,9 +745,10 @@ _init_valt_keys() {
     declare -grx _tarFileExtension='tar.xz'
     declare -grx _ageCreatedPrefix='# created: '
     declare -grx _agePublicKeyPrefix='# public key: '
-    declare -grx _signingPublicKeyPrefix='# [minisign.pub] '
-    declare -grx _signingPrivateKeyPrefix='# [minisign.key] '
-    declare -grx _valtSigningPublicKeyPrefix='untrusted comment: minisign public key'
+    declare -grx _slhDsaPublicKeyPrefix='# [minisign2.pub] '  # post-quantum signing keys, named as minisign 2 names them
+    declare -grx _slhDsaPrivateKeyPrefix='# [minisign2.key] '
+    declare -grx _ed25519PublicKeyPrefix='# [minisign.pub] '   # signing keys of keys made by valt 0.5 and earlier
+    declare -grx _ed25519PrivateKeyPrefix='# [minisign.key] '
     declare -grx _ageEncryptedBegin='age-encryption.org/v1'
     declare -grx _ageScriptRegex='^->[[:space:]]+scrypt[[:space:]]+[A-Za-z0-9+/]+=*[[:space:]]+[0-9]+$'
     declare -grx _agePemBegin='-----BEGIN AGE ENCRYPTED FILE-----'
@@ -667,6 +840,100 @@ _extractKey() {
     else
         printf '%s\n' "${lines[@]}"
     fi
+}
+
+# Generates an unencrypted post-quantum (SLH-DSA) minisign key pair, minisign 2's default, setting the named arrays to
+# the lines of its public and private key files. Args: publicLinesRef privateLinesRef
+
+_newSigningKeyPair() {
+    local -n _nskpPublicRef=$1
+    local -n _nskpPrivateRef=$2
+    local publicFile; publicFile="${ tempDirPath -r; }"
+    local privateFile; privateFile="${ tempDirPath -r; }"
+    minisign -G -p "${publicFile}" -s "${privateFile}" -W > /dev/null || fail
+    [[ ${ minisignAlgorithm "${publicFile}"; } == 'slh-dsa' ]] || fail "minisign did not make an SLH-DSA key"
+    mapfile -t _nskpPublicRef < "${publicFile}" || fail
+    mapfile -t _nskpPrivateRef < "${privateFile}" || fail
+    rm "${publicFile}" "${privateFile}" &> /dev/null
+}
+
+# Sets the named array to the lines of a valt key file: decrypted for a private key, as they are for a public key, which
+# is allowed only if allowPublic is true. The caller should erase the array (eraseVars) when done with a private key.
+# Args: keyFile allowPublic linesRef
+
+_valtKeyLines() {
+    local keyFile="$1" allowPublic=$2
+    local -n _vklLinesRef=$3
+    local first; first="${ gawk 'NF { print; exit }' "${keyFile}"; }"
+    if [[ ${first} == "${_ageEncryptedBegin}" || ${first} == "${_agePemBegin}" ]]; then
+        local plainRaw; plainRaw="${ _age --decrypt --passphrase-for "${keyFile}" < "${keyFile}"; }" || fail
+        mapfile -t _vklLinesRef <<< "${plainRaw}"
+        eraseVars plainRaw
+    elif [[ ${allowPublic} == true ]]; then
+        mapfile -t _vklLinesRef < "${keyFile}"
+    else
+        fail "requires key type '${valtPrivateKeySuffix}'"
+    fi
+}
+
+# Sets the named array to the decrypted lines of a valt private key file, without those starting with any of the given
+# prefixes, nor bare '#' separator lines. The caller should erase the array (eraseVars) when done.
+# Args: keyFile linesRef prefix...
+
+_valtKeyLinesExcept() {
+    local keyFile="$1"
+    local -n _vkleLinesRef=$2
+    shift 2
+    local -a plain=()
+    _valtKeyLines "${keyFile}" false plain
+    _vkleLinesRef=()
+    local line prefix keep
+    for line in "${plain[@]}"; do
+        [[ ${line} == '#' ]] && continue
+        keep=1
+        for prefix in "$@"; do
+            [[ ${line} == "${prefix}"* ]] && { keep=0; break; }
+        done
+        (( keep )) && _vkleLinesRef+=("${line}")
+    done
+    eraseVars plain line
+}
+
+# Writes a signing key of a valt key file to resultFile, as a minisign key file: the public one (kind 'pub', from a .pub
+# or .key file) or the private one (kind 'key', from a .key file); of the given algorithm (see minisignAlgorithm), or
+# else the SLH-DSA one if there is one, otherwise the Ed25519 one. Returns 1 if there is none.
+# Args: keyFile kind resultFile [algorithm]
+
+_extractSigningKey() {
+    local keyFile="$1" kind="$2" resultFile="$3" algorithm="${4:-}"
+    local allowPublic=true slhDsaPrefix="${_slhDsaPublicKeyPrefix}" ed25519Prefix="${_ed25519PublicKeyPrefix}"
+    if [[ ${kind} == "${valtPrivateKeySuffix}" ]]; then
+        allowPublic=false slhDsaPrefix="${_slhDsaPrivateKeyPrefix}" ed25519Prefix="${_ed25519PrivateKeyPrefix}"
+    fi
+    local -a prefixes=()
+    case ${algorithm} in
+        slh-dsa) prefixes=("${slhDsaPrefix}") ;;
+        ed25519) prefixes=("${ed25519Prefix}") ;;
+        '') prefixes=("${slhDsaPrefix}" "${ed25519Prefix}") ;;
+        *) fail "unknown signature algorithm: ${algorithm}" ;;
+    esac
+
+    local -a plain=() lines=()
+    _valtKeyLines "${keyFile}" ${allowPublic} plain
+    local prefix line
+    for prefix in "${prefixes[@]}"; do
+        for line in "${plain[@]}"; do
+            [[ ${line} == "${prefix}"* ]] && lines+=("${line:${#prefix}}")
+        done
+        (( ${#lines[@]} )) && break
+    done
+    eraseVars plain
+    if (( ${#lines[@]} != 2 )); then
+        eraseVars lines
+        return 1
+    fi
+    printf '%s\n' "${lines[@]}" > "${resultFile}" || fail
+    eraseVars lines
 }
 
 # Asks for the passphrase of a key, unless already known (in rayvnTest_ValtKeyPassphrase, which callers make local), so

@@ -139,9 +139,9 @@ showKeyBackupAdvice() {
     local keyFile="$1"
     echo
     showHeader 2 "Back Up Your Private Key"
-    show "Copy" path "${keyFile}" "to at least one other place: a password manager (as an attachment), a"
-    echo "USB drive, or cloud storage. It is encrypted with your passphrase, so a copy is useless to anyone without it."
-    echo "Without a copy, losing this computer leaves only a paper key, if you have made one, to recover your files with."
+    show "Copy" path "${keyFile}" "to at least one other place: a password manager (as an attachment), a USB drive,"
+    echo "or cloud storage. It is encrypted with your passphrase, so a copy is useless to anyone without it. Without"
+    echo "a copy, losing this computer leaves only a paper key, if you have made one, to recover your files with."
 }
 
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/paper-keys' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"

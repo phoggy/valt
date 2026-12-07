@@ -14,8 +14,8 @@ ${NOTES_SECTION}${RESTORE_SECTION}
   ${ARCHIVE_NAME}
   │
   ├── encrypted.tar.xz.age            The encrypted archive. Requires the private key to decrypt.
-  ├── encrypted.tar.xz.age.minisig    Cryptographic signature of the encrypted archive.
-  ├── minisign.pub                    Public key used to verify the signatures above.
+  ├── ${ENCRYPTED_SIG_NAME:32}Cryptographic signature of the encrypted archive.
+  ├── ${SIG_PUB_NAME:32}Public key used to verify the signatures above.
   ├── age.pub                         Public key used when encrypting this archive.
   └── README.txt                      This file.
 
@@ -33,7 +33,7 @@ ${NOTES_SECTION}${RESTORE_SECTION}
              https://github.com/FiloSottile/age/releases
 
   minisign   Signing tool used to verify the archive has not been tampered with. See
-             https://jedisct1.github.io/minisign/
+             https://jedisct1.github.io/minisign/${MINISIGN_NOTE}
 
   tar        Standard archive utility, included with macOS and Linux.
 
@@ -59,7 +59,7 @@ ${RECOVER_COMMANDS}
 
   1. Verify the archive has not been tampered with:
 
-       minisign -V -p minisign.pub -m ${ENCRYPTED_NAME}
+       minisign -V -p ${SIG_PUB_NAME} -m ${ENCRYPTED_NAME}
 
      You should see: Signature and comment signature verified
 
@@ -75,7 +75,7 @@ ${RECOVER_COMMANDS}
 
   4. Verify the payload has not been tampered with:
 
-       minisign -V -p minisign.pub -m ${PAYLOAD_NAME}
+       minisign -V -p ${SIG_PUB_NAME} -m ${PAYLOAD_NAME}
 
      You should see: Signature and comment signature verified
 

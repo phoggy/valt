@@ -106,7 +106,7 @@ __valtComplete() {
                     esac
                     ;;
                 keys)
-                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--allow-weak-passphrase --default --force --help --key-info --name --no-advice --no-default --no-pdf --no-verify --output-dir --quick --style --template -c -d -f -h -k -n -o -q -t" -- "${cur}")); return; }
+                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--allow-weak-passphrase --default --force --help --key-info --name --no-advice --no-default --no-pdf --no-verify --output-dir --quick --style --template --update-signing -c -d -f -h -k -n -o -q -t" -- "${cur}")); return; }
                     case "${prev}" in
                         --key-info|-k) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                         --output-dir|-o) COMPREPLY=($(compgen -d -- "${cur}")); return ;;

@@ -63,6 +63,12 @@ main() {
     testMissingRecipientFails
     testMissingInputFails
 
+    # Signature kinds: post-quantum (SLH-DSA) by default, Ed25519 for keys made by valt 0.5 and earlier
+    testPostQuantumSignatureNames
+    testReadmeVerifyCommandsWork
+    testReadmeColumnsAligned
+    testEd25519KeyArchive
+
     return 0
 }
 
@@ -652,6 +658,70 @@ testDecryptCommandRestoresInsteadOfExtracting() {
     assertEqual 0 $? "decrypt --extract must succeed: ${output}"
     assertContains 'extracting its files as asked' "${ stripAnsi "${output}"; }"
     assertFile "${outputDir}/file1.txt"
+}
+
+# ─── Signature kinds ─────────────────────────────────────────────────────────
+
+testPostQuantumSignatureNames() {
+    assertFile "${outerExtractDir}/encrypted.tar.xz.age.minisig2"
+    assertFile "${outerExtractDir}/minisign2.pub"
+    assertFile "${innerExtractDir}/payload.tar.minisig2"
+    assertFile "${innerExtractDir}/manifest.json.minisig2"
+    assertFile "${innerExtractDir}/minisign2.pub"
+    assertEqual 'slh-dsa' "${ minisignAlgorithm "${outerExtractDir}/minisign2.pub"; }"
+    assertInFile 'Version 2.0 or later, for its post-quantum (SLH-DSA) signatures.' \
+        "${outerExtractDir}/${_archiveReadMeName}"
+}
+
+# The commands the READMEs give work as written, with minisign's default signature file names
+
+testReadmeVerifyCommandsWork() {
+    assertInFile 'minisign -V -p minisign2.pub -m encrypted.tar.xz.age' "${outerExtractDir}/${_archiveReadMeName}"
+    assertInFile 'minisign -V -p minisign2.pub -m payload.tar' "${innerExtractDir}/${_archiveReadMeName}"
+    ( cd "${outerExtractDir}" && minisign -V -p minisign2.pub -m encrypted.tar.xz.age -q ) ||
+        fail "the public README's verify command must work"
+    ( cd "${innerExtractDir}" && minisign -V -p minisign2.pub -m payload.tar -q ) ||
+        fail "the private README's verify command must work"
+}
+
+# The descriptions in the README's file trees line up, whatever the signature file names
+
+testReadmeColumnsAligned() {
+    local readme column
+    for readme in "${outerExtractDir}/${_archiveReadMeName}" "${innerExtractDir}/${_archiveReadMeName}"; do
+        column="${ gawk '/[├└]── / && / {2,}[A-Z(]/ { match($0, / {2,}[A-Z(]/); print RSTART + RLENGTH - 1 }' \
+                   "${readme}" | sort -u; }"
+        assertEqual 1 "${ wc -l <<< "${column}" | tr -d ' '; }" "the file tree in ${readme##*/} must be aligned"
+    done
+}
+
+testEd25519KeyArchive() {
+    local edKey="${valtHome}/test/fixtures/ed25519.key" edPub="${valtHome}/test/fixtures/ed25519.pub"
+    local outputDir; outputDir="${ makeTempDir; }"
+    local file; file="${ newSecureArchive -C "${testInputDir}" file1.txt -i "${edKey}" -R "${edPub}" -n ed \
+        -o "${outputDir}"; }"
+    local outerDir; outerDir="${ makeTempDir; }"
+    tar xJf "${file}" -C "${outerDir}" || fail
+    assertFile "${outerDir}/encrypted.tar.xz.age.minisig"
+    assertFile "${outerDir}/minisign.pub"
+    assertFileDoesNotExist "${outerDir}/minisign2.pub"
+    assertNotInFile 'Version 2.0 or later' "${outerDir}/${_archiveReadMeName}"
+    ( cd "${outerDir}" && minisign -V -p minisign.pub -m encrypted.tar.xz.age -q ) ||
+        fail "the README's verify command must work for an Ed25519 key"
+
+    verifySecureArchive "${file}" -i "${edKey}"
+    local extractDir; extractDir="${ makeTempDir; }"
+    extractSecureArchive -i "${edKey}" -o "${extractDir}" "${file}"
+    assertInFile 'hello from file1' "${extractDir}/file1.txt"
+
+    rm "${file}.pub" || fail
+    extractPublicArchive "${file}"
+    local pubDir; pubDir="${ makeTempDir; }"
+    tar xJf "${file}.pub" -C "${pubDir}" || fail
+    assertFile "${pubDir}/encrypted.tar.xz.age.minisig"
+    assertFile "${pubDir}/minisign.pub"
+
+    _useArchiveSignatures slh-dsa # as for the other tests
 }
 
 source rayvn.up 'rayvn/test' 'valt/archive' 'valt/decrypt'

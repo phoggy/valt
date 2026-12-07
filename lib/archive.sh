@@ -20,27 +20,31 @@
 #     │
 #     ├── encrypted.tar.xz.age
 #     │   ├── payload.tar
-#     │   ├── payload.tar.minisig
+#     │   ├── payload.tar.minisig2
 #     │   ├── manifest.json
-#     │   ├── manifest.json.minisig
-#     │   ├── minisign.pub
+#     │   ├── manifest.json.minisig2
+#     │   ├── minisign2.pub
 #     │   ├── age.pub
 #     │   └── README.txt
-#     ├── encrypted.tar.xz.age.minisig
-#     ├── minisign.pub
+#     ├── encrypted.tar.xz.age.minisig2
+#     ├── minisign2.pub
 #     ├── age.pub
 #     └── README.txt
 #
 # The signature inside the encryption means there is always a valid payload signature to check, even if the outer one is
 # missing or has been tampered with.
 #
+# The signature files and public signing key are named as minisign names them, so that the commands in the README
+# work as they are: as above for a post-quantum (SLH-DSA) key, which needs minisign 2.0 or later, and with `.minisig`
+# and `minisign.pub` for a key made by valt 0.5 or earlier, which signs with an Ed25519 key, as its archives do.
+#
 # The unencrypted parts can be shared publicly, as a separate *public companion* (`.valt.pub`), which shows who made the
 # archive and lets anyone check its outer signature without being able to open it:
 #
 #     backup-2026-05-28_23.14_PDT.valt.pub
 #     │
-#     ├── encrypted.tar.xz.age.minisig
-#     ├── minisign.pub
+#     ├── encrypted.tar.xz.age.minisig2
+#     ├── minisign2.pub
 #     ├── age.pub
 #     └── README.txt
 #
@@ -213,11 +217,12 @@ newSecureArchive() {
 
     recipient "${privateKey}" > "${workDir}/${_archiveAgePubName}" || fail
 
-    # Create the minisign.pub file
+    # Create the minisign2.pub file (minisign.pub for an Ed25519 key), naming the signature files to match
 
     local tempFile
     publicSigningKeyToTempFile "${privateKey}" tempFile || fail
     assertFile "${tempFile}"
+    _useArchiveSignatures "${ minisignAlgorithm "${tempFile}"; }"
     mv "${tempFile}" "${workDir}/${_archiveSigPubName}" || fail
 
     # Write the manifest and sign it: the one given, or a default saying that this is a valt secure archive, either way
@@ -311,8 +316,7 @@ verifySecureArchive() {
 
     # Verify outer signature
 
-    verifyFileSignature "${keyFile}" "${outerDir}/${_archiveEncryptedName}" \
-                        "${outerDir}/${_archiveEncryptedSigName}"
+    verifyFileSignature "${keyFile}" "${outerDir}/${_archiveEncryptedName}"
 
     # Decrypt and expand inner archive to a secure temp dir
 
@@ -322,8 +326,7 @@ verifySecureArchive() {
 
     # Verify inner payload signature, and the manifest's
 
-    verifyFileSignature "${keyFile}" "${innerDir}/${_archivePayloadName}" \
-                        "${innerDir}/${_archivePayloadSigName}"
+    verifyFileSignature "${keyFile}" "${innerDir}/${_archivePayloadName}"
     _verifyArchiveManifest "${keyFile}" "${innerDir}"
     [[ -n ${manifestHandler} && -f ${innerDir}/${_archiveManifestName} ]] &&
         "${manifestHandler}" "${innerDir}/${_archiveManifestName}"
@@ -373,8 +376,7 @@ extractSecureArchive() {
 
     # Verify outer signature
 
-    verifyFileSignature "${keyFile}" "${outerDir}/${_archiveEncryptedName}" \
-                        "${outerDir}/${_archiveEncryptedSigName}"
+    verifyFileSignature "${keyFile}" "${outerDir}/${_archiveEncryptedName}"
 
     # Decrypt and expand inner archive to a secure temp dir
 
@@ -384,8 +386,7 @@ extractSecureArchive() {
 
     # Verify inner payload signature, and the manifest's
 
-    verifyFileSignature "${keyFile}" "${innerDir}/${_archivePayloadName}" \
-                        "${innerDir}/${_archivePayloadSigName}"
+    verifyFileSignature "${keyFile}" "${innerDir}/${_archivePayloadName}"
     _verifyArchiveManifest "${keyFile}" "${innerDir}"
 
     # A manifest handler decides whether to extract, e.g. restoring with the program that made the archive instead
@@ -412,8 +413,14 @@ extractPublicArchive() {
     local privateArchive="$1"
     local publicArchive="${privateArchive}.pub"
     local tmpDir; tmpDir="${ makeTempDir; }"
-    tar xJf "${privateArchive}" -C "${tmpDir}" "${_archivePubFiles[@]}" || fail
-    _tarCreate 1 -C "${tmpDir}" "${_archivePubFiles[@]}" > "${publicArchive}" || fail
+    local -a members=() pubFiles=()
+    mapfile -t members < <( tar tJf "${privateArchive}" ) || fail
+    local member
+    for member in "${members[@]}"; do
+        [[ ${member} == "${_archiveEncryptedName}" ]] || pubFiles+=("${member}")
+    done
+    tar xJf "${privateArchive}" -C "${tmpDir}" "${pubFiles[@]}" || fail
+    _tarCreate 1 -C "${tmpDir}" "${pubFiles[@]}" > "${publicArchive}" || fail
 }
 
 
@@ -561,55 +568,65 @@ _init_valt_archive() {
     #   │
     #   ├── encrypted.tar.xz.age              _archiveEncryptedName
     #   │   ├── payload.tar                   _archivePayloadName
-    #   │   ├── payload.tar.minisig          _archivePayloadSigName
+    #   │   ├── payload.tar.minisig2          _archivePayloadSigName
     #   │   ├── manifest.json                 _archiveManifestName (archives made by valt 0.2.0 and earlier have none)
-    #   │   ├── manifest.json.minisig        _archiveManifestSigName
-    #   │   ├── minisign.pub                  _archiveSigPubName
+    #   │   ├── manifest.json.minisig2        _archiveManifestSigName
+    #   │   ├── minisign2.pub                 _archiveSigPubName
     #   │   ├── age.pub                       _archiveAgePubName
     #   │   └── README.txt                    _archiveReadMeName
-    #   ├── encrypted.tar.xz.age.minisig     _archiveEncryptedSigName
-    #   ├── minisign.pub                      _archiveSigPubName
+    #   ├── encrypted.tar.xz.age.minisig2     _archiveEncryptedSigName
+    #   ├── minisign2.pub                     _archiveSigPubName
     #   ├── age.pub                           _archiveAgePubName
     #   └── README.txt                        _archiveReadMeName
-
+    #
     #   backup-2026-05-28_23.14_PDT.valt.pub
     #   │
-    #   ├── encrypted.tar.xz.age.minisig        _archiveEncryptedSigName
-    #   ├── minisign.pub                      _archiveSigPubName
+    #   ├── encrypted.tar.xz.age.minisig2     _archiveEncryptedSigName
+    #   ├── minisign2.pub                     _archiveSigPubName
     #   ├── age.pub                           _archiveAgePubName
     #   └── README.txt                        _archiveReadMeName
+    #
+    # The signature files and public signing key are named for the kind of key that signs (see _useArchiveSignatures):
+    # as above for a post-quantum (SLH-DSA) key, and .minisig and minisign.pub for an Ed25519 key, as in archives made by
+    # valt 0.5 and earlier.
 
     declare -gr _archiveAgePubName="age.pub"
-    declare -gr _archiveSigPubName="minisign.pub"
     declare -gr _archiveReadMeName="README.txt"
-
     declare -gr _archivePayloadName="payload.tar"
-    declare -gr _archivePayloadSigName="${_archivePayloadName}.${_signatureFileSuffix}"
-
     declare -gr _archiveManifestName="manifest.json"
-    declare -gr _archiveManifestSigName="${_archiveManifestName}.${_signatureFileSuffix}"
-
     declare -gr _archiveEncryptedName="encrypted.${_tarFileExtension}.${_ageFileExtension}"
-    declare -gr _archiveEncryptedSigName="${_archiveEncryptedName}.${_signatureFileSuffix}"
 
     declare -gr _archiveIncludedDirName="included" # in the payload (see Included files)
     declare -gr _archiveNoteSuffix="note"          # an included file's note: FILE.note
 
-    # File name lists
-
-    declare -gr _archiveEncryptedFiles=("${_archivePayloadName}" "${_archivePayloadSigName}" "${_archiveManifestName}" \
-                                        "${_archiveManifestSigName}" "${_archiveAgePubName}" "${_archiveSigPubName}" \
-                                        "${_archiveReadMeName}")
-
-    declare -gr _archiveFiles=("${_archiveEncryptedName}" "${_archiveEncryptedSigName}" "${_archiveAgePubName}" \
-                               "${_archiveSigPubName}" "${_archiveReadMeName}")
-
-    declare -gr _archivePubFiles=("${_archiveEncryptedSigName}" "${_archiveAgePubName}" "${_archiveSigPubName}" \
-                                  "${_archiveReadMeName}")
+    _useArchiveSignatures slh-dsa
 
     # Current archive version
 
     declare -gr _archiveVersion="1.0"
+}
+
+# Sets the names of an archive's signature files and public signing key, and the lists of its files, for the algorithm
+# of the key that signs it (see minisignAlgorithm): named as minisign names them, so that the commands in its README
+# find them.
+
+_useArchiveSignatures() {
+    local algorithm="$1"
+    local suffix; suffix="${ _signatureSuffix "${algorithm}"; }"
+    declare -g _archiveSigAlgorithm="${algorithm}"
+    declare -g _archiveSigPubName="minisign.pub"
+    [[ ${algorithm} == 'slh-dsa' ]] && _archiveSigPubName="minisign2.pub"
+    declare -g _archivePayloadSigName="${_archivePayloadName}.${suffix}"
+    declare -g _archiveManifestSigName="${_archiveManifestName}.${suffix}"
+    declare -g _archiveEncryptedSigName="${_archiveEncryptedName}.${suffix}"
+
+    declare -ga _archiveEncryptedFiles=("${_archivePayloadName}" "${_archivePayloadSigName}" "${_archiveManifestName}" \
+                                        "${_archiveManifestSigName}" "${_archiveAgePubName}" "${_archiveSigPubName}" \
+                                        "${_archiveReadMeName}")
+    declare -ga _archiveFiles=("${_archiveEncryptedName}" "${_archiveEncryptedSigName}" "${_archiveAgePubName}" \
+                               "${_archiveSigPubName}" "${_archiveReadMeName}")
+    declare -ga _archivePubFiles=("${_archiveEncryptedSigName}" "${_archiveAgePubName}" "${_archiveSigPubName}" \
+                                  "${_archiveReadMeName}")
 }
 
 _publicReadMe() {
@@ -669,8 +686,15 @@ _renderArchiveReadMe() {
         recoverCommands="${latest}"
     fi
 
+    local minisignNote=''
+    [[ ${_archiveSigAlgorithm} == 'slh-dsa' ]] &&
+        minisignNote=$'\n'"             Version 2.0 or later, for its post-quantum (SLH-DSA) signatures."
+
     local substitutions=(
         "ARCHIVE_NAME:${archiveName}"
+        "MINISIGN_NOTE:${minisignNote}"
+        "SIG_PUB_NAME:${_archiveSigPubName}"
+        "MANIFEST_SIG_NAME:${_archiveManifestSigName}"
         "RECOVER_COMMANDS:${recoverCommands}"
         "CREATED:${created}"
         "AUTHOR:${author}"
@@ -685,11 +709,21 @@ _renderArchiveReadMe() {
         "PAYLOAD_SIG_NAME:${_archivePayloadSigName}"
     )
 
-    local key value entry
+    # Replace each ${KEY}, and each ${KEY:WIDTH} with the value padded to WIDTH, to keep columns aligned
+
+    local -A values=()
+    local key entry
     for entry in "${substitutions[@]}"; do
-        key="${entry%%:*}"
-        value="${entry#*:}"
-        template="${template//\$\{${key}\}/${value}}"
+        values[${entry%%:*}]="${entry#*:}"
+    done
+    local match padded
+    while [[ ${template} =~ \$\{([A-Z_]+):([0-9]+)\} ]]; do
+        match="${BASH_REMATCH[0]}"
+        printf -v padded "%-${BASH_REMATCH[2]}s" "${values[${BASH_REMATCH[1]}]}"
+        template="${template//"${match}"/${padded}}"
+    done
+    for key in "${!values[@]}"; do
+        template="${template//\$\{${key}\}/${values[${key}]}}"
     done
 
     printf '%s\n' "${template}" > "${outputFile}"
@@ -719,7 +753,7 @@ _assertArchiveManifest() {
 _verifyArchiveManifest() {
     local keyFile="$1" innerDir="$2"
     [[ -f ${innerDir}/${_archiveManifestName} ]] || return 0
-    verifyFileSignature "${keyFile}" "${innerDir}/${_archiveManifestName}" "${innerDir}/${_archiveManifestSigName}"
+    verifyFileSignature "${keyFile}" "${innerDir}/${_archiveManifestName}"
 }
 
 # Outputs what a manifest says the archive is, e.g. 'a wardn vault backup, made with wardn 0.2.0'.

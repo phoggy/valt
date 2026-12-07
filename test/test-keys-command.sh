@@ -11,6 +11,10 @@ main() {
     testForceKeepsKeysWhenRejected
     testForceReplacesKeys
     testForceKeepsReplacedKeys
+    testUpdateSigning
+    testUpdateSigningKeepsSignaturesAndFiles
+    testUpdateSigningRefusesUpdatedKey
+    testUpdateSigningRejectsCreationOptions
 
     return 0
 }
@@ -150,5 +154,93 @@ testForceKeepsReplacedKeys() {
     assertContains "Kept the previous key" "${output}"
 }
 
-source rayvn.up 'rayvn/test'
+# Copies the Ed25519 key made by valt 0.5 (test/fixtures) into a new dir, as ed25519.key and .pub, setting the named
+# var to the dir; and runs 'valt keys --update-signing' on it.
+
+newEd25519KeyDir() {
+    local -n edDirRef=$1
+    edDirRef="${ makeTempDir; }"
+    cp "${valtHome}/test/fixtures/ed25519.key" "${valtHome}/test/fixtures/ed25519.pub" "${edDirRef}/" || fail
+}
+
+updateSigning() {
+    local dir="$1"; shift
+    local -x rayvnTest_ValtKeyPassphrase='valt-test-passphrase-12345'
+    valt keys --update-signing -n ed25519 -o "${dir}" --no-pdf "$@" 2>&1
+}
+
+testUpdateSigning() {
+    local dir; newEd25519KeyDir dir
+    local oldRecipient; oldRecipient="${ recipient "${dir}/ed25519.pub"; }"
+    local output; output="${ updateSigning "${dir}"; }"
+    assertEqual 0 $? "--update-signing must succeed: ${output}"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "(post-quantum, SLH-DSA), replacing DC0E47FA730A43C0 (Ed25519)" "${output}"
+
+    # The previous files are kept, unchanged; the new ones have the new signing key, the old public one and the age key
+
+    local -a keptKeys=("${dir}"/ed25519-before-update-*.key) keptPubs=("${dir}"/ed25519-before-update-*.pub)
+    assertEqual 1 ${#keptKeys[@]} "the previous key must be kept"
+    assertTrue "the kept key must be the old one" cmp -s "${valtHome}/test/fixtures/ed25519.key" "${keptKeys[0]}"
+    assertTrue "the kept public key must be the old one" cmp -s "${valtHome}/test/fixtures/ed25519.pub" "${keptPubs[0]}"
+    assertTrue "the new public key must have the SLH-DSA key" grep -qF '# [minisign2.pub] ' "${dir}/ed25519.pub"
+    assertTrue "the new public key must keep the Ed25519 key" \
+        grep -qF '# [minisign.pub] RWTAQwpz+kcO3HJ3wCZIQgOEnCKR+TAt4oHamDmt1Y/ARE3DKjnJCk2V' "${dir}/ed25519.pub"
+    assertEqual "${oldRecipient}" "${ recipient "${dir}/ed25519.pub"; }" "the age key must be unchanged"
+    local -x rayvnTest_ValtKeyPassphrase='valt-test-passphrase-12345'
+    assertTrue "the updated keys must verify" verifyValtKeys "${dir}/ed25519.pub" "${dir}/ed25519.key"
+    assertEqual '' "${ compgen -G "${dir}/.ed25519-update-*"; }" "the staging directory must be removed"
+}
+
+testUpdateSigningKeepsSignaturesAndFiles() {
+    local dir; newEd25519KeyDir dir
+    local -x rayvnTest_ValtKeyPassphrase='valt-test-passphrase-12345'
+    echo 'before the update' > "${dir}/old.txt"
+    encrypt "${dir}/old.txt" -R "${dir}/ed25519.pub" -o "${dir}/old.txt.age" || fail
+    signFile "${dir}/ed25519.key" "${dir}/old.txt.age"
+    updateSigning "${dir}" > /dev/null || fail "--update-signing failed"
+
+    # What was encrypted and signed before still decrypts and verifies, with either key file
+
+    assertEqual 'before the update' "${ decrypt -i "${dir}/ed25519.key" "${dir}/old.txt.age"; }"
+    verifyFileSignature "${dir}/ed25519.pub" "${dir}/old.txt.age"
+    verifyFileSignature "${dir}/ed25519.key" "${dir}/old.txt.age"
+    verifyFileSignature "${dir}/ed25519.pub" "${valtHome}/test/fixtures/ed25519-signed.txt"
+
+    # New signatures are post-quantum
+
+    echo 'after the update' > "${dir}/new.txt"
+    signFile "${dir}/ed25519.key" "${dir}/new.txt"
+    assertFile "${dir}/new.txt.minisig2"
+    verifyFileSignature "${dir}/ed25519.pub" "${dir}/new.txt"
+}
+
+testUpdateSigningRefusesUpdatedKey() {
+    local dir; newEd25519KeyDir dir
+    updateSigning "${dir}" > /dev/null || fail "--update-signing failed"
+    local before; before="${ makeTempFile; }"
+    cp "${dir}/ed25519.key" "${before}" || fail
+    local output; output="${ updateSigning "${dir}"; }"
+    assertContains "already signs with a post-quantum key" "${output}"
+    assertTrue "the key must be unchanged" cmp -s "${before}" "${dir}/ed25519.key"
+    local -a kept=("${dir}"/ed25519-before-update-*.key)
+    assertEqual 1 ${#kept[@]} "no further copy must be kept"
+
+    # Without its public key, the private key says so
+
+    rm "${dir}/ed25519.pub" || fail
+    output="${ updateSigning "${dir}"; }" && fail "updating an updated key must fail: ${output}"
+    assertContains "already has a post-quantum signing key" "${ stripAnsi "${output}"; }"
+    return 0
+}
+
+testUpdateSigningRejectsCreationOptions() {
+    local dir; newEd25519KeyDir dir
+    local output; output="${ updateSigning "${dir}" --force; }" && fail "--force must be rejected"
+    assertContains "--force cannot be used with --update-signing" "${output}"
+    assertTrue "the key must be unchanged" cmp -s "${valtHome}/test/fixtures/ed25519.key" "${dir}/ed25519.key"
+    return 0
+}
+
+source rayvn.up 'rayvn/test' 'valt/keys'
 main "$@"

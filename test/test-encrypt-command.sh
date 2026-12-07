@@ -76,7 +76,7 @@ testEncryptDefaults() {
     local output; output="${ valt encrypt -i "${keyFile}" "${file}" 2>&1; }"
     assertEqual 0 $? "encrypt must succeed: ${output}"
     assertFile "${file}.age"
-    assertFile "${file}.age.minisig"
+    assertFile "${file}.age.minisig2"
     assertFile "${file}"
     assertTrue "self must be a recipient by default" decryptsWith "${keyFile}" "${file}.age"
     assertTrue "signature must verify with own key" verifyFileSignature "${keyFile}" "${file}.age"
@@ -182,11 +182,13 @@ testEncryptRefusesExistingOutput() {
 testEncryptForceOverwrites() {
     local file; newPlainFile file
     echo 'existing' > "${file}.age"
+    echo 'existing' > "${file}.age.minisig2"
     echo 'existing' > "${file}.age.minisig"
     local output; output="${ valt encrypt -f -i "${keyFile}" "${file}" 2>&1; }"
     assertEqual 0 $? "encrypt --force must succeed: ${output}"
     assertTrue "forced output must decrypt" decryptsWith "${keyFile}" "${file}.age"
     assertTrue "forced signature must verify" verifyFileSignature "${keyFile}" "${file}.age"
+    assertFileDoesNotExist "${file}.age.minisig" # a signature of what was replaced
 }
 
 testEncryptNoSign() {
@@ -194,7 +196,7 @@ testEncryptNoSign() {
     local output; output="${ valt encrypt -i "${keyFile}" --no-sign "${file}" 2>&1; }"
     assertEqual 0 $? "encrypt --no-sign must succeed: ${output}"
     assertFile "${file}.age"
-    assertFileDoesNotExist "${file}.age.minisig"
+    assertFileDoesNotExist "${file}.age.minisig2"
 }
 
 testEncryptStandardOutput() {

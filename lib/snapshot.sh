@@ -109,9 +109,10 @@ snapshotCollect() {
     local stored; stored="${ _snapshotStored; }"
     [[ -n ${stored} ]] || fail "${ sourceName; }: no export is stored"
     local keyFile; keyFile="${ sourceKeyFile; }"
-    verifyFileSignature "${keyFile}" "${stored}" "${stored}.${_signatureFileSuffix}" ||
+    local signature; signature="${ findSignatureFile "${stored}"; }" || fail "no signature for" path "${stored}"
+    verifyFileSignature "${keyFile}" "${stored}" "${signature}" ||
         fail "the signature does not verify for" path "${stored}"
-    cp -p "${stored}" "${stored}.${_signatureFileSuffix}" "${dir}/" || fail
+    cp -p "${stored}" "${signature}" "${dir}/" || fail
     local epoch; epoch="${ _snapshotFileEpoch "${stored}"; }"
     local exported; printf -v exported '%(%Y-%m-%dT%H:%M:%S%z)T' "${epoch}"
     sourceEntry file "${stored##*/}"
@@ -130,10 +131,11 @@ snapshotRestore() {
     local part="$1"
     local file; file="${ sourceEntryValue file; }" || fail
     local keyFile; keyFile="${ sourceKeyFile; }"
-    verifyFileSignature "${keyFile}" "${part}/${file}" "${part}/${file}.${_signatureFileSuffix}" ||
+    local signature; signature="${ findSignatureFile "${part}/${file}"; }" || fail "no signature for" path "${file}"
+    verifyFileSignature "${keyFile}" "${part}/${file}" "${signature}" ||
         fail "the signature does not verify for" path "${file}"
     local dir; dir="${ sourceRestoreDir; }"
-    cp -p "${part}/${file}" "${part}/${file}.${_signatureFileSuffix}" "${dir}/" || fail
+    cp -p "${part}/${file}" "${signature}" "${dir}/" || fail
     sourceSummary "saved, still encrypted, as ${ tildePath "${dir}/${file}"; }"
 }
 
@@ -331,7 +333,8 @@ _snapshotStoreExport() {
 
     _snapshotDeleteExports "${name}"
     if [[ -n ${previous} && ${previous} != "${output}" ]]; then
-        rm -f "${previous}" "${previous}.${_signatureFileSuffix}"
+        rm -f "${previous}"
+        removeSignatureFiles "${previous}"
         show "Deleted the older copy" path "${previous}"
     fi
     return 0
@@ -344,7 +347,8 @@ _snapshotVerify() {
     local dir isRamBacked
     makeSecureTempDir dir isRamBacked
     if ! decrypt -i "${keyFile}" -o "${dir}/check" "${output}" || ! cmp -s "${source}" "${dir}/check"; then
-        rm -f "${output}" "${output}.${_signatureFileSuffix}" "${dir}/check"
+        rm -f "${output}" "${dir}/check"
+        removeSignatureFiles "${output}"
         fail "removed" path "${output}" glue error ", since it does not decrypt to" path "${source}"
     fi
     rm -f "${dir}/check"

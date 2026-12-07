@@ -13,6 +13,10 @@ main() {
     testNewRecipientsFile
     testPublicSigningKeyToTempFile
     testSigningKeyToTempFile
+    testNewKeyIsPostQuantum
+    testEd25519KeyStillWorks
+    testNewKeyNeedsMinisign2
+    testVerifyUpdatedValtKey
     testArmorKeyFile
     testValtReleaseTag
 
@@ -94,6 +98,86 @@ testPublicSigningKeyToTempFile() {
     local lineCount; lineCount=${ gawk 'END{print NR}' "${signingKeyFile}"; }
     assertEqual '2' "${lineCount}"
 }
+
+# New keys sign with post-quantum (SLH-DSA) keys, tagged as minisign 2 names them
+
+testNewKeyIsPostQuantum() {
+    assertTrue "the public key must have an SLH-DSA signing key" \
+        grep -qF '# [minisign2.pub] untrusted comment: minisign2 public key' "${pubFile}"
+    assertFalse "the public key must have no Ed25519 signing key" grep -qF '# [minisign.pub]' "${pubFile}"
+    local signingKeyFile
+    signingKeyToTempFile "${keyFile}" signingKeyFile
+    assertEqual 'slh-dsa' "${ minisignAlgorithm "${signingKeyFile}"; }"
+}
+
+# A key made by valt 0.5 or earlier, with an Ed25519 signing key, still works
+
+testEd25519KeyStillWorks() {
+    local edKey="${valtHome}/test/fixtures/ed25519.key" edPub="${valtHome}/test/fixtures/ed25519.pub"
+    assertTrue "the Ed25519 key pair must verify" verifyValtKeys "${edPub}" "${edKey}"
+    local signingKeyFile
+    publicSigningKeyToTempFile "${edPub}" signingKeyFile
+    assertEqual 'ed25519' "${ minisignAlgorithm "${signingKeyFile}"; }"
+    local rewritten; rewritten="${ makeTempFile rewritten-XXXXXX.pub; }"
+    writeValtPublicKey "${edKey}" "${rewritten}"
+    assertTrue "the rewritten public key must match" cmp -s "${edPub}" "${rewritten}"
+}
+
+# Making a key needs minisign 2.0 or later, which is checked before asking for a passphrase
+
+testNewKeyNeedsMinisign2() {
+    local shimDir; shimDir="${ makeTempDir; }"
+    printf '#!/usr/bin/env bash\necho "minisign 0.12"\n' > "${shimDir}/minisign"
+    chmod +x "${shimDir}/minisign"
+    local dir; dir="${ makeTempDir; }"
+    local output; output="${ ( PATH="${shimDir}:${PATH}"; newValtKeys 'old' "${dir}" ) 2>&1; }" &&
+        fail "making a key with minisign 0.12 must fail"
+    assertContains "needs minisign 2.0 or later" "${output}"
+    assertFileDoesNotExist "${dir}/old.key"
+    return 0
+}
+
+# An updated key passes verifyUpdatedValtKey, and keys that are wrong in each way it checks do not
+# lint-skip-start (fixtures built in single quotes and subshells)
+
+testVerifyUpdatedValtKey() {
+    local edKey="${valtHome}/test/fixtures/ed25519.key"
+    local dir; dir="${ makeTempDir; }"
+    updateValtSigningKey "${edKey}" "${dir}/updated.key" "${dir}/updated.pub"
+    assertTrue "an updated key must verify" verifyUpdatedValtKey "${edKey}" "${dir}/updated.key" "${dir}/updated.pub"
+
+    assertUpdateCheckFails "different age key" "${edKey}" "${keyFile}" "${pubFile}"
+    assertUpdateCheckFails "did not make a post-quantum" "${edKey}" "${edKey}" "${valtHome}/test/fixtures/ed25519.pub"
+
+    local -a edLines=()
+    _valtKeyLines "${edKey}" false edLines
+    rewriteKey "${dir}/updated.key" "${dir}/kept-ed" \
+        'printf "%s\n" "${lines[@]}"; printf "%s\n" "${edLines[@]}" | grep -F "${_ed25519PrivateKeyPrefix}"'
+    assertUpdateCheckFails "still has the previous private Ed25519 key" "${edKey}" "${dir}/kept-ed.key" "${dir}/kept-ed.pub"
+
+    rewriteKey "${dir}/updated.key" "${dir}/changed" 'printf "%s\n" "${lines[@]}" | gsed "1s/\$/ changed/"'
+    assertUpdateCheckFails "changed more than its signing key" "${edKey}" "${dir}/changed.key" "${dir}/changed.pub"
+}
+
+# Writes NAME.key and NAME.pub, a copy of a private key whose lines are changed by a command that reads the array
+# 'lines' and prints the new lines. Args: keyFile namePath command
+
+rewriteKey() {
+    local keyFile="$1" namePath="$2" command="$3"
+    local -a lines=()
+    _valtKeyLines "${keyFile}" false lines
+    eval "${command}" | _age --encrypt --passphrase-var rayvnTest_ValtKeyPassphrase > "${namePath}.key" || fail
+    writeValtPublicKey "${namePath}.key" "${namePath}.pub"
+}
+
+# Args: expectedError keyFile newKeyFile newPubFile
+
+assertUpdateCheckFails() {
+    local expected="$1"; shift
+    local output; output="${ ( verifyUpdatedValtKey "$@" ) 2>&1; }" && fail "the update check must fail: ${expected}"
+    assertContains "${expected}" "${output}"
+}
+# lint-skip-end
 
 testSigningKeyToTempFile() {
     local signingKeyFile

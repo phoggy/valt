@@ -220,7 +220,7 @@ testBackup2fas() {
 
     local stored="${home}/valt-sources/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
     assertFile "${stored}"
-    assertFile "${stored}.minisig"
+    assertFile "${stored}.minisig2"
     assertEqual 'newest tokens' "${ decrypt -i "${keyFile}" "${stored}"; }"
     [[ -z ${ find "${home}/Downloads" -name '*.2fas'; } ]] || fail "every export found must be deleted"
     output="${ stripAnsi "${output}"; }"
@@ -280,7 +280,7 @@ testBackup2fasKeepsStored() {
     valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n three > /dev/null 2>&1 || fail "third backup failed"
     assertFile "${home}/valt-sources/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
     assertFileDoesNotExist "${first}"
-    assertFileDoesNotExist "${first}.minisig"
+    assertFileDoesNotExist "${first}.minisig2"
 }
 
 # A source whose collect fails fails the backup: every source opened is closed, and no backup is written
