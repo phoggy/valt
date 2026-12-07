@@ -265,6 +265,7 @@ testRemindUsesKeysOwnInfo() {
 
 testPaperUsesKeysOwnInfo() {
     local key; newKeyCopy key
+    key="${ cd "${ dirName "${key}"; }" && pwd -P; }/${ baseName "${key}"; }" # physical, as valt reports it (e.g. /private/var)
     local own; own="${ ownKeyInfoFile "${key}"; }"
     local shared; shared="${ sharedKeyInfoFile; }"
     mkdir -p "${ dirName "${shared}"; }" || fail
