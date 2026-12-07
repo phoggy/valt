@@ -56,12 +56,13 @@
 
         # Signing needs minisign 2.0 or later, for post-quantum (SLH-DSA) keys (see lib/sign.sh), but nixpkgs has 0.12.
         # Build 2.0 with nixpkgs' own recipe until nixpkgs catches up, then switch back to pkgs.minisign.
-        minisignPkg = pkgs.minisign.overrideAttrs (old: rec {
-          version = "0.6.0";
+        minisignVersion = "2.0.0"; # a name of its own, which a release's version update leaves alone
+        minisignPkg = pkgs.minisign.overrideAttrs (old: {
+          version = minisignVersion;
           src = pkgs.fetchFromGitHub {
             owner = "jedisct1";
             repo = "minisign";
-            rev = version;
+            rev = minisignVersion;
             hash = "sha256-+prpTA2S62NZZiLhy2q48uV99Lr1i/Q1Gl0Yz+urwG0=";
           };
         });
