@@ -54,6 +54,18 @@
           };
         };
 
+        # Signing needs minisign 2.0 or later, for post-quantum (SLH-DSA) keys (see lib/sign.sh), but nixpkgs has 0.12.
+        # Build 2.0 with nixpkgs' own recipe until nixpkgs catches up, then switch back to pkgs.minisign.
+        minisignPkg = pkgs.minisign.overrideAttrs (old: rec {
+          version = "2.0.0";
+          src = pkgs.fetchFromGitHub {
+            owner = "jedisct1";
+            repo = "minisign";
+            rev = version;
+            hash = "sha256-+prpTA2S62NZZiLhy2q48uV99Lr1i/Q1Gl0Yz+urwG0=";
+          };
+        });
+
         # Runtime dependencies
         runtimeDeps = [
           pkgs.bash
@@ -70,7 +82,7 @@
           pkgs.curl
           pkgs.openssl
           pkgs.jq
-          pkgs.minisign
+          minisignPkg
           pkgs.qrtool
           typstPkg
           pkgs.exiftool
@@ -82,7 +94,7 @@
           pkgs.bash
           rayvnPkg
           pkgs.age
-          pkgs.minisign
+          minisignPkg
           pkgs.gawk
           pkgs.gnused
           pkgs.gnugrep
