@@ -10,12 +10,20 @@ nav_order: 4
 
 File signing and verification with valt keys.
 
+See [Signature Files](#signature-files) below for details.
+
 ## Functions
 
 | | |
 |---|---|
 | [**signFile**](#signfile) | Sign a file using a valt private key, creating a detached signature file. |
 | [**verifyFileSignature**](#verifyfilesignature) | Verify the signature of a file using a valt key. |
+| [**findSignatureFile**](#findsignaturefile) | Outputs the path of a file's signature file, FILE.minisig2 or FILE.minisig, preferring the first if both exist. |
+| [**removeSignatureFiles**](#removesignaturefiles) | Removes a file's signature files, of either kind, if any. |
+| [**minisignAlgorithm**](#minisignalgorithm) | Outputs the algorithm of a minisign public key, secret key or signature file. |
+| [**minisignVersion**](#minisignversion) | Outputs the version of the installed minisign, e.g. 2.0.0, or nothing if it is not installed. |
+| [**minisignSupports**](#minisignsupports) | Succeeds if the installed minisign supports an algorithm (see minisignAlgorithm): SLH-DSA needs minisign 2.0 or later. |
+| [**assertMinisignSupports**](#assertminisignsupports) | Fails unless the installed minisign supports an algorithm (see minisignSupports), saying what needed it. |
 {: .list-table}
 
 ### signFile()
@@ -32,7 +40,7 @@ Sign a file using a valt private key, creating a detached signature file.
 |---|---|
 | `keyFile` *(string)* | Path to the valt private key file. |
 | `targetFile` *(string)* | Path to the file to sign. |
-| `signatureFile` *(string)* | Optional path for the signature output file (default: targetFile.minisig). |
+| `signatureFile` *(string)* | Optional path for the signature output file (default: targetFile.minisig2, or targetFile.minisig for an Ed25519 key). |
 {: .usage-table}
 
 ### verifyFileSignature()
@@ -49,5 +57,94 @@ Verify the signature of a file using a valt key. Accepts either a public or priv
 |---|---|
 | `keyFile` *(string)* | Path to a valt .pub or .key file. |
 | `targetFile` *(string)* | Path to the file to verify. |
-| `signatureFile` *(string)* | Optional path to the signature file (default: targetFile.minisig). |
+| `signatureFile` *(string)* | Optional path to the signature file (default: the one findSignatureFile finds). |
 {: .usage-table}
+
+### findSignatureFile()
+
+Outputs the path of a file's signature file, FILE.minisig2 or FILE.minisig, preferring the first if both exist.
+Returns 1 if there is neither.
+
+
+*usage*
+
+`findSignatureFile file`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `file` *(string)* | Path to the signed file. |
+{: .usage-table}
+
+### removeSignatureFiles()
+
+Removes a file's signature files, of either kind, if any.
+
+
+*usage*
+
+`removeSignatureFiles file`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `file` *(string)* | Path to the signed file. |
+{: .usage-table}
+
+### minisignAlgorithm()
+
+Outputs the algorithm of a minisign public key, secret key or signature file: slh-dsa (post-quantum, made by
+minisign 2.0 or later) or ed25519. Fails if the file is neither.
+
+
+*usage*
+
+`minisignAlgorithm file`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `file` *(string)* | Path to a minisign key or signature file. |
+{: .usage-table}
+
+### minisignVersion()
+
+Outputs the version of the installed minisign, e.g. 2.0.0, or nothing if it is not installed.
+
+### minisignSupports()
+
+Succeeds if the installed minisign supports an algorithm (see minisignAlgorithm): SLH-DSA needs minisign 2.0 or
+later.
+
+
+*usage*
+
+`minisignSupports algorithm`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `algorithm` *(string)* | slh-dsa or ed25519. |
+{: .usage-table}
+
+### assertMinisignSupports()
+
+Fails unless the installed minisign supports an algorithm (see minisignSupports), saying what needed it.
+
+
+*usage*
+
+`assertMinisignSupports algorithm what...`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `algorithm` *(string)* | slh-dsa or ed25519. |
+| `what` | (string)...    What needs it, as args for show(), e.g. "Signing with" path FILE. |
+{: .usage-table}
+
+## Signature Files
+
+A signature is kept next to the file it signs, named after the file and the kind of signing key that made it, as
+minisign itself names them: `FILE.minisig2` for a post-quantum (SLH-DSA) key, which needs minisign 2.0 or later, and
+`FILE.minisig` for an Ed25519 key, as made by valt 0.5 and earlier. Both are checked, with the matching public key.

@@ -21,8 +21,11 @@ See [Design Notes](#design-notes) below for details.
 | [**keyType**](#keytype) | Outputs the key type suffix for a valt key file, either "pub" or "key". |
 | [**recipient**](#recipient) | Extracts the public encryption key from a valt key file and writes it to standard output. |
 | [**writeValtPublicKey**](#writevaltpublickey) | Writes the public key file (.pub) for a valt private key, recreating it from the private key, which contains everything in it. |
+| [**updateValtSigningKey**](#updatevaltsigningkey) | Writes a copy of a valt private key that signs with an Ed25519 key, as keys made by valt 0.5 and earlier do, with a new post-quantum (SLH-DSA) signing key in its place, and the copy's public key. |
+| [**verifyUpdatedValtKey**](#verifyupdatedvaltkey) | Verifies a key updated by updateValtSigningKey against the key it was made from, by using both, as a person would after the update. |
+| [**signingKeyId**](#signingkeyid) | Outputs the ID of a key file's public signing key, from its untrusted comment, followed by its algorithm (see minisignAlgorithm), e.g. 'DC0E47FA730A43C0 ed25519'. |
 | [**newRecipientsFile**](#newrecipientsfile) | Convert one or more valt key files into a recipients file. |
-| [**publicSigningKeyToTempFile**](#publicsigningkeytotempfile) | Extracts the public signing key from a valt private key file into a temp file. |
+| [**publicSigningKeyToTempFile**](#publicsigningkeytotempfile) | Extracts the public signing key from a valt key file into a temp file. |
 | [**signingKeyToTempFile**](#signingkeytotempfile) | Extracts the signing key from a valt private key file into a temp file. |
 | [**armorKeyFile**](#armorkeyfile) | Outputs an ASCII-armored PEM-style encoding of a key file to stdout, in age's armor format. |
 | [**assertCompatibleRecipients**](#assertcompatiblerecipients) | Fail if the recipients mix post-quantum (age1pq1...) and classic age keys, which age refuses to encrypt to (the file would be open to quantum computers). |
@@ -37,7 +40,8 @@ See [Design Notes](#design-notes) below for details.
 ### newValtKeys()
 
 Create new valt keys, encrypting the private key with a passphrase. May show passphrase advice and offer to generate
-passphrases. Produces keys that combine age and minisign keys:
+passphrases. Needs minisign 2.0 or later, for post-quantum (SLH-DSA) signing keys. Produces keys that combine age
+and minisign keys:
 
 NAME.pub: age public key + minisign public key
 NAME.key: age public key + minisign public key + age secret key + minisign secret key
@@ -140,6 +144,67 @@ to the .pub file made with the key. Requires the private key's passphrase.
 | `pubFile` *(string)* | Path to the public key file to write; it is replaced if it exists. |
 {: .usage-table}
 
+### updateValtSigningKey()
+
+Writes a copy of a valt private key that signs with an Ed25519 key, as keys made by valt 0.5 and earlier do, with a
+new post-quantum (SLH-DSA) signing key in its place, and the copy's public key. Everything else is kept: the age
+key, so that files encrypted to the key still decrypt and its public key still encrypts to it; and the public
+Ed25519 key, so that signatures made with it still verify. Only the private Ed25519 key is dropped. The copy is
+encrypted with the same passphrase, which is asked for unless already known. Needs minisign 2.0 or later.
+
+
+*usage*
+
+`updateValtSigningKey keyFile newKeyFile newPubFile`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `keyFile` *(file)* | Path to the valt private key file to update; it is not changed. |
+| `newKeyFile` *(string)* | Path to write the updated private key file to; it must not exist. |
+| `newPubFile` *(string)* | Path to write the updated public key file to; it must not exist. |
+{: .usage-table}
+
+### verifyUpdatedValtKey()
+
+Verifies a key updated by updateValtSigningKey against the key it was made from, by using both, as a person would
+after the update. The updated pair must pass verifyValtKeys; a file encrypted to the previous key must decrypt with
+the updated one, with the same passphrase; a signature made with the previous key must verify with the updated
+private and public keys; a signature made with the updated key must be post-quantum (SLH-DSA), and verify; and the
+updated key must not have the previous private Ed25519 key. Fails, saying which, if any does not hold. The
+passphrase is asked for unless already known.
+
+
+*usage*
+
+`verifyUpdatedValtKey keyFile newKeyFile newPubFile`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `keyFile` *(file)* | Path to the valt private key file before the update. |
+| `newKeyFile` *(file)* | Path to the updated private key file. |
+| `newPubFile` *(file)* | Path to the updated public key file. |
+{: .usage-table}
+
+### signingKeyId()
+
+Outputs the ID of a key file's public signing key, from its untrusted comment, followed by its algorithm (see
+minisignAlgorithm), e.g. 'DC0E47FA730A43C0 ed25519'. Accepts a valt .pub or .key file; algorithm picks one of a key
+that has both kinds (default: the SLH-DSA one).
+
+
+*usage*
+
+`signingKeyId keyFile [algorithm]`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `keyFile` *(file)* | Path to a valt .pub or .key file. |
+| `algorithm` *(string)* | Optional: slh-dsa or ed25519. |
+{: .usage-table}
+
 ### newRecipientsFile()
 
 Convert one or more valt key files into a recipients file. Will accept private keys; each will require passphrase input to
@@ -159,7 +224,8 @@ decrypt.
 
 ### publicSigningKeyToTempFile()
 
-Extracts the public signing key from a valt private key file into a temp file.
+Extracts the public signing key from a valt key file into a temp file: the post-quantum (SLH-DSA) one, or the
+Ed25519 one of a key made by valt 0.5 or earlier.
 
 
 *usage*
@@ -169,13 +235,14 @@ Extracts the public signing key from a valt private key file into a temp file.
 
 | | |
 |---|---|
-| `valtKeyFile` *(string)* | Path to the valt private key file. |
+| `valtKeyFile` *(string)* | Path to a valt .pub or .key file. |
 | `resultFileRef` *(stringRef)* | Name of the variable to receive the path to the temp public signing key file. |
 {: .usage-table}
 
 ### signingKeyToTempFile()
 
-Extracts the signing key from a valt private key file into a temp file.
+Extracts the signing key from a valt private key file into a temp file: the post-quantum (SLH-DSA) one, or the
+Ed25519 one of a key made by valt 0.5 or earlier.
 
 
 *usage*
@@ -293,7 +360,7 @@ newSecureArchive -i "${keyFile}" ...
 valt uses the [age](https://github.com/FiloSottile/age) file encryption system and
 [minisign](https://github.com/jedisct1/minisign) digital signatures.
 
-### Post-Quantum Encryption
+### Post-Quantum Encryption and Signatures
 
 valt keys are always post-quantum age keys (made with `age-keygen -pq`, their public keys starting with `age1pq1`):
 a hybrid of ML-KEM-768 and X25519, so that files are protected against future quantum computers, which could break
@@ -302,8 +369,20 @@ files can be recorded now and attacked later. The cost is much larger public key
 classic ones have 62. age will not encrypt to both post-quantum and classic keys at once, since the result would be
 only as strong as the classic key, so neither does valt.
 
-Signatures use minisign's Ed25519 keys, which are not post-quantum: a signature only needs to resist forgery when it
-is checked.
+Signatures are post-quantum too: valt keys sign with minisign's SLH-DSA keys, which need minisign 2.0 or later. A
+signature only needs to resist forgery when it is checked, but archives and backups are kept for years, and a
+signature checked then should still mean something. SLH-DSA relies only on hash functions, so it is the most
+conservative choice; the cost is signatures of about 10 KB, where Ed25519's are under 300 bytes.
+
+Keys made by valt 0.5 and earlier sign with Ed25519 keys instead. They keep working, with any version of minisign,
+and their signature files are named `FILE.minisig`, where SLH-DSA ones are `FILE.minisig2` (see 'valt/sign'). An
+older minisign cannot check an SLH-DSA signature: valt says so, rather than reporting it as not verifying.
+
+`valt keys --update-signing` gives such a key a post-quantum signing key (see updateValtSigningKey), keeping the rest:
+the age key and passphrase, so that files encrypted to it still decrypt, and the public Ed25519 key, so that the
+signatures made with it still verify. Only its public key changes for others: those who check its signatures need the
+new one for files signed after the update. Before the key files are replaced, verifyUpdatedValtKey checks all of this
+by using the updated key with the previous one.
 
 ### Key Files
 
@@ -311,14 +390,16 @@ Keys are named after the user name by default, e.g. `alex.key` and `alex.pub` fo
 which are shared, say whose they are. A valt private key (`NAME.key`) is encrypted with a passphrase, and holds the
 age private key, with both minisign keys and the age public key as comments. A valt public key (`NAME.pub`) is plain
 text: the age public key, with the minisign public key as comments. Since the private key holds every key,
-signature verification and encryption also accept it.
+signature verification and encryption also accept it. The minisign keys are tagged as minisign names their files:
+`[minisign2.pub]` and `[minisign2.key]` for SLH-DSA keys, and `[minisign.pub]` and `[minisign.key]` for the Ed25519
+keys of keys made by valt 0.5 and earlier.
 
 An example public key, `bob.pub`:
 
     # created: 2026-04-08T15:20:15-07:00
     #
-    # [minisign.pub] untrusted comment: minisign public key EE5CD48146AE435D
-    # [minisign.pub] RWRdQ65GgdRc7jF1xg1QozGtd1gWfi7I4RJ58i8ElDvV4qCuzE+zENKo
+    # [minisign2.pub] untrusted comment: minisign2 public key 1E4EF3692D1105D4
+    # [minisign2.pub] U0zUBREtafNOHlkgAntbSl/WXmufFlxpgUyENAHGKh71EXZrZq3ocWdc
     #
     age1pq1m43p0m52f544e868gyh09rx0wrr6jg8thvcr5cekpdkhzapwa7jjdgh54zlnjp0wny04tcae7h3k5x0s25l3znxpvvq  [ ... ]
 
@@ -326,11 +407,11 @@ A private key, `bob.key`, before it is encrypted (never stored like this):
 
     # created: 2026-03-10T16:57:47-07:00
     #
-    # [minisign.pub] untrusted comment: minisign public key 86DA637D4FBBE4E5
-    # [minisign.pub] RWTl5LtPfWPahiYfMcUk9+c/cFAfruNplL79ijRei9i1HzJlDa741qHp
+    # [minisign2.pub] untrusted comment: minisign2 public key 1E4EF3692D1105D4
+    # [minisign2.pub] U0zUBREtafNOHlkgAntbSl/WXmufFlxpgUyENAHGKh71EXZrZq3ocWdc
     #
-    # [minisign.key] untrusted comment: minisign encrypted secret key
-    # [minisign.key] RWQAAEIyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5eS7T31j2oY  [ ... ]
+    # [minisign2.key] untrusted comment: minisign2 encrypted secret key
+    # [minisign2.key] U0wAAEIyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA  [ ... ]
     # public key: age1pq1m43p0m52f544e868gyh09rx0wrr6jg8thvcr5cekpdkhzapwa7jjdgh54zlnjp0wny04tcae7h3k5x0s25l3znxpvvq  [ ... ]
     AGE-SECRET-KEY-PQ-1KVCTA4K9RSW85YHCSE62L9XJ2ULTPG9ZVRF7K6KGGALCGYUDFHGQY2SYX7
 

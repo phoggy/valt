@@ -202,27 +202,31 @@ to its signature, the public keys and a README with instructions for anyone open
     │
     ├── encrypted.tar.xz.age
     │   ├── payload.tar
-    │   ├── payload.tar.minisig
+    │   ├── payload.tar.minisig2
     │   ├── manifest.json
-    │   ├── manifest.json.minisig
-    │   ├── minisign.pub
+    │   ├── manifest.json.minisig2
+    │   ├── minisign2.pub
     │   ├── age.pub
     │   └── README.txt
-    ├── encrypted.tar.xz.age.minisig
-    ├── minisign.pub
+    ├── encrypted.tar.xz.age.minisig2
+    ├── minisign2.pub
     ├── age.pub
     └── README.txt
 
 The signature inside the encryption means there is always a valid payload signature to check, even if the outer one is
 missing or has been tampered with.
 
+The signature files and public signing key are named as minisign names them, so that the commands in the README
+work as they are: as above for a post-quantum (SLH-DSA) key, which needs minisign 2.0 or later, and with `.minisig`
+and `minisign.pub` for a key made by valt 0.5 or earlier, which signs with an Ed25519 key, as its archives do.
+
 The unencrypted parts can be shared publicly, as a separate *public companion* (`.valt.pub`), which shows who made the
 archive and lets anyone check its outer signature without being able to open it:
 
     backup-2026-05-28_23.14_PDT.valt.pub
     │
-    ├── encrypted.tar.xz.age.minisig
-    ├── minisign.pub
+    ├── encrypted.tar.xz.age.minisig2
+    ├── minisign2.pub
     ├── age.pub
     └── README.txt
 

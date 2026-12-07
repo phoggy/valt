@@ -100,7 +100,7 @@ generate one will be offered.
 
 Usage: valt keys [-d | --no-default] [--allow-weak-passphrase] [-f] [-k KEY-INFO] [-n NAME]
                  [--no-advice] [--no-pdf] [--no-verify] [-o OUTPUT-DIR] [-q] [-c STYLE]
-                 [-t TEMPLATE]
+                 [-t TEMPLATE] [--update-signing]
 
     -n, --name NAME              Name for the key files, e.g. bob -> bob.pub, bob.key (default: your
                                  user name, so that shared public keys say whose they are; asked for
@@ -117,6 +117,9 @@ Usage: valt keys [-d | --no-default] [--allow-weak-passphrase] [-f] [-k KEY-INFO
                                  asked about later ones.
     --no-default                 Do not make the new key the default key, and do not ask.
     --no-verify                  Do not verify keys.
+    --update-signing             Update an existing key instead, made by valt 0.5 or earlier, to
+                                 sign with a post-quantum key (see Updating a Key, below). The key
+                                 is the default key, or the one given by --name and --output-dir.
     --no-advice                  Do not show passphrase advice.
     -q, --quick                  Same as --no-advice --no-verify, and the default key is not offered
                                  (--default still applies).
@@ -136,6 +139,18 @@ The PDF is opened when done, so that you can check and print it. Please ensure t
 least one copy, then either write your passphrase on the last page or, more securely, say in the
 Notes section where to find it, and store copies in secure locations, e.g. safe deposit box/fire
 safe and/or with trusted people!
+
+Updating a Key
+
+Keys made by valt 0.5 and earlier sign with Ed25519 keys, which are not post-quantum. --update-signing
+gives such a key a post-quantum (SLH-DSA) signing key, which needs minisign 2.0 or later, and keeps
+everything else: files encrypted to it still decrypt, its public key still encrypts to it, and
+signatures made with it still verify. You will be asked for its passphrase, which stays the same. Before
+the key files are replaced, all of that is checked by using the updated key with the previous one, and
+also that new signatures are post-quantum and that only the private Ed25519 key is gone. The previous
+key files are kept, renamed NAME-before-update-TIMESTAMP, until you are sure of the new ones. Share the
+new public key with anyone who checks your signatures, replace your backups of the private key, and
+print the new paper key, which is generated as when making a key.
 
 Document Customization
 
@@ -217,8 +232,8 @@ and a signature made with the private key must verify. With no public key given,
 file next to the private key is used, if there is one.
 
 Each encrypted file must decrypt with the private key (nothing is written), and its signature
-(FILE.minisig) must verify if it has one; a warning is shown if it does not. Each secure
-archive must have both of its signatures verify, as with 'valt archive verify'.
+(FILE.minisig2 or FILE.minisig) must verify if it has one; a warning is shown if it does not.
+Each secure archive must have both of its signatures verify, as with 'valt archive verify'.
 ```
 
 ### valt public-key
@@ -258,7 +273,7 @@ valt config directory), or NAME.key in the valt config directory, NAME being you
 ### valt encrypt
 
 ```
-Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig). Your own
+Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig2). Your own
 public key is always a recipient unless --no-self is given. Use 'valt archive create' for
 directories or multiple files.
 
@@ -305,8 +320,9 @@ Usage: valt decrypt FILE [--extract] [-f] [-i IDENTITY] [-o OUTPUT]
                              (e.g. a wardn vault backup), extract its files instead of restoring it.
     -h, --help               Print this help message.
 
-If a signature file (FILE.minisig) is present, it is verified before decrypting and decryption
-stops if it does not match. A warning is shown if there is no signature. Archives always contain
+If a signature file (FILE.minisig2, or FILE.minisig from a key made by valt 0.5 or earlier) is
+present, it is verified before decrypting and decryption stops if it does not match. A warning
+is shown if there is no signature, or if minisign is too old to check it. Archives always contain
 signatures, which are verified before extracting. An archive made by another program, e.g. a wardn
 vault backup, can say what it is and how to restore it: valt then offers to restore it with that
 program (installed, or with Nix or Homebrew), rather than extracting its files.

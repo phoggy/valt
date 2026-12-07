@@ -6,10 +6,10 @@ nav_order: 1
 
 # valt
 
-Public key encryption and signing for files and archives, using [age](https://age-encryption.org/) with **post-quantum**
-keys and [minisign](https://jedisct1.github.io/minisign/). Designed so that what you encrypt today can still be opened
-years, or decades, from now: by you, or by the people who come after you, such as your heirs, your executor and whoever
-helps them. Built on [rayvn](/rayvn).
+Public key encryption and signing for files and archives, using [age](https://age-encryption.org/) and
+[minisign](https://jedisct1.github.io/minisign/), both with **post-quantum** keys. Designed so that what you encrypt
+today can still be opened years, or decades, from now: by you, or by the people who come after you, such as your heirs,
+your executor and whoever helps them. Built on [rayvn](/rayvn).
 
 That goal shapes the design:
 
@@ -25,7 +25,8 @@ That goal shapes the design:
   As a script, valt is also readable: anyone can check what it does, or ask an AI assistant to explain it (they are
   fluent in bash).
 - **Post-quantum from the start.** Keys are always age's hybrid of ML-KEM-768 and X25519, so files encrypted today stay
-  protected against future quantum computers, even if recorded now and attacked later (see the
+  protected against future quantum computers, even if recorded now and attacked later. Signatures use SLH-DSA (with
+  minisign 2.0 or later), so that they still prove who made a file when it is checked years from now (see the
   [design notes](/valt/api/valt-keys#design-notes)).
 - **Tampering is detected.** Files are encrypted to your own key (and optionally to others), and signed, so that any
   change is detected on decryption. Any number of files and directories can be kept together in a signed, encrypted
@@ -41,7 +42,7 @@ passphrase, and what makes a passphrase strong.
 
 ```bash
 valt keys                          # create USER.key and USER.pub (and the paper key, once your key info is complete)
-valt encrypt taxes.pdf             # writes taxes.pdf.age and taxes.pdf.age.minisig
+valt encrypt taxes.pdf             # writes taxes.pdf.age and taxes.pdf.age.minisig2
 valt decrypt taxes.pdf.age         # verifies the signature, writes taxes.pdf
 valt archive create -C ~/docs .    # writes USER-TIMESTAMP.valt and a shareable .valt.pub
 valt decrypt USER-TIMESTAMP.valt   # verifies and extracts into the current directory
