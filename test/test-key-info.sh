@@ -103,6 +103,7 @@ keyInfoValue() {
 # Outputs the id and one-time keys embedded in a key info page, as "ID ENCRYPTION_KEY MAC_KEY".
 
 pageKeys() {
+    assertFile "$1"
     local json; json="${ gsed -n 's|.*<script id="key-info-keys" type="application/json">\(.*\)</script>.*|\1|p' "$1"; }"
     echo "${ jq -r '.id' <<< "${json}"; } ${ jq -r '.encryptionKey' <<< "${json}"; } ${ jq -r '.macKey' <<< "${json}"; }"
 }
@@ -125,6 +126,21 @@ encryptLikePage() {
     local mac; mac="${ printf '%s' "${iv}.${ciphertext}" | openssl dgst -sha256 -hmac "${macKey}" -r; }"
     jq -n --arg iv "${iv}" --arg ciphertext "${ciphertext}" --arg mac "${mac%% *}" \
         '{format: "valt-key-info-encrypted", version: 1, iv: $iv, ciphertext: $ciphertext, mac: $mac}' > "${outputFile}"
+}
+
+# Runs 'valt key-info' without a browser in the background, with the given args, writing its output to the file, and
+# sets the named var to its pid. The file is emptied first, here: the redirect empties it only once the background
+# process starts, so a test that reuses the file could otherwise read the page path of an earlier run, whose page is gone,
+# and then write a download that this run never picks up. It stops waiting after 5 minutes, not valt's 60, so that a
+# test that fails to write its download fails rather than holding up the tests.
+
+startKeyInfoCommand() {
+    local outputFile="$1"
+    local -n startedPidRef=$2
+    shift 2
+    : > "${outputFile}" || fail
+    env rayvnTest_KeyInfoNoBrowser=1 rayvnTest_KeyInfoTimeoutSeconds=300 valt key-info "$@" > "${outputFile}" 2>&1 &
+    startedPidRef=$!
 }
 
 # Outputs the page path that 'valt key-info' printed (with rayvnTest_KeyInfoNoBrowser) to its output file.
@@ -353,8 +369,7 @@ testCommandImportsDownload() {
     local downloads="${testDir}/downloads" info="${testDir}/command.json"
     mkdir -p "${downloads}" || fail
     local outputFile="${testDir}/command.out"
-    env rayvnTest_KeyInfoNoBrowser=1 valt key-info -k "${info}" -d "${downloads}" > "${outputFile}" 2>&1 &
-    local pid=$!
+    local pid; startKeyInfoCommand "${outputFile}" pid -k "${info}" -d "${downloads}"
     local page; page="${ waitForPageFromOutput "${outputFile}"; }" || fail "no key info page: ${ cat "${outputFile}"; }"
     local keys; keys="${ pageKeys "${page}"; }"
     encryptLikePage "${ downloadJson "From The Page"; }" "${keys}" "${downloads}/${ downloadName "${keys}"; }"
@@ -373,8 +388,7 @@ testCommandIgnoresOlderDownload() {
     downloadJson "Old Download" > "${downloads}/valt-key-info.json"
     touch -t 202001010000 "${downloads}/valt-key-info.json"
     local outputFile="${testDir}/command2.out"
-    env rayvnTest_KeyInfoNoBrowser=1 valt key-info -k "${info}" -d "${downloads}" > "${outputFile}" 2>&1 &
-    local pid=$!
+    local pid; startKeyInfoCommand "${outputFile}" pid -k "${info}" -d "${downloads}"
     local page; page="${ waitForPageFromOutput "${outputFile}"; }" || fail "no key info page: ${ cat "${outputFile}"; }"
     local keys; keys="${ pageKeys "${page}"; }"
     local name; name="${ downloadName "${keys}"; }"
@@ -409,8 +423,7 @@ testCommandWarnsWhenDownloadKept() {
     local downloads="${testDir}/downloads3" info="${testDir}/command3.json"
     mkdir -p "${downloads}" || fail
     local outputFile="${testDir}/command3.out"
-    env rayvnTest_KeyInfoNoBrowser=1 valt key-info -k "${info}" -d "${downloads}" > "${outputFile}" 2>&1 &
-    local pid=$!
+    local pid; startKeyInfoCommand "${outputFile}" pid -k "${info}" -d "${downloads}"
     local page; page="${ waitForPageFromOutput "${outputFile}"; }" || fail "no key info page: ${ cat "${outputFile}"; }"
     local keys; keys="${ pageKeys "${page}"; }"
     encryptLikePage "${ downloadJson "Kept"; }" "${keys}" "${downloads}/${ downloadName "${keys}"; }"
@@ -441,8 +454,7 @@ keyInfoCommandWith() {
     local json="$2" downloads="$3"
     shift 3
     local outputFile="${testDir}/offer.out"
-    env rayvnTest_KeyInfoNoBrowser=1 valt key-info "$@" -d "${downloads}" > "${outputFile}" 2>&1 &
-    local pid=$!
+    local pid; startKeyInfoCommand "${outputFile}" pid "$@" -d "${downloads}"
     local page; page="${ waitForPageFromOutput "${outputFile}"; }" || fail "no key info page: ${ cat "${outputFile}"; }"
     local keys; keys="${ pageKeys "${page}"; }"
     encryptLikePage "${json}" "${keys}" "${downloads}/${ downloadName "${keys}"; }"
@@ -704,8 +716,7 @@ testCommandCancel() {
     writeKeyInfo "${info}"
     local before; readFile "${info}" before
     local outputFile="${testDir}/cancel.out"
-    env rayvnTest_KeyInfoNoBrowser=1 valt key-info -k "${info}" -d "${downloads}" > "${outputFile}" 2>&1 &
-    local pid=$!
+    local pid; startKeyInfoCommand "${outputFile}" pid -k "${info}" -d "${downloads}"
     local page; page="${ waitForPageFromOutput "${outputFile}"; }" || fail "no key info page: ${ cat "${outputFile}"; }"
     local keys; keys="${ pageKeys "${page}"; }"
     encryptLikePage '{"cancelled":true}' "${keys}" "${downloads}/${ downloadName "${keys}"; }"
