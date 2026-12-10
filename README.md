@@ -1,4 +1,7 @@
-# valt
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="etc/valt-logo-dark.svg">
+  <img src="etc/valt-logo.svg" alt="valt" width="140">
+</picture>
 
 Public key encryption and signing for files and archives, using [age](https://age-encryption.org/) and
 [minisign](https://jedisct1.github.io/minisign/), both with **post-quantum** keys. Designed so that what you encrypt

@@ -14,7 +14,8 @@ usage() {
     echo
     echo "Writes guide/index.html: the guide to keys and passphrases, from the key info page's explanatory tabs. And"
     echo "assets/sample-paper-key.pdf, the sample paper key, from samples/ (when it, the template, fonts or rayvn.pkg"
-    echo "change). The CLI page's help is refreshed by 'rayvn pages' itself."
+    echo "change). And the logos, for light and dark themes, in assets/images. The CLI page's help is refreshed by"
+    echo "'rayvn pages' itself."
     showCommonOptions --header
     bye "$@"
 }
@@ -24,6 +25,19 @@ main() {
     writeKeyInfoGuide "${pagesDir}/guide/index.html"
     show "Wrote" path "${pagesDir}/guide/index.html"
     writeSamplePaperKey "${pagesDir}/assets/sample-paper-key.pdf"
+    writeLogos "${pagesDir}/assets/images"
+}
+
+# Copies the logos (made from etc/valt-logo.typ), for the home page's light and dark themes.
+
+writeLogos() {
+    local imagesDir="$1"
+    local logo
+    ensureDir "${imagesDir}"
+    for logo in valt-logo.svg valt-logo-dark.svg; do
+        cp "${valtHome}/etc/${logo}" "${imagesDir}/${logo}" || fail "could not copy the logo to" path "${imagesDir}"
+        show "Wrote" path "${imagesDir}/${logo}"
+    done
 }
 
 # Generates the sample paper key from samples/ (a throwaway key and fictional key info), unless it is newer than all
