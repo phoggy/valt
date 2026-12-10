@@ -4,7 +4,8 @@ title: Home
 nav_order: 1
 ---
 
-# valt
+<img class="only-light" src="{{ '/assets/images/valt-logo.svg' | relative_url }}" alt="valt" width="140">
+<img class="only-dark" src="{{ '/assets/images/valt-logo-dark.svg' | relative_url }}" alt="valt" width="140">
 
 Public key encryption and signing for files and archives, using [age](https://age-encryption.org/) and
 [minisign](https://jedisct1.github.io/minisign/), both with **post-quantum** keys. Designed so that what you encrypt
