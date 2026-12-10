@@ -1,8 +1,9 @@
 // The valt paper key document, compiled to PDF by typst (https://typst.app).
 //
 // Values come from data.json, written by valt: every value in the key info file (e.g. data.author, and data.contacts,
-// each with a name and ways, each with a type and value), plus data.generated, set by valt (date, checksum, and the logo, QR code and armored key file names). Style overrides
-// (valt keys/paper --css) are applied by the style function in style.typ, after the rules below.
+// each with a name and ways, each with a type and value), plus data.generated, set by valt (date, checksum, the key
+// file's name, and the logo, QR code and armored key file names). Style overrides (valt keys/paper --css) are applied
+// by the style function in style.typ, after the rules below.
 
 #import "style.typ": style
 
@@ -140,16 +141,32 @@
 
 // ---- Letter
 
-// The size the HTML template gave the 308 pixel logo: one pixel per 1/96 inch
-#image(generated.logo, width: 308in / 96)
-#v(3em)
+// The header: the valt logo beside the title, its feet level with the baseline of the line under the title, and a rule
+// under both. Lowered from the top margin, since the letter is short and would otherwise leave the page top heavy.
+#v(0.65in)
+#block(width: 100%, inset: (bottom: 0.13in), stroke: (bottom: 1.1pt + headingColor), grid(
+  columns: (auto, 1fr),
+  column-gutter: 0.27in,
+  align: bottom,
+  image(generated.logo, height: 1.12in),
+  stack(
+    spacing: 0.2in,
+    text(size: 39pt, weight: "bold", fill: headingColor, tracking: -0.5pt, "Paper Key"),
+    text(size: 12pt, fill: rgb("#555555"))[
+      #data.author's key file #text(font: codeFont, size: 11pt, generated.keyFile), made #generated.date
+    ],
+  ),
+))
+#v(2.75em)
 
 #data.greeting
 
 This document contains a private key that can unlock files encrypted with the associated public key. It is intended as
 a backup so *must* be kept in at least one secure place, e.g. a safe-deposit box, fire safe, a trusted friend or family
-member. Instructions for using the key to unlock a file are provided. The instructions are a bit technical, so it
-includes some ways to get help if needed.
+member.
+
+Instructions for using the key to unlock a file are provided. The instructions are a bit technical, so it includes some
+ways to get help if needed.
 
 Know that the key _itself_ is encrypted, so it *cannot* be used without the passphrase used to create it. The
 passphrase may be written on the last page. If it is not, the Notes on that page say where to find it. If you don't
@@ -339,10 +356,10 @@ unclear, an AI assistant can explain it: see #link(<ai-assistant>)[An AI Assista
 
 == Prerequisites
 
-The private key and the passphrase used to encrypt it are required. Hopefully you have the key in digital form, perhaps
-on a USB/thumb drive or in a file (it should have a '.key' file suffix). If you don't, this document's Paper Key pages
-hold two forms of backup: a QR code and ("`PEM`" formatted) text, both containing the encrypted private key. See
-#link(<getting-the-key-file>)[Getting the Key File] for how to make the key file from either.
+The private key and the passphrase used to encrypt it are required. Hopefully you have the key in digital form: a file
+named #raw(generated.keyFile) (or another name ending in `.key`), perhaps on a USB/thumb drive. If you don't, this
+document's Paper Key pages hold two forms of backup: a QR code and ("`PEM`" formatted) text, both containing the
+encrypted private key. See #link(<getting-the-key-file>)[Getting the Key File] for how to make the key file from either.
 
 The passphrase used when the key was created is either written on the Passphrase page of this document, or kept
 separately, in which case the Notes section says where to find it.
@@ -375,9 +392,10 @@ shows full names.
 
 == Getting the Key File <getting-the-key-file>
 
-The commands below need the private key as a file: `KEY_FILE` in them. If you have it already (a file ending in `.key`,
-perhaps on a USB drive), use that. Otherwise, make it from this document's #link(<paper-key>)[Paper Key] pages near the
-end, which hold the same encrypted key as a QR code and as text, in one of these three ways:
+The commands below need the private key as a file: `KEY_FILE` in them. If you have it already (#raw(generated.keyFile),
+or another file ending in `.key`, perhaps on a USB drive), use that. Otherwise, make it from this document's
+#link(<paper-key>)[Paper Key] pages near the end, which hold the same encrypted key as a QR code and as text, in one of
+these three ways:
 
 === Decode QR Code
 

@@ -229,7 +229,7 @@ testPaperDocumentData() {
     local info="${testDir}/data.json"
     jq 'del(.notes) | .favoriteColor = "blue" | .pets = ["cat", "dog"]' "${completedInfoFile}" > "${info}" || fail
     local jsonFile="${testDir}/document-data.json"
-    _writeDocumentData "${info}" 0123456789abcdef "${jsonFile}"
+    _writeDocumentData "${info}" 0123456789abcdef bob.key "${jsonFile}"
     assertEqual 'Bob Barker' "${ jq -r '.author' "${jsonFile}"; }"
     assertEqual 2 "${ jq '.contacts | length' "${jsonFile}"; }"
     assertEqual 'Sam Ortiz' "${ jq -r '.contacts[1].name' "${jsonFile}"; }"
@@ -237,6 +237,7 @@ testPaperDocumentData() {
     assertEqual 'blue' "${ jq -r '.favoriteColor' "${jsonFile}"; }"
     assertEqual '["cat","dog"]' "${ jq -c '.pets' "${jsonFile}"; }"
     assertEqual '0123456789abcdef' "${ jq -r '.generated.checksum' "${jsonFile}"; }"
+    assertEqual 'bob.key' "${ jq -r '.generated.keyFile' "${jsonFile}"; }"
     assertEqual 'key.pem' "${ jq -r '.generated.armoredKey' "${jsonFile}"; }"
 }
 

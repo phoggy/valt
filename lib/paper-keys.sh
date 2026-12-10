@@ -203,7 +203,7 @@ _init_valt_paper-keys() {
     declare -gr _defaultStyleFile="${valtHome}/etc/key-doc-style.typ"
     declare -gr _paperKeyStateFile="${valtConfigDir}/paper-keys.state" # answers to the printed and stored questions
     declare -gr _fontsDir="${valtHome}/etc/fonts"
-    declare -gr _logoFile="${valtHome}/etc/phoggy.png"
+    declare -gr _logoFile="${valtHome}/etc/valt-logo.svg"
 
     # File names in the work dir, where the template finds them (the template and style names are fixed, since the
     # template imports the style file)
@@ -211,7 +211,7 @@ _init_valt_paper-keys() {
     declare -gr _templateFileName='template.typ'
     declare -gr _styleFileName='style.typ'
     declare -gr _dataFileName='data.json'
-    declare -gr _logoFileName='logo.png'
+    declare -gr _logoFileName='logo.svg'
     declare -gr _qrCodeFileName='qr.svg'
     declare -gr _armoredKeyFileName='key.pem'
 }
@@ -430,7 +430,7 @@ _newPaperKey() {
     # Write the document data (key info values and generated values) and compile the PDF. System fonts are ignored
     # (the bundled ones are used) unless a style file is given, which may use any installed font.
 
-    _writeDocumentData "${keyInfoFile}" "${checksum}" "${workDir}/${_dataFileName}"
+    _writeDocumentData "${keyInfoFile}" "${checksum}" "${ baseName "${keyFile}"; }" "${workDir}/${_dataFileName}"
     _assertTypstVersion
     local -a typstArgs=(--root "${workDir}" --font-path "${_fontsDir}")
     [[ -z ${styleFile} ]] && typstArgs+=(--ignore-system-fonts)
@@ -470,18 +470,20 @@ _assertTypstVersion() {
 }
 
 # Writes the data the template reads: every value in the key info file ('notes' always a list), plus a 'generated'
-# object with the date, the key checksum, the work dir names of the logo, QR code and armored key files, and valt's
-# release tag (see valtReleaseTag).
+# object with the date, the key checksum, the key file's name (without its directory, which the reader's copy will not
+# share), the work dir names of the logo, QR code and armored key files, and valt's release tag (see valtReleaseTag).
 
 _writeDocumentData() {
     local keyInfoFile="$1"
     local checksum="$2"
-    local outputFile="$3"
-    jq --arg date "${ date '+%B %-d, %Y'; }" --arg checksum "${checksum}" --arg logo "${_logoFileName}" \
-       --arg qrCode "${_qrCodeFileName}" --arg armoredKey "${_armoredKeyFileName}" --arg releaseTag "${ valtReleaseTag; }" '
+    local keyFileName="$3"
+    local outputFile="$4"
+    jq --arg date "${ date '+%B %-d, %Y'; }" --arg checksum "${checksum}" --arg keyFile "${keyFileName}" \
+       --arg logo "${_logoFileName}" --arg qrCode "${_qrCodeFileName}" --arg armoredKey "${_armoredKeyFileName}" \
+       --arg releaseTag "${ valtReleaseTag; }" '
         .notes = (.notes // [])
-        | .generated = {date: $date, checksum: $checksum, logo: $logo, qrCode: $qrCode, armoredKey: $armoredKey,
-                        releaseTag: $releaseTag}
+        | .generated = {date: $date, checksum: $checksum, keyFile: $keyFile, logo: $logo, qrCode: $qrCode,
+                        armoredKey: $armoredKey, releaseTag: $releaseTag}
     ' "${keyInfoFile}" > "${outputFile}" || fail "could not read" path "${keyInfoFile}"
 }
 
