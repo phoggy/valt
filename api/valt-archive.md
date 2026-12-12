@@ -48,7 +48,7 @@ Secure Archives below for details.
 | `-z, --zone ZONE` | The time zone for the timestamp in the name: 'local' (the system time zone), 'UTC', or a zone name such as 'America/Los_Angeles' (default: local). |
 | `-u, --user-text TEXT` | User text to include in readme. Can contain '\n'. |
 | `-o, --output-dir DIR` | Specify the archive destination directory path (default: ${PWD}). |
-| `-m, --manifest PATH` | A manifest (JSON) saying what the archive is and how to restore it, for an archive made by another program, e.g. a wardn vault backup (default: one saying that it is a valt secure archive). See Manifests below. |
+| `-m, --manifest PATH` | A manifest (JSON) saying what the archive is and how to restore it, for an archive made by another program (default: one saying that it is a valt secure archive). See Manifests below. |
 | `--no-mac-metadata` | Do not keep the macOS metadata (extended attributes such as Finder tags, ACLs and file flags) of the INPUT files. It is kept by default, but only macOS tar restores it; other tars may warn about it. Metadata is never kept for the archive's own files. |
 | `--no-public` | Do not create the public companion (ARCHIVE.pub). |
 | `-C DIR` | Change to the specified directory before processing the remaining relative INPUT paths. |
@@ -243,19 +243,19 @@ archive format versions it was made with; by default, a valt secure archive:
 
     { "kind": "valt secure archive", "tool": "valt", "version": "0.3.0", "valtVersion": "0.3.0", "archiveVersion": "1.0" }
 
-An archive made by another program, e.g. a wardn vault backup, can give its own, saying what it is and how to restore
-it (valt adds the versions): restoring a vault backup means importing it with wardn, not extracting the vault's
-unencrypted export. For example:
+An archive made by another program can give its own, saying what it is and how to restore it (valt adds the
+versions), e.g. a backup that is restored by importing it into a service, not by extracting its unencrypted export.
+For example, from a program named notekeeper:
 
     {
-      "kind": "wardn vault backup",
-      "tool": "wardn",
-      "version": "0.2.0",
+      "kind": "notekeeper backup",
+      "tool": "notekeeper",
+      "version": "1.2.0",
       "extract": "discouraged",
       "restore": {
         "args": ["restore", "{archive}", "-i", "{identity}"],
-        "nix": "github:phoggy/wardn/v0.2.0#restore",
-        "brew": "rayvn-central/tap/wardn"
+        "nix": "github:alex/notekeeper/v1.2.0#restore",
+        "brew": "alex/tap/notekeeper"
       }
     }
 
@@ -271,5 +271,4 @@ Archives made with valt 0.3.6's `archive create --include` can include other enc
 (`.valt` archives, and `.age` files with their signatures), under `included/` in the payload, each perhaps with a
 note beside it (`FILE.note`) saying how to recover from it. valt no longer makes them: back such files up with
 `valt backup` and a backup source instead (see Backup sources in valt/source). When it extracts one, `valt decrypt`
-still shows the included files and their notes (see showIncludedFiles), as does `wardn restore` for its older
-backups.
+still shows the included files and their notes (see showIncludedFiles).

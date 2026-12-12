@@ -3,7 +3,7 @@ layout: default
 title: "valt/source-2fas"
 parent: "Internals"
 grand_parent: API Reference
-nav_order: 12
+nav_order: 13
 ---
 
 # valt/source-2fas
@@ -16,6 +16,7 @@ The 2fas backup source: 2FAS authenticator tokens.
 
 | | |
 |---|---|
+| [**source2FASRequires**](#source2fasrequires) | The 2fas source's Requires hook: nothing beyond valt. |
 | [**source2FASDescribe**](#source2fasdescribe) | The 2fas source's Describe hook: what it backs up. |
 | [**source2FASSettings**](#source2fassettings) | The 2fas source's Settings hook: the password manager item that holds the export password. |
 | [**source2FASFind**](#source2fasfind) | The 2fas source's Find hook (see Snapshot sources in valt/snapshot). |
@@ -26,6 +27,10 @@ The 2fas backup source: 2FAS authenticator tokens.
 | [**source2FASNote**](#source2fasnote) | The 2fas source's Note hook: how to open the restored export, and import it into 2FAS on a phone. |
 | [**source2FASClose**](#source2fasclose) | The 2fas source's Close hook (see snapshotClose). |
 {: .list-table}
+
+### source2FASRequires()
+
+The 2fas source's Requires hook: nothing beyond valt.
 
 ### source2FASDescribe()
 

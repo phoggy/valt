@@ -21,9 +21,11 @@ See [Backup sources](#backup-sources) below for details.
 | [**sourceFullName**](#sourcefullname) | Outputs a source's full name, PROJECT/NAME (see Backup sources), from a name as given: PROJECT/NAME, or just NAME. |
 | [**loadSource**](#loadsource) | Load a source (see Backup sources), checking that it has every hook. |
 | [**callSourceHook**](#callsourcehook) | Call one of a source's hooks (see Backup sources), with the helpers acting on that source. |
+| [**defineSourceSettings**](#definesourcesettings) | Declares the settings of the sources found (valt's, and those of the rayvn projects found from the PATH) as valt settings, e.g. bitwarden:server (see valtSourceSettingName and defineSetting in rayvn/config), each described by its question, under a heading of what its source backs up, so that 'valt config' lists them before they are set. |
 | [**listSources**](#listsources) | Set the named array to the full names of the sources in the given rayvn projects, in name order. |
 | [**sourceProjectInstalled**](#sourceprojectinstalled) | Returns 0 if a rayvn project is installed, found as rayvn finds one, from its command on the PATH; else 1. |
 | [**sourceProjectVersion**](#sourceprojectversion) | Outputs the version of the project a loaded source is in, from its rayvn.pkg. |
+| [**sourceRequirement**](#sourcerequirement) | For a source's Requires hook. |
 | [**sourceSetting**](#sourcesetting) | For a source's Settings hook: declares a setting (see Backup sources), which valt asks for once and remembers. |
 | [**sourceSettingValue**](#sourcesettingvalue) | Outputs the value of one of the running source's settings (see sourceSetting). |
 | [**sourceEntry**](#sourceentry) | For a source's Collect hook: adds a value to its manifest entry. valt quotes it, so a source never writes JSON by hand. |
@@ -44,7 +46,8 @@ See [Backup sources](#backup-sources) below for details.
 Outputs a source's full name, PROJECT/NAME (see Backup sources), from a name as given: PROJECT/NAME, or just NAME.
 A NAME is one of valt's own if valt has it, else the one source of that NAME in the rayvn projects found from the
 PATH (see listRayvnProjects), or, if given, among the candidates (e.g. the sources in a backup being restored).
-Fails if it is not a source name, or if a NAME matches no source, or several. Case does not matter.
+Fails if it is not a source name, or if a NAME matches no source, or several. Case does not matter. A source's old
+name, from before it moved to valt (e.g. wardn/bitwarden), gives its name now (valt/bitwarden), with a warning.
 
 
 *usage*
@@ -85,6 +88,13 @@ Call one of a source's hooks (see Backup sources), with the helpers acting on th
 | `args...` | The hook's arguments. |
 {: .args-table}
 
+### defineSourceSettings()
+
+Declares the settings of the sources found (valt's, and those of the rayvn projects found from the PATH) as valt
+settings, e.g. bitwarden:server (see valtSourceSettingName and defineSetting in rayvn/config), each described by its
+question, under a heading of what its source backs up, so that 'valt config' lists them before they are set. A
+source that cannot be loaded is left out.
+
 ### listSources()
 
 Set the named array to the full names of the sources in the given rayvn projects, in name order.
@@ -95,7 +105,7 @@ Set the named array to the full names of the sources in the given rayvn projects
 | | |
 |---|---|
 | `namesRef` *(arrayRef)* | The array to set. |
-| `projects...` | The projects, e.g. valt and wardn. One that is not installed is left out. |
+| `projects...` | The projects, e.g. valt and another with sources. One that is not installed is left out. |
 {: .args-table}
 
 ### sourceProjectInstalled()
@@ -107,7 +117,7 @@ Returns 0 if a rayvn project is installed, found as rayvn finds one, from its co
 
 | | |
 |---|---|
-| `project` *(string)* | The project, e.g. wardn. |
+| `project` *(string)* | The project, e.g. valt. |
 {: .args-table}
 
 ### sourceProjectVersion()
@@ -122,20 +132,56 @@ Outputs the version of the project a loaded source is in, from its rayvn.pkg.
 | `name` *(string)* | The source's full name, PROJECT/NAME. |
 {: .args-table}
 
-### sourceSetting()
+### sourceRequirement()
 
-For a source's Settings hook: declares a setting (see Backup sources), which valt asks for once and remembers.
-Settings name things, and must never be secrets.
+For a source's Requires hook: declares a command it needs that valt does not install (see requireCommand in
+rayvn/dependencies, which takes the same arguments), e.g. the Bitwarden CLI. valt checks every source's before
+anything else, offering to install any that are missing.
 
 
 *args*
 
 | | |
 |---|---|
+| `command` *(string)* | The command, as it is found on the PATH, e.g. bw. |
+| `description` *(string)* | What it is, e.g. 'the Bitwarden CLI'. |
+{: .args-table}
+
+*options*
+
+--brew FORMULA  The Homebrew formula that installs it.
+--nix PACKAGE   The nixpkgs package that installs it.
+--nix-os OS     The one OS the nixpkgs package works on: linux or macos (default: both).
+--url URL       Where to get it by hand.
+
+### sourceSetting()
+
+For a source's Settings hook: declares a setting (see Backup sources), which valt asks for once and remembers.
+Settings name things, and must never be secrets. With choices, it is asked for with a menu of them, e.g.
+
+    sourceSetting server text "Which Bitwarden server is your vault on?" \
+        --choice https://vault.bitwarden.com 'Bitwarden cloud, US' \
+        --choice https://vault.bitwarden.eu 'Bitwarden cloud, EU' --other 'Your own server'
+
+Any value can still be set with 'valt config'.
+
+
+*usage*
+
+`sourceSetting key kind question [--choice VALUE DESCRIPTION]... [--other LABEL]`
+{: .usage-signature}
+
+| | |
+|---|---|
 | `key` *(string)* | The setting's key: letters and digits, starting with a letter, e.g. passwordItem. |
 | `kind` *(string)* | 'text', or what it names for another source to look up (see Lookup), e.g. 'vault-item'. |
 | `question` *(string)* | The question to ask for it. |
-{: .args-table}
+{: .usage-table}
+
+*options*
+
+--choice VALUE DESCRIPTION  A value to choose from, and what it is. Can be repeated.
+--other LABEL               With choices, a last item, e.g. 'Your own server', that asks for a value of your own.
 
 ### sourceSettingValue()
 
@@ -259,7 +305,9 @@ the sources show goes to the terminal, so call it directly, not in a command sub
 
 ### restoreSourceBackup()
 
-Restore a backup (see Backups): every source in it, or those named.
+Restore a backup (see Backups): every source in it, or those named. A source that has moved to valt since the backup
+was made (e.g. wardn/bitwarden, now valt/bitwarden) is restored by valt's. The commands the sources need are
+checked first, offering to install any that are missing (see the Requires hook).
 
 
 *usage*
@@ -281,19 +329,25 @@ A backup (`valt backup`) holds everything needed to recover, from one or more so
 archive. A source knows only how to get its own data and how to put it back; valt runs the backup and the restore,
 asking every question early, so that nothing waits on you halfway through.
 
-A source is named with its project, as a library is in `require`: `PROJECT/NAME` (e.g. `wardn/bitwarden`) is the
+A source is named with its project, as a library is in `require`: `PROJECT/NAME` (e.g. `valt/bitwarden`) is the
 library `PROJECT/source-NAME`, found as rayvn finds any project, from its command on the PATH. valt's own sources
-need no project: `2fas` is `valt/2fas`. NAME is lowercase letters and digits. Make one with
-`rayvn new backup-source NAME` in a rayvn project that depends on valt.
+need no project: `2fas` is `valt/2fas`. A source that moved to valt keeps working under its old name, e.g.
+`wardn/bitwarden`, in the backupSources setting and in the backups made with it. NAME is lowercase letters and digits.
+The set of sources is not fixed: make one with `rayvn new backup-source NAME`, in a rayvn project that depends on
+valt (in its flake.nix), or in valt itself, to propose it by pull request (see Adding Sources in the README).
 
 A source is a set of bash functions, loaded into valt, named `sourceNameHook`, where Name is NAME in whatever case
 reads best (e.g. `source2FASOpen`): valt matches it to NAME ignoring case. Every hook is required: one with nothing to
 do says so (`:`, or `return 1` for Lookup), and one that does what valt already knows how to do calls a library
 function (see Snapshot sources in valt/snapshot).
 
+    Requires            Declares the commands it needs that valt does not install, with sourceRequirement (e.g. the
+                        Bitwarden CLI), or does nothing (`:`). valt checks them all before anything else, offering
+                        to install any that are missing (see requireCommand in rayvn/dependencies).
     Describe            Outputs one line: what it backs up, e.g. 'Bitwarden vault'.
     Settings            Declares its settings with sourceSetting. valt asks for any it does not know yet, before
-                        anything else, and saves them in ~/.config/valt/sources.json. They must never be secrets.
+                        anything else, and saves them in valt.conf, as NAME:KEY, e.g. bitwarden:server (see 'valt config').
+                        They must never be secrets.
     Open MODE [PART]    MODE is backup or restore; PART is its part of the backup, on restore. Logs in, checks and
                         asks; fails to stop the run before anything is written or changed. In a backup, it
                         runs before the key's passphrase is asked for, so it must not sign or decrypt.
@@ -307,8 +361,8 @@ function (see Snapshot sources in valt/snapshot).
                         VALUE is in (a setting of kind vault-item); or returns 1 if it does not know.
     Close MODE          Logs out and cleans up. Must be safe to call after a failed or partial Open.
 
-Hooks tell valt things only with these helpers, never with output for valt to parse: sourceSetting,
-sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile
+Hooks tell valt things only with these helpers, never with output for valt to parse: sourceRequirement,
+sourceSetting, sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile
 and sourceAssumeYes. Everything else a hook outputs is shown.
 
 Collect and Restore run with a spinner after "Collecting" or "Restoring" and what the source backs up, with what they
@@ -324,7 +378,8 @@ Sources run inside valt while it holds your key's passphrase, so only install pr
 
 A backup runs in phases, so that every question is asked early and a failure leaves nothing half done:
 
-1. Each source declares its settings.
+1. Each source declares the commands it needs, and valt checks them, offering to install any that are missing; then
+   each declares its settings.
 2. **open**, for every source in turn, under a header of its own: valt asks for any of its settings it does not know
    yet, then opens it: logins, checks and questions. Nothing is written yet, and the key is not used.
 3. The key's passphrase is asked for, once, now that every source can be backed up.

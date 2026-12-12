@@ -6,8 +6,10 @@ nav_order: 1
 
 <img class="only-light" src="{{ '/assets/images/valt-logo.svg' | relative_url }}" alt="valt" width="140">
 <img class="only-dark" src="{{ '/assets/images/valt-logo-dark.svg' | relative_url }}" alt="valt" width="140">
+{: .page-logo}
 
-Public key encryption and signing for files and archives, using [age](https://age-encryption.org/) and
+Public key encryption and signing for files, archives and backups, e.g. of your
+[Bitwarden](https://bitwarden.com/) vault and 2FA tokens, using [age](https://age-encryption.org/) and
 [minisign](https://jedisct1.github.io/minisign/), both with **post-quantum** keys. Designed so that what you encrypt
 today can still be opened years, or decades, from now: by you, or by the people who come after you, such as your heirs,
 your executor and whoever helps them. Built on [rayvn](/rayvn).
@@ -33,7 +35,7 @@ That goal shapes the design:
   change is detected on decryption. Any number of files and directories can be kept together in a signed, encrypted
   [*secure archive*](/valt/api/valt-archive#secure-archives).
 - **Backups for recovery.** `valt backup` gathers what someone needs to recover into one signed, encrypted backup,
-  from *sources* such as your authenticator app's tokens or, with [wardn](/wardn), your Bitwarden vault (see
+  from *sources* such as your Bitwarden vault, attachments included, and your authenticator app's tokens (see
   [Backups](#backups)).
 
 New to keys and passphrases? The [guide](/valt/guide/) explains how valt's keys and paper key work, where to keep the
@@ -48,7 +50,7 @@ valt decrypt taxes.pdf.age         # verifies the signature, writes taxes.pdf
 valt archive create -C ~/docs .    # writes USER-TIMESTAMP.valt and a shareable .valt.pub
 valt decrypt USER-TIMESTAMP.valt   # verifies and extracts into the current directory
 valt pass-check -u file            # rates a passphrase and checks it against known breaches
-valt backup 2fas bitwarden         # backs up 2FAS tokens and (with wardn installed) a Bitwarden vault into one archive
+valt backup bitwarden 2fas         # backs up a Bitwarden vault and 2FAS tokens into one archive
 ```
 
 - Keys are named after your user name, e.g. `alex.key` and `alex.pub` for user `alex` (or another name with
@@ -93,29 +95,43 @@ so that whoever restores it has everything in one place:
 
 ```bash
 valt sources                       # list the sources, and what each backs up
-valt backup 2fas bitwarden         # back up 2FAS tokens and, with wardn installed, a Bitwarden vault
+valt backup bitwarden 2fas         # back up a Bitwarden vault and 2FAS tokens
 valt restore backup-TIMESTAMP.valt # restore every source in it
 ```
 
-- **Sources.** valt has `2fas`, for [2FAS](https://2fas.com) authenticator tokens. Other projects add their own, such
-  as [wardn](/wardn)'s `bitwarden`, for a Bitwarden vault with its attachments. To back up the same
-  ones each time without naming them, set `VALT_BACKUP_SOURCES`, e.g. `export VALT_BACKUP_SOURCES='2fas bitwarden'` in
-  your profile.
+- **Sources.** valt has `bitwarden`, for a [Bitwarden](https://bitwarden.com) vault with its attachments (see the
+  [README](https://github.com/phoggy/valt#bitwarden) for logging in and restoring), and `2fas`, for
+  [2FAS](https://2fas.com) authenticator tokens. That set is not fixed: anyone can add a source, in a project of their
+  own or in valt (see below). Your first backup asks which sources to back up when you name none, and which directory to write backups to, and saves the answers as settings (see
+  [Settings](/valt/cli/#settings)). Backups are named `backup-TIMESTAMP.valt`; `-o` and `-n` choose another directory
+  and name for one backup.
+- **Tools a source needs** that valt does not install, such as the Bitwarden CLI, are checked before anything else:
+  valt offers to install a missing one (with Homebrew or Nix, as valt was installed), or says where to get it.
 - **Questions first.** Every source asks its questions, logs in and checks what it needs before anything is written,
   and your passphrase is asked for once, so a backup is never left waiting halfway for an answer.
-- **Settings**, such as which vault item holds the 2FAS export password, are asked for the first time and kept in
-  `~/.config/valt/sources.json`. They are never secrets.
+- **Source settings**, such as which vault item holds the 2FAS export password, are asked for the first time and
+  saved as settings too (see `valt config`). They are never secrets.
 - **Exports made by hand.** Some data can only be exported from its app. For 2FAS, export a backup with a password
   (Settings → 2FAS Backup → Export), keep the password in your vault, and copy the export to your Downloads folder.
   The next backup offers to take it: it keeps it encrypted to your key in `~/valt-sources/`, deletes it from Downloads,
-  and uses the kept copy in later backups, warning once it is more than 90 days old (set `VALT_SNAPSHOT_MAX_AGE` to a
-  number of days to change that). Export again when you add tokens.
+  and uses the kept copy in later backups, warning once it is more than 90 days old (`valt config snapshotMaxAge DAYS`
+  changes that). Export again when you add tokens.
 - **Restoring** puts each source back: a Bitwarden vault into an empty vault, and a 2FAS export, still encrypted, into
   `BACKUP-restored/`. Then it says how to finish, e.g. how to open the export, and where the restored vault keeps its
   password.
+- **Adding a source.** Anything whose data matters for recovery can be a source: a source is a small bash library of
+  *hooks* that get its data and put it back, and valt does the rest. Run `rayvn new backup-source NAME` in a
+  [rayvn](/rayvn) project of your own that depends on valt: once its command is on the PATH, valt finds its sources.
+  Or, for data many people would back up, run it in a checkout of valt and propose the source by pull request at
+  [github.com/phoggy/valt](https://github.com/phoggy/valt). The template documents each step,
+  [valt/source](/valt/api/valt-source) describes the hooks, and the
+  [README](https://github.com/phoggy/valt#adding-sources) says more.
 - **Sources are code** that runs inside valt while it holds your key's passphrase, so only install projects whose
-  sources you trust. To write one, run `rayvn new backup-source NAME` in a [rayvn](/rayvn) project: the
-  template it makes documents each step, and [valt/source](/valt/api/valt-source) describes the hooks.
+  sources you trust.
+- **Never unattended.** A backup is made only while you are there to give your passphrase, never on a schedule: the
+  secrets it needs would otherwise have to be stored on your computer, where anything running as you could read them
+  and open every backup you have made. The [README](https://github.com/phoggy/valt#why-backups-arent-unattended)
+  explains why.
 
 For each command's options, see [Backups](/valt/cli/#backups) in the CLI reference.
 
@@ -174,7 +190,8 @@ the three apart, while making sure the right people can still bring them togethe
 
 ### Writing Backup Sources
 
-For a project that adds its own backup source, as [wardn](/wardn) adds `bitwarden` (see [Backups](/valt/#backups)).
+For a project that adds its own backup source (see [Backups](/valt/#backups)), as valt's own `bitwarden` and `2fas`
+are.
 
 | Library | Description |
 |---|---|
@@ -197,14 +214,17 @@ For a project that adds its own backup source, as [wardn](/wardn) adds `bitwarde
 
 ### Internals
 
-These libraries are part of valt's own implementation, such as its `2fas` backup source: their functions are not meant
-to be called from your scripts, and may change in any release.
+These libraries are part of valt's own implementation, such as its `bitwarden` and `2fas` backup sources: their
+functions are not meant to be called from your scripts, and may change in any release.
 
 | Library | Description |
 |---|---|
+| [valt/bitwarden](/valt/api/valt-bitwarden) | Bitwarden vaults, with the Bitwarden CLI: logging in, exporting with attachments, and restoring. |
 | [valt/source-2fas](/valt/api/valt-source-2fas) | The 2fas backup source: 2FAS authenticator tokens. |
+| [valt/source-bitwarden](/valt/api/valt-source-bitwarden) | The bitwarden backup source: a Bitwarden vault, with its attachments. |
+| [valt/settings](/valt/api/valt-settings) | valt's settings, kept in valt.conf in the valt config directory and shown and changed with 'valt config' (see defineSetting in rayvn/config): the default key, the backup preferences, and the backup sources' settings. |
 
 ## Related Projects
 
 - [rayvn](/rayvn) — the shared library framework valt is built on
-- [wardn](/wardn) — encrypted Bitwarden vault backup and restore, using valt's [secure archives](/valt/api/valt-archive#secure-archives)
+- [wardn](/wardn) — formerly valt's companion for Bitwarden vault backups, now part of valt (see [Backups](#backups))

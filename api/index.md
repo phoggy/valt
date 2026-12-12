@@ -21,7 +21,7 @@ Documentation for all public functions in valt's libraries.
 
 ### Writing Backup Sources
 
-For a project that adds its own backup source, as [wardn](/wardn) adds `bitwarden` (see [Backups](/valt/#backups)).
+For a project that adds its own backup source (see [Backups](/valt/#backups)), as valt's own `bitwarden` and `2fas` are.
 
 | Library | Description |
 |---|---|
@@ -44,8 +44,11 @@ For a project that adds its own backup source, as [wardn](/wardn) adds `bitwarde
 
 ### Internals
 
-These libraries are part of valt's own implementation, such as its `2fas` backup source: their functions are not meant to be called from your scripts, and may change in any release.
+These libraries are part of valt's own implementation, such as its `bitwarden` and `2fas` backup sources: their functions are not meant to be called from your scripts, and may change in any release.
 
 | Library | Description |
 |---|---|
+| [valt/bitwarden](/valt/api/valt-bitwarden) | Bitwarden vaults, with the Bitwarden CLI: logging in, exporting with attachments, and restoring. |
 | [valt/source-2fas](/valt/api/valt-source-2fas) | The 2fas backup source: 2FAS authenticator tokens. |
+| [valt/source-bitwarden](/valt/api/valt-source-bitwarden) | The bitwarden backup source: a Bitwarden vault, with its attachments. |
+| [valt/settings](/valt/api/valt-settings) | valt's settings, kept in valt.conf in the valt config directory and shown and changed with 'valt config' (see defineSetting in rayvn/config): the default key, the backup preferences, and the backup sources' settings. |

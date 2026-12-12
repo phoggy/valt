@@ -325,3 +325,9 @@ $_nav-category-selector: ".nav-list > .nav-list-item > .nav-list > .nav-list-ite
   padding-top: $sp-1;
 }
 
+
+// A project's logo at the top of a page, e.g. valt's home page: in its own paragraph, marked with {: .page-logo}, with
+// room before the text under it
+.page-logo {
+  margin-bottom: 2rem;
+}

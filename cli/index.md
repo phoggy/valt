@@ -19,12 +19,13 @@ working with secure archives.
 | [**encrypt**](#valt-encrypt) | Encrypt and sign a single file. |
 | [**decrypt**](#valt-decrypt) | Decrypt a file, or verify and extract a secure archive. |
 | [**archive**](#valt-archive-create) | Create, verify or extract a signed, encrypted archive of files and directories. |
-| [**backup**](#valt-backup) | Back up one or more sources (e.g. 2FAS tokens) into one secure archive. |
+| [**backup**](#valt-backup) | Back up sources, e.g. a Bitwarden vault and 2FAS tokens, into one secure archive. |
 | [**restore**](#valt-restore) | Restore a backup made with 'valt backup'. |
 | [**sources**](#valt-sources) | List the backup sources. |
 | [**verify**](#valt-verify) | Verify a key pair, and optionally files encrypted or archived with it. |
 | [**public-key**](#valt-public-key) | Recreate a public key file (.pub) from its private key. |
 | [**default-key**](#valt-default-key) | Show or set the default private key file, used when no key is given. |
+| [**config**](#valt-config) | Show or change valt's settings: the default key, backup preferences and more. |
 | [**passphrase**](#valt-passphrase) | Generate random passphrases. |
 | [**password**](#valt-password) | Generate random passwords. |
 | [**pass-check**](#valt-pass-check) | Check a password or passphrase: its strength, and whether it is in a known breach. |
@@ -33,7 +34,8 @@ working with secure archives.
 ## Usage
 
 ```
-Public key encryption for files and archives, using age (see https://github.com/filosottile/age).
+Public key encryption and signing for files, archives and backups, using age and minisign.
+Collects your Bitwarden vault, your 2FAS export and more into one backup: see valt sources.
 
 Usage: valt COMMAND [OPTIONS]
 
@@ -45,12 +47,13 @@ Commands
     encrypt      Encrypt and sign a single file.
     decrypt      Decrypt a file, or verify and extract a secure archive.
     archive      Create, verify or extract a signed, encrypted archive of files and directories.
-    backup       Back up one or more sources (e.g. 2FAS tokens) into one secure archive.
+    backup       Back up sources, e.g. a Bitwarden vault and 2FAS tokens, into one secure archive.
     restore      Restore a backup made with 'valt backup'.
     sources      List the backup sources.
     verify       Verify a key pair, and optionally files encrypted or archived with it.
     public-key   Recreate a public key file (.pub) from its private key.
     default-key  Show or set the default private key file, used when no key is given.
+    config       Show or change valt's settings: the default key, backup preferences and more.
     passphrase   Generate random passphrases.
     password     Generate random passwords.
     pass-check   Check a password or passphrase: its strength, and whether it is in a known breach.
@@ -73,15 +76,12 @@ Debug Options
 
 Environment Variables
 
-    RAYVN_PROMPT_TIMEOUT         Default prompt timeout seconds (default: 30).
-    VALT_BACKUP_SOURCES          The sources 'valt backup' backs up when none is named, separated by
-                                 spaces, e.g. '2fas wardn/bitwarden'.
-    VALT_KEY_FILE                The default private key file; overrides the 'valt default-key'
-                                 setting.
+    VALT_KEY_FILE                The private key file used when no key is given (see 'valt
+                                 default-key'). Overrides 'valt config defaultKeyFile'.
     VALT_NO_PAPER_KEY_REMINDERS  When set, valt does not remind you to print and store your paper
-                                 key.
-    VALT_SNAPSHOT_MAX_AGE        The age in days after which a backup warns that a kept export, e.g.
-                                 of 2FAS tokens, is old (default: 90).
+                                 key, whatever the 'paperKeyReminders' setting.
+    RAYVN_PROMPT_TIMEOUT         Seconds a prompt waits for a key press before it gives up.
+                                 Overrides 'rayvn config promptTimeout'.
 ```
 
 ## Shell Completions
@@ -280,8 +280,8 @@ Usage: valt default-key [KEY_FILE] [--clear]
     -h, --help  Print this help message.
 
 With no arguments, shows the default key and where it comes from. The default is, in order:
-the VALT_KEY_FILE environment variable, the setting made here (stored in valt.conf in the
-valt config directory), or NAME.key in the valt config directory, NAME being your user name.
+the VALT_KEY_FILE environment variable, the setting made here (the defaultKeyFile setting, see
+'valt config'), or NAME.key in the valt config directory, NAME being your user name.
 ```
 
 ## Files
@@ -332,15 +332,15 @@ Usage: valt decrypt FILE [--extract] [-f] [-i IDENTITY] [-o OUTPUT]
                              without .age). For an archive, the existing directory to extract into
                              (default: the current directory).
     -f, --force              Overwrite an existing output file.
-    --extract                For an archive made by another program that says how to restore it
-                             (e.g. a wardn vault backup), extract its files instead of restoring it.
+    --extract                For an archive made by another program that says how to restore it,
+                             extract its files instead of restoring it.
     -h, --help               Print this help message.
 
 If a signature file (FILE.minisig2, or FILE.minisig from a key made by valt 0.5 or earlier) is
 present, it is verified before decrypting and decryption stops if it does not match. A warning
 is shown if there is no signature, or if minisign is too old to check it. Archives always contain
-signatures, which are verified before extracting. An archive made by another program, e.g. a wardn
-vault backup, can say what it is and how to restore it: valt then offers to restore it with that
+signatures, which are verified before extracting. An archive made by another program can say what it
+is and how to restore it: valt then offers to restore it with that
 program (installed, or with Nix or Homebrew), rather than extracting its files.
 ```
 
@@ -418,9 +418,8 @@ Usage: valt archive extract ARCHIVE [--extract] [-i IDENTITY] [-o OUTPUT-DIR]
                                  default-key').
     -o, --output-dir OUTPUT-DIR  The existing directory to extract into (default: the current
                                  directory).
-    --extract                    For an archive made by another program that says how to restore it
-                                 (e.g. a wardn vault backup), extract its files instead of restoring
-                                 it.
+    --extract                    For an archive made by another program that says how to restore it,
+                                 extract its files instead of restoring it.
     -h, --help                   Print this help message.
 ```
 
@@ -439,10 +438,10 @@ Back up one or more sources into one signed, encrypted secure archive, asking ev
 Usage: valt backup [SOURCE...] [-f] [-i IDENTITY] [-n NAME] [--no-self] [-o OUTPUT-DIR]
                    [-r RECIPIENT]... [-R RECIPIENT-FILE]... [-y] [-z ZONE]
 
-    SOURCE...                            The sources to back up: PROJECT/NAME (e.g.
-                                         wardn/bitwarden), or just NAME (e.g. 2fas, or bitwarden)
-                                         when only one source has it, or valt has it; default: those
-                                         in VALT_BACKUP_SOURCES. See 'valt sources'.
+    SOURCE...                            The sources to back up: just NAME (e.g. bitwarden or 2fas)
+                                         when valt has it, or only one source has it, or else
+                                         PROJECT/NAME; default: the backupSources setting (see 'valt
+                                         config'), asked for the first time. See 'valt sources'.
     -i, --identity IDENTITY              Your private key file, used to sign and to find your public
                                          key (the .pub file next to it); default: the default key
                                          (see 'valt default-key').
@@ -451,12 +450,13 @@ Usage: valt backup [SOURCE...] [-f] [-i IDENTITY] [-n NAME] [--no-self] [-o OUTP
     -R, --recipient-file RECIPIENT-FILE  Also encrypt to the recipient(s) in this file, e.g. a valt
                                          .pub file. Can be repeated.
     --no-self                            Do not include your own public key as a recipient.
-    -n, --name NAME                      The backup file name prefix (default: backup).
+    -n, --name NAME                      The backup file name prefix (default: the backupName
+                                         setting, else backup).
     -z, --zone ZONE                      The time zone for the timestamp in the backup's name:
                                          'local' (the system time zone), 'UTC', or a name such as
                                          'America/Los_Angeles' (default: local).
-    -o, --output-dir OUTPUT-DIR          The directory to write the backup to (default: the current
-                                         directory).
+    -o, --output-dir OUTPUT-DIR          The directory to write the backup to (default: the
+                                         backupDir setting, asked for the first time).
     -f, --force                          Overwrite an existing backup.
     -y, --yes                            Answer yes to the sources' questions, e.g. whether to take
                                          a new export.
@@ -465,6 +465,22 @@ Usage: valt backup [SOURCE...] [-f] [-i IDENTITY] [-n NAME] [--no-self] [-o OUTP
 Each source is asked for its settings, then opened (logins, checks), before anything is written;
 then each one's data is collected into secure temp storage, and the backup is made. Restore it with
 'valt restore', which 'valt decrypt' offers.
+
+Environment Variables
+
+    VALT_BACKUP_SOURCES      The sources 'valt backup' backs up when none are named (see 'valt
+                             sources'). Overrides 'valt config backupSources'.
+    VALT_BACKUP_DIR          The directory 'valt backup' writes backups to when -o is not given.
+                             Overrides 'valt config backupDir'.
+    VALT_BACKUP_NAME         The backup file name prefix 'valt backup' uses when -n is not given.
+                             Overrides 'valt config backupName'.
+    VALT_SNAPSHOT_MAX_AGE    The age in days after which a backup warns that a kept export, e.g. of
+                             2FAS tokens, is old. Overrides 'valt config snapshotMaxAge'.
+    BW_CLIENTID              A Bitwarden personal API key's client_id: with it, only the master
+                             password is asked for.
+    BW_CLIENTSECRET          That API key's client_secret.
+    VALT_BITWARDEN_EMAIL     The email address of the Bitwarden account an API key (BW_CLIENTID) is
+                             for (required with it).
 ```
 
 ### valt restore
@@ -483,6 +499,16 @@ Usage: valt restore ARCHIVE [SOURCE...] [-i IDENTITY] [-o OUTPUT-DIR]
                                  source (default: ARCHIVE-restored next to the backup, or
                                  ARCHIVE-restored-2 and so on if that exists).
     -h, --help                   Print this help message.
+
+Environment Variables
+
+    VALT_BITWARDEN_SERVER    The Bitwarden server to restore a vault to, instead of the one the
+                             backup was made from.
+    BW_CLIENTID              A Bitwarden personal API key's client_id: with it, only the master
+                             password is asked for.
+    BW_CLIENTSECRET          That API key's client_secret.
+    VALT_BITWARDEN_EMAIL     The email address of the Bitwarden account an API key (BW_CLIENTID) is
+                             for (required with it).
 ```
 
 ### valt sources
@@ -494,6 +520,25 @@ Usage: valt sources [PROJECT...]
 
     PROJECT...  The projects (default: every rayvn project found from the PATH, checked out or
                 installed).
+    -h, --help  Print this help message.
+```
+
+## Settings
+
+### valt config
+
+```
+Show valt's settings, kept in valt.conf in the valt config directory, or change one: the default
+key, backup preferences, and the backup sources' settings (e.g. bitwarden:server). An environment
+variable named for a setting overrides it. Backups ask for the settings they need the first time.
+
+Usage: valt config [ARGS...] [--edit] [--path] [--unset]
+
+    ARGS...     A setting's NAME, to output its value, or NAME VALUE... to save it (several, for a
+                list; an empty VALUE removes it).
+    --unset     Remove the value of the setting NAME, so that its default applies.
+    --path      Output the config file's path.
+    --edit      Edit the config file.
     -h, --help  Print this help message.
 ```
 

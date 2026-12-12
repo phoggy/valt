@@ -31,9 +31,8 @@ See [Design Notes](#design-notes) below for details.
 | [**assertCompatibleRecipients**](#assertcompatiblerecipients) | Fail if the recipients mix post-quantum (age1pq1...) and classic age keys, which age refuses to encrypt to (the file would be open to quantum computers). |
 | [**valtReleaseTag**](#valtreleasetag) | Outputs the tag of the valt release current when this valt was built (e.g. v0.1.1), for recovery commands pinned to it (nix run github:phoggy/valt/TAG#recover ...). |
 | [**defaultValtKeyFile**](#defaultvaltkeyfile) | Output the path of the default valt private key file, used when no key is specified. |
-| [**defaultValtKeyName**](#defaultvaltkeyname) | Output the name for a new key when none is given. |
-| [**defaultValtKeyFileSource**](#defaultvaltkeyfilesource) | Output where the default valt private key file comes from. |
-| [**setDefaultValtKeyFile**](#setdefaultvaltkeyfile) | Set the default valt private key file in valt.conf in the valt config directory, or remove the setting. |
+| [**defaultValtKeyFileSource**](#defaultvaltkeyfilesource) | Output where the default valt private key file comes from (see defaultValtKeyFile). |
+| [**setDefaultValtKeyFile**](#setdefaultvaltkeyfile) | Set the default valt private key file, the defaultKeyFile setting in valt.conf in the valt config directory (see 'valt config'), or remove the setting. |
 | [**prepareValtKey**](#preparevaltkey) | Ask for the passphrase of a valt private key, unless already known, so that what uses the key next does not ask again. |
 {: .list-table}
 
@@ -306,24 +305,20 @@ commit may not be published. Outputs nothing if the version is neither.
 
 ### defaultValtKeyFile()
 
-Output the path of the default valt private key file, used when no key is specified: VALT_KEY_FILE if set, else the
-defaultKeyFile setting in valt.conf in the valt config directory (see setDefaultValtKeyFile), else NAME.key in the
-valt config directory, NAME being the default key name (see defaultValtKeyName), or valt if there is none.
-
-### defaultValtKeyName()
-
-Output the name for a new key when none is given: the user name, so that keys (above all public keys, which are
-shared) are told apart by whose they are, e.g. alex.key and alex.pub. Outputs nothing, and fails, if the user
-name is a generic one, such as root, admin or ubuntu, or not usable as a file name.
+Output the path of the default valt private key file, used when no key is specified: the defaultKeyFile setting
+(see 'valt config'): VALT_KEY_FILE if set, else defaultKeyFile in valt.conf in the valt config directory (see
+setDefaultValtKeyFile), else NAME.key in the valt config directory, NAME being the default key name (see
+defaultValtKeyName in valt/settings), or valt if there is none.
 
 ### defaultValtKeyFileSource()
 
-Output where the default valt private key file comes from: 'VALT_KEY_FILE', the path of the valt.conf file that
-sets it, or 'built-in'.
+Output where the default valt private key file comes from (see defaultValtKeyFile): 'VALT_KEY_FILE', the path of
+the valt.conf file that sets it, or 'built-in'.
 
 ### setDefaultValtKeyFile()
 
-Set the default valt private key file in valt.conf in the valt config directory, or remove the setting.
+Set the default valt private key file, the defaultKeyFile setting in valt.conf in the valt config directory (see
+'valt config'), or remove the setting. Fails if the file is not a valt private key.
 
 
 *args*

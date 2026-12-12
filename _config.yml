@@ -1,5 +1,5 @@
 title: valt
-description: Public key encryption for files and archives, using age and minisign
+description: Public key encryption for files, archives and backups, using age and minisign
 theme: just-the-docs
 favicon_ico: "/assets/images/favicon.ico"
 color_scheme: dark

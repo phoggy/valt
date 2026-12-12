@@ -8,4 +8,4 @@ has_children: true
 
 # Writing Backup Sources
 
-For a project that adds its own backup source, as [wardn](/wardn) adds `bitwarden` (see [Backups](/valt/#backups)).
+For a project that adds its own backup source (see [Backups](/valt/#backups)), as valt's own `bitwarden` and `2fas` are.
