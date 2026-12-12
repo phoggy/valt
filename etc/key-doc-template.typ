@@ -2,8 +2,8 @@
 //
 // Values come from data.json, written by valt: every value in the key info file (e.g. data.author, and data.contacts,
 // each with a name and ways, each with a type and value), plus data.generated, set by valt (date, checksum, the key
-// file's name, and the logo, QR code and armored key file names). Style overrides (valt keys/paper --css) are applied
-// by the style function in style.typ, after the rules below.
+// file's name, the date the key was created if known, and the logo, QR code and armored key file names). Style
+// overrides (valt keys/paper --css) are applied by the style function in style.typ, after the rules below.
 
 #import "style.typ": style
 
@@ -98,7 +98,12 @@
 }
 #show heading: set block(sticky: true)
 #show heading.where(level: 2): it => { needSpace(2.3in); it }
-#show heading.where(level: 3): it => { needSpace(1.5in); it }
+// A subheading right under a heading, labeled <follows-heading>, needs no space of its own: its heading's already counts
+// it, and an empty block between the two would add their spacing together, leaving a gap.
+#show heading.where(level: 3): it => {
+  if it.at("label", default: none) != <follows-heading> { needSpace(1.5in) }
+  it
+}
 
 #show link: set text(fill: linkColor)
 // No ligatures in code: Fira Code would otherwise join e.g. the dashes in '--option' and the armored key's '-----'
@@ -154,7 +159,12 @@
     // Pulled left by the P's side bearing, which at this size is wide enough to set the title in from the line below
     text(size: 39pt, weight: "bold", fill: headingColor, tracking: -0.5pt, h(-0.056em) + "Paper Key"),
     text(size: 12pt, fill: rgb("#555555"))[
-      #data.author's key file #text(font: codeFont, size: 11pt, generated.keyFile), made #generated.date
+      // The key's name in italics, to stand out (the code font has none), and when the key was created, if known: the
+      // paper key's own date is in the footer
+      #data.author's key file #emph(generated.keyFile)#{
+        let created = generated.at("keyCreated", default: "")
+        if created != "" [, created #created]
+      }
     ],
   ),
 ))
@@ -192,7 +202,7 @@ The following are contacts that I trust and who have agreed to help if needed:
 
 // Each person: their name, then the ways to reach them, a label for each type (always in the order of wayLabels) with
 // its values beside it, the preferred way marked. Emails, phone numbers and web addresses are links, for reading on
-// screen, but look the same as the text around them when printed. With three or more people, they are set two to a row.
+// screen, but look the same as the text around them when printed. One to a row, each kept whole on a page.
 #let wayLabels = (phone: "Phone", email: "Email", social: "Social", address: "Address")
 #let wayValue(type, value) = {
   let plain = text(fill: textColor, value)
@@ -224,11 +234,7 @@ The following are contacts that I trust and who have agreed to help if needed:
   ],
 )
 #let people = data.contacts.enumerate().map(((index, contact)) => person(index + 1, contact))
-#pad(left: 1em, if people.len() >= 3 {
-  grid(columns: (1fr, 1fr), column-gutter: 2em, row-gutter: 1.4em, ..people)
-} else {
-  stack(spacing: 1.4em, ..people)
-})
+#pad(left: 1em, stack(spacing: 1.4em, ..people.map(entry => block(breakable: false, entry))))
 
 If they aren't available, don't worry – there are people out there who can help you through this process. Since what
 you're trying to decrypt may be extremely sensitive (e.g. a password manager backup), you need to be careful about who you
@@ -236,7 +242,7 @@ trust and how you get help...
 
 == Finding Help
 
-=== Your Best Options: In-Person Help
+=== Your Best Options: In-Person Help <follows-heading>
 
 *Friends or Family in Tech:* Think about anyone in your network who works with computers professionally – software
 developers, IT support, network administrators, or even tech-savvy relatives. They might be willing to help, and you

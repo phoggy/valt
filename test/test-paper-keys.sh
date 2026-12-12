@@ -239,6 +239,16 @@ testPaperDocumentData() {
     assertEqual '0123456789abcdef' "${ jq -r '.generated.checksum' "${jsonFile}"; }"
     assertEqual 'bob.key' "${ jq -r '.generated.keyFile' "${jsonFile}"; }"
     assertEqual 'key.pem' "${ jq -r '.generated.armoredKey' "${jsonFile}"; }"
+    assertEqual '' "${ jq -r '.generated.keyCreated' "${jsonFile}"; }" "with no public key, the created date is unknown"
+
+    # The created date is from the public key next to the key; the key's name is without its directory
+
+    local dir; dir="${ makeTempDir; }"
+    touch "${dir}/bob.key" || fail
+    printf '# created: 2026-03-07T16:57:47-07:00\n#\nage1pq1example\n' > "${dir}/bob.pub" || fail
+    _writeDocumentData "${info}" 0123456789abcdef "${dir}/bob.key" "${jsonFile}"
+    assertEqual 'bob.key' "${ jq -r '.generated.keyFile' "${jsonFile}"; }"
+    assertEqual 'March 7, 2026' "${ jq -r '.generated.keyCreated' "${jsonFile}"; }"
 }
 
 # A key with its own key info file (see keyInfoFileFor) is reminded when that changes, not the shared one

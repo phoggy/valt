@@ -435,7 +435,7 @@ _newPaperKey() {
     # Write the document data (key info values and generated values) and compile the PDF. System fonts are ignored
     # (the bundled ones are used) unless a style file is given, which may use any installed font.
 
-    _writeDocumentData "${keyInfoFile}" "${checksum}" "${ baseName "${keyFile}"; }" "${workDir}/${_dataFileName}"
+    _writeDocumentData "${keyInfoFile}" "${checksum}" "${keyFile}" "${workDir}/${_dataFileName}"
     _assertTypstVersion
     local -a typstArgs=(--root "${workDir}" --font-path "${_fontsDir}")
     [[ -z ${styleFile} ]] && typstArgs+=(--ignore-system-fonts)
@@ -476,20 +476,36 @@ _assertTypstVersion() {
 
 # Writes the data the template reads: every value in the key info file ('notes' always a list), plus a 'generated'
 # object with the date, the key checksum, the key file's name (without its directory, which the reader's copy will not
-# share), the work dir names of the logo, QR code and armored key files, and valt's release tag (see valtReleaseTag).
+# share), the date the key was created (see _keyCreatedDate), the work dir names of the logo, QR code and armored key
+# files, and valt's release tag (see valtReleaseTag). Args: keyInfoFile checksum keyFile outputFile
 
 _writeDocumentData() {
     local keyInfoFile="$1"
     local checksum="$2"
-    local keyFileName="$3"
+    local keyFile="$3"
     local outputFile="$4"
-    jq --arg date "${ date '+%B %-d, %Y'; }" --arg checksum "${checksum}" --arg keyFile "${keyFileName}" \
+    jq --arg date "${ date '+%B %-d, %Y'; }" --arg checksum "${checksum}" --arg keyFile "${ baseName "${keyFile}"; }" \
+       --arg keyCreated "${ _keyCreatedDate "${keyFile}"; }" \
        --arg logo "${_logoFileName}" --arg qrCode "${_qrCodeFileName}" --arg armoredKey "${_armoredKeyFileName}" \
        --arg releaseTag "${ valtReleaseTag; }" '
         .notes = (.notes // [])
-        | .generated = {date: $date, checksum: $checksum, keyFile: $keyFile, logo: $logo, qrCode: $qrCode,
+        | .generated = {date: $date, checksum: $checksum, keyFile: $keyFile, keyCreated: $keyCreated, logo: $logo, qrCode: $qrCode,
                         armoredKey: $armoredKey, releaseTag: $releaseTag}
     ' "${keyInfoFile}" > "${outputFile}" || fail "could not read" path "${keyInfoFile}"
+}
+
+# Outputs the date a private key was created, e.g. 'March 10, 2026', from the '# created:' line of its public key file
+# (NAME.pub, next to it), which is plain text, unlike the key; outputs nothing if there is none. Args: keyFile
+
+_keyCreatedDate() {
+    local publicKeyFile="${1%."${valtPrivateKeySuffix}"}.${valtPublicKeySuffix}"
+    [[ -f ${publicKeyFile} ]] || return 0
+    local line; line="${ grep -m1 "^${_ageCreatedPrefix}" "${publicKeyFile}"; }" || return 0
+    [[ ${line#"${_ageCreatedPrefix}"} =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2}) ]] || return 0
+    local -a months=(January February March April May June July August September October November December)
+    local month=$(( 10#${BASH_REMATCH[2]} )) day=$(( 10#${BASH_REMATCH[3]} ))
+    (( month >= 1 && month <= 12 )) || return 0
+    echo "${months[month - 1]} ${day}, ${BASH_REMATCH[1]}"
 }
 
 _createQRCodeSvg() {
