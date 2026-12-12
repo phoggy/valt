@@ -1,5 +1,5 @@
 {
-  description = "valt - Public key file encryption";
+  description = "valt - Public key encryption for files, archives and backups";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
@@ -164,7 +164,7 @@ EOF
           '';
 
           meta = with pkgs.lib; {
-            description = "Public key file encryption using age";
+            description = "Public key encryption for files, archives and backups, using age and minisign";
             homepage = "https://github.com/phoggy/valt";
             license = licenses.gpl3Only;
             platforms = platforms.unix;

@@ -3,7 +3,8 @@
   <img src="etc/valt-logo.svg" alt="valt" width="140">
 </picture>
 
-Public key encryption and signing for files and archives, using [age](https://age-encryption.org/) and
+Public key encryption and signing for files, archives and backups, e.g. of your
+[Bitwarden](https://bitwarden.com/) vault and 2FA tokens, using [age](https://age-encryption.org/) and
 [minisign](https://jedisct1.github.io/minisign/), both with **post-quantum** keys. Designed so that what you encrypt
 today can still be opened years, or decades, from now: by you, or by the people who come after you, such as your heirs,
 your executor and whoever helps them.
@@ -29,8 +30,8 @@ That goal shapes the design:
   change is detected on decryption. Any number of files and directories can be kept together in a signed, encrypted
   [secure archive](https://rayvn.ink/valt/api/valt-archive#secure-archives).
 - **Backups for recovery.** `valt backup` gathers what someone needs to recover into one signed, encrypted backup,
-  from *sources* such as your authenticator app's tokens or, with [wardn](https://rayvn.ink/wardn), your Bitwarden vault
-  (see [Backups](#backups)).
+  from *sources* such as your Bitwarden vault, attachments included, and your authenticator app's tokens (see
+  [Backups](#backups)).
 
 New to keys and passphrases? The [guide](https://rayvn.ink/valt/guide/) explains how valt's keys and paper key work,
 where to keep the passphrase, and what makes a passphrase strong.
@@ -52,12 +53,13 @@ valt can be installed with [Homebrew](https://brew.sh) or [Nix](https://nixos.or
 | `valt archive create INPUT...` | Create a signed, encrypted archive of files and directories. |
 | `valt archive verify ARCHIVE` | Verify both signatures of a secure archive without extracting it. |
 | `valt archive extract ARCHIVE` | Verify and extract a secure archive. |
-| `valt backup [SOURCE...]` | Back up one or more sources, e.g. 2FAS tokens and a Bitwarden vault, into one secure archive (see [Backups](#backups)). |
+| `valt backup [SOURCE...]` | Back up one or more sources, e.g. a Bitwarden vault and 2FAS tokens, into one secure archive (see [Backups](#backups)). |
 | `valt restore BACKUP [SOURCE...]` | Restore a backup made with `valt backup`: every source in it, or those named. |
 | `valt sources` | List the backup sources, with what each backs up. |
 | `valt verify [FILE...]` | Verify a key pair (the private key decrypts, and matches its public key), and optionally encrypted files and secure archives. |
 | `valt public-key [KEY_FILE]` | Recreate a lost public key file (`.pub`) from its private key. |
 | `valt default-key [KEY_FILE]` | Show or set the default private key file, used when no key is given. |
+| `valt config [NAME [VALUE...]]` | Show or change valt's settings: the default key, backup preferences and more. |
 | `valt passphrase` | Generate random passphrases. |
 | `valt password` | Generate random passwords. |
 | `valt pass-check` | Check a password or passphrase: rate its strength, and look it up in known data breaches. |
@@ -100,29 +102,132 @@ so that whoever restores it has everything in one place:
 
 ```bash
 valt sources                       # list the sources, and what each backs up
-valt backup 2fas bitwarden         # back up 2FAS tokens and, with wardn installed, a Bitwarden vault
+valt backup bitwarden 2fas         # back up a Bitwarden vault and 2FAS tokens
 valt restore backup-TIMESTAMP.valt # restore every source in it
 ```
 
-- **Sources.** valt has `2fas`, for [2FAS](https://2fas.com) authenticator tokens. Other projects add their own, such
-  as [wardn](https://rayvn.ink/wardn)'s `bitwarden`, for a Bitwarden vault with its attachments. To back up the same
-  ones each time without naming them, set `VALT_BACKUP_SOURCES`, e.g. `export VALT_BACKUP_SOURCES='2fas bitwarden'` in
-  your profile.
+- **Sources.** valt has `bitwarden`, for a [Bitwarden](https://bitwarden.com) vault with its attachments (see
+  [Bitwarden](#bitwarden)), and `2fas`, for [2FAS](https://2fas.com) authenticator tokens. That set is not fixed:
+  anyone can add a source, in a project of their own or in valt (see [Adding Sources](#adding-sources)). Your first backup asks which sources to back up when you name none, and which directory to write
+  backups to, and saves the answers as settings (see [Settings](#settings)). Backups are named
+  `backup-TIMESTAMP.valt`; `-o` and `-n` choose another directory and name for one backup.
+- **Tools a source needs** that valt does not install, such as the Bitwarden CLI, are checked before anything else:
+  valt offers to install a missing one (with Homebrew or Nix, as valt was installed), or says where to get it.
 - **Questions first.** Every source asks its questions, logs in and checks what it needs before anything is written,
   and your passphrase is asked for once, so a backup is never left waiting halfway for an answer.
-- **Settings**, such as which vault item holds the 2FAS export password, are asked for the first time and kept in
-  `~/.config/valt/sources.json`. They are never secrets.
+- **Source settings**, such as which vault item holds the 2FAS export password, are asked for the first time and
+  saved as settings too. They are never secrets.
 - **Exports made by hand.** Some data can only be exported from its app. For 2FAS, export a backup with a password
   (Settings → 2FAS Backup → Export), keep the password in your vault, and copy the export to your Downloads folder.
   The next backup offers to take it: it keeps it encrypted to your key in `~/valt-sources/`, deletes it from Downloads,
-  and uses the kept copy in later backups, warning once it is more than 90 days old (set `VALT_SNAPSHOT_MAX_AGE` to a
-  number of days to change that). Export again when you add tokens.
+  and uses the kept copy in later backups, warning once it is more than 90 days old (`valt config snapshotMaxAge DAYS`
+  changes that). Export again when you add tokens.
 - **Restoring** puts each source back: a Bitwarden vault into an empty vault, and a 2FAS export, still encrypted, into
   `BACKUP-restored/`. Then it says how to finish, e.g. how to open the export, and where the restored vault keeps its
   password.
 - **Sources are code** that runs inside valt while it holds your key's passphrase, so only install projects whose
-  sources you trust. To write one, run `rayvn new backup-source NAME` in a [rayvn](https://rayvn.ink/rayvn) project: the
-  template it makes documents each step.
+  sources you trust.
+
+### Bitwarden
+
+The `bitwarden` source exports your vault, attachments included, with the
+[Bitwarden CLI](https://bitwarden.com/help/cli/) (`bw`), and restores it into an empty vault. (It was
+[wardn](https://rayvn.ink/wardn)'s, which is now part of valt: backups made with wardn restore with `valt restore`.)
+
+- **The Bitwarden CLI** is needed only for this source, so it is not installed with valt: the first backup offers to
+  install it (`brew install bitwarden-cli`, or on Linux `nix profile add nixpkgs#bitwarden-cli`).
+- **The server** is asked for once, as a setting: choose Bitwarden's US cloud (`https://vault.bitwarden.com`), its EU
+  cloud (`https://vault.bitwarden.eu`), or type your own server's address.
+  A backup records it, and a restore uses it: set `VALT_BITWARDEN_SERVER` to restore to another.
+- **Logging in** asks for your credentials, which are never stored. With a
+  [personal API key](https://bitwarden.com/help/personal-api-key/), only your master password is asked for. Set it in
+  your environment, with your account's email address, which the key does not include:
+
+  ```bash
+  export BW_CLIENTID=user.xxxxxxxx BW_CLIENTSECRET=xxxxxxxx VALT_BITWARDEN_EMAIL=alex@example.com
+  ```
+
+  Unset them to log in with your email address and master password instead.
+- **The unencrypted export** is kept only in memory-backed storage while valt works, never on disk, unless none is
+  available and you agree (see [RAM-backed Temp Storage](#optional-ram-backed-temp-storage)).
+- **Restoring with only Nix**, on Linux:
+
+  ```bash
+  nix shell nixpkgs#bitwarden-cli github:phoggy/valt -c valt restore BACKUP_FILE -i KEY_FILE
+  ```
+
+  On macOS, Nix cannot build the Bitwarden CLI: install it with Homebrew, then run
+  `nix run github:phoggy/valt -- restore BACKUP_FILE -i KEY_FILE`.
+
+### Adding Sources
+
+valt's sources are not a fixed set. Anything whose data matters for recovery can be one: another password manager,
+another authenticator app, notes, documents or settings. A source is a small bash library of functions, called
+*hooks*: one gets its data, another puts it back, and the others describe it and ask its questions. valt does the
+rest. It asks every question first, encrypts and signs, records the source in the backup's manifest, and runs the
+restore. [valt/source](https://rayvn.ink/valt/api/valt-source) describes the hooks.
+
+There are two ways to add a source:
+
+- **In a project of your own.** Create a [rayvn](https://rayvn.ink/rayvn) project with `rayvn new project NAME`, add
+  valt to the dependencies in its `flake.nix`, and run `rayvn new backup-source NAME` in it. That creates
+  `lib/source-NAME.sh` and a test. As created, the source is a working *snapshot source*, for data exported by hand
+  (as 2FAS is), and the template documents each step. Once the project's command is on the PATH, valt finds its
+  sources, whether you installed the project with Homebrew or Nix, or use a checkout. `valt sources` lists them as
+  `PROJECT/NAME`, and `valt backup NAME` backs one up. Publish the project as you would any rayvn project, so that
+  others can install it too. To restore a backup that holds the source's data, the project must be installed: if it
+  isn't, the restore says so before restoring anything.
+- **In valt itself, by pull request.** For data that many people would back up, propose the source for valt: open an
+  issue or a pull request at [github.com/phoggy/valt](https://github.com/phoggy/valt). Make it the same way, with
+  `rayvn new backup-source NAME` in a checkout of valt, which creates `lib/source-NAME.sh` and
+  `test/test-source-NAME.sh`. valt's own sources are installed with valt, so restoring one needs nothing more, and they
+  are named without a project, e.g. `bitwarden`.
+
+Either way, a source runs inside valt while it holds your key's passphrase. Only install projects whose sources you
+trust, and expect a source proposed for valt to be reviewed with that in mind.
+
+### Why Backups Aren't Unattended
+
+valt makes a backup only while you are there to answer it, never on a schedule or with no one present. This is
+deliberate. A backup needs secrets that only you hold:
+
+- **Your key's passphrase.** Every backup is signed with your private key, which only the passphrase unlocks.
+  (Encrypting needs only your public key.)
+- **Your Bitwarden master password**, to unlock the vault for its export. An API key skips the login, but not the
+  unlock.
+- **You, for 2FAS**, whose exports can only be made in the app.
+
+To back up with no one present, those secrets would have to be stored where a scheduled job could read them. That
+place would be the same computer that holds your key file and, most likely, your backups. Anything else running as you
+could then read them too: malware, a compromised tool or plugin, or someone at your unlocked computer. All three of the
+things that keep your files private (see [Best Practices](#best-practices)) would then be on one computer, readable
+without you. Whoever got them would have:
+
+- **your key and its passphrase**, which decrypt *every* backup you have made, including the copies already in cloud
+  storage or on a NAS;
+- **your vault's master password**;
+- **the means to sign backups as you**, so a forged backup would pass as genuine.
+
+A backup made while you are there doesn't have this weakness. The passphrase and master password are typed, used and
+never stored, so a lost or stolen computer, or a copy of its disk, can't open your backups. So valt asks you each time.
+Backing up by hand, say monthly, and whenever you change something important, keeps every backup as safe as your
+passphrase.
+
+## Settings
+
+valt keeps its settings in `~/.config/valt/valt.conf`: the default key, which sources to back up, where backups go,
+and each source's settings. `valt config` lists them, with what each is for, its value and where that comes from:
+
+```bash
+valt config                          # list the settings
+valt config backupDir ~/backups      # change one
+valt config backupSources bitwarden 2fas
+valt config --unset backupDir        # remove one, so that its default (or question) applies
+valt config --edit                   # or edit the file: comments you add are kept
+```
+
+An environment variable overrides a setting, e.g. `VALT_BACKUP_DIR` for `backupDir`: `valt --help`, `valt backup
+--help` and `valt restore --help` list them. Settings are never secrets.
 
 ## Recovery
 
@@ -171,6 +276,12 @@ the three apart, while making sure the right people can still bring them togethe
   way someone else would (see Recovery). It shows that the passphrase still works, the QR code still scans and the
   instructions still make sense, while you can still fix them.
 - **Regenerate the paper key when its information changes** (`valt paper`), and destroy the old copies.
+- **Keep Bitwarden's two-step login recovery code in your vault,** as a secure note, so that every backup of it has the
+  code. If you lose your two-step login device, `valt decrypt BACKUP --extract` gives it, in the vault's export. That
+  writes your whole vault, unencrypted, to the current directory: do it on a computer you trust, and delete the files as
+  soon as you have the code.
+- **Practice a restore, too:** restore a backup into a separate Bitwarden account made for the purpose, using only your
+  paper key and its passphrase, as you would after losing everything.
 
 ## Install with Homebrew
 

@@ -12,19 +12,25 @@
 # archive. A source knows only how to get its own data and how to put it back; valt runs the backup and the restore,
 # asking every question early, so that nothing waits on you halfway through.
 #
-# A source is named with its project, as a library is in `require`: `PROJECT/NAME` (e.g. `wardn/bitwarden`) is the
+# A source is named with its project, as a library is in `require`: `PROJECT/NAME` (e.g. `valt/bitwarden`) is the
 # library `PROJECT/source-NAME`, found as rayvn finds any project, from its command on the PATH. valt's own sources
-# need no project: `2fas` is `valt/2fas`. NAME is lowercase letters and digits. Make one with
-# `rayvn new backup-source NAME` in a rayvn project that depends on valt.
+# need no project: `2fas` is `valt/2fas`. A source that moved to valt keeps working under its old name, e.g.
+# `wardn/bitwarden`, in the backupSources setting and in the backups made with it. NAME is lowercase letters and digits.
+# The set of sources is not fixed: make one with `rayvn new backup-source NAME`, in a rayvn project that depends on
+# valt (in its flake.nix), or in valt itself, to propose it by pull request (see Adding Sources in the README).
 #
 # A source is a set of bash functions, loaded into valt, named `sourceNameHook`, where Name is NAME in whatever case
 # reads best (e.g. `source2FASOpen`): valt matches it to NAME ignoring case. Every hook is required: one with nothing to
 # do says so (`:`, or `return 1` for Lookup), and one that does what valt already knows how to do calls a library
 # function (see Snapshot sources in valt/snapshot).
 #
+#     Requires            Declares the commands it needs that valt does not install, with sourceRequirement (e.g. the
+#                         Bitwarden CLI), or does nothing (`:`). valt checks them all before anything else, offering
+#                         to install any that are missing (see requireCommand in rayvn/dependencies).
 #     Describe            Outputs one line: what it backs up, e.g. 'Bitwarden vault'.
 #     Settings            Declares its settings with sourceSetting. valt asks for any it does not know yet, before
-#                         anything else, and saves them in ~/.config/valt/sources.json. They must never be secrets.
+#                         anything else, and saves them in valt.conf, as NAME:KEY, e.g. bitwarden:server (see 'valt config').
+#                         They must never be secrets.
 #     Open MODE [PART]    MODE is backup or restore; PART is its part of the backup, on restore. Logs in, checks and
 #                         asks; fails to stop the run before anything is written or changed. In a backup, it
 #                         runs before the key's passphrase is asked for, so it must not sign or decrypt.
@@ -38,8 +44,8 @@
 #                         VALUE is in (a setting of kind vault-item); or returns 1 if it does not know.
 #     Close MODE          Logs out and cleans up. Must be safe to call after a failed or partial Open.
 #
-# Hooks tell valt things only with these helpers, never with output for valt to parse: sourceSetting,
-# sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile
+# Hooks tell valt things only with these helpers, never with output for valt to parse: sourceRequirement,
+# sourceSetting, sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile
 # and sourceAssumeYes. Everything else a hook outputs is shown.
 #
 # Collect and Restore run with a spinner after "Collecting" or "Restoring" and what the source backs up, with what they
@@ -55,7 +61,8 @@
 #
 # A backup runs in phases, so that every question is asked early and a failure leaves nothing half done:
 #
-# 1. Each source declares its settings.
+# 1. Each source declares the commands it needs, and valt checks them, offering to install any that are missing; then
+#    each declares its settings.
 # 2. **open**, for every source in turn, under a header of its own: valt asks for any of its settings it does not know
 #    yet, then opens it: logins, checks and questions. Nothing is written yet, and the key is not used.
 # 3. The key's passphrase is asked for, once, now that every source can be backed up.
@@ -85,7 +92,8 @@
 # ◇ Outputs a source's full name, PROJECT/NAME (see Backup sources), from a name as given: PROJECT/NAME, or just NAME.
 #   A NAME is one of valt's own if valt has it, else the one source of that NAME in the rayvn projects found from the
 #   PATH (see listRayvnProjects), or, if given, among the candidates (e.g. the sources in a backup being restored).
-#   Fails if it is not a source name, or if a NAME matches no source, or several. Case does not matter.
+#   Fails if it is not a source name, or if a NAME matches no source, or several. Case does not matter. A source's old
+#   name, from before it moved to valt (e.g. wardn/bitwarden), gives its name now (valt/bitwarden), with a warning.
 #
 # · USAGE
 #
@@ -100,6 +108,10 @@ sourceFullName() {
     if [[ ${name} == */* ]]; then
         [[ ${name} =~ ^[a-z][a-z0-9-]*/[a-z0-9]+$ ]] ||
             fail "not a source name: '${name}' (NAME, or PROJECT/NAME, where NAME is lowercase letters and digits)"
+        if [[ -v _valtMovedSources[${name}] ]]; then
+            warn "source ${name} is now ${_valtMovedSources[${name}]}: name it that, or just ${name#*/}, e.g. in the backupSources setting"
+            name="${_valtMovedSources[${name}]}"
+        fi
         echo "${name}"
         return 0
     fi
@@ -179,12 +191,38 @@ callSourceHook() {
     return ${status}
 }
 
+# ◇ Declares the settings of the sources found (valt's, and those of the rayvn projects found from the PATH) as valt
+#   settings, e.g. bitwarden:server (see valtSourceSettingName and defineSetting in rayvn/config), each described by its
+#   question, under a heading of what its source backs up, so that 'valt config' lists them before they are set. A
+#   source that cannot be loaded is left out.
+
+defineSourceSettings() {
+    local -A projects=()
+    listRayvnProjects projects
+    local -a names=()
+    listSources names valt "${!projects[@]}"
+    local name id other
+    for name in "${names[@]}"; do
+        for other in "${!_sourcePrefixes[@]}"; do
+            [[ ${other#*/} == "${name#*/}" ]] && continue 2 # another source of the same NAME is loaded: not both
+        done
+        ( loadSource "${name}" ) &> /dev/null || continue
+        loadSource "${name}"
+        callSourceHook "${name}" Settings
+    done
+    for id in "${_sourceSettingOrder[@]}"; do
+        name="${id%%$'\t'*}"
+        defineSetting -p valt "${ valtSourceSettingName "${name}" "${id#*$'\t'}"; }" text \
+            "${_sourceSettingQuestions[${id}]}" --section "${ callSourceHook "${name}" Describe; }"
+    done
+}
+
 # ◇ Set the named array to the full names of the sources in the given rayvn projects, in name order.
 #
 # · ARGS
 #
 #   namesRef (arrayRef)  The array to set.
-#   projects...          The projects, e.g. valt and wardn. One that is not installed is left out.
+#   projects...          The projects, e.g. valt and another with sources. One that is not installed is left out.
 
 listSources() {
     local -n _lsNamesRef=$1
@@ -198,6 +236,7 @@ listSources() {
             [[ -f ${_lsFile} ]] || continue
             _lsShort="${_lsFile##*/"${_sourceLibPrefix}"}"
             _lsShort="${_lsShort%.sh}"
+            [[ -v _valtMovedSources[${_lsProject}/${_lsShort}] ]] && continue # an old copy, of a source now in valt
             if [[ ${_lsShort} =~ ^[a-z0-9]+$ ]]; then
                 _lsFound+=("${_lsProject}/${_lsShort}")
             else
@@ -213,7 +252,7 @@ listSources() {
 #
 # · ARGS
 #
-#   project (string)  The project, e.g. wardn.
+#   project (string)  The project, e.g. valt.
 
 sourceProjectInstalled() {
     _sourceProjectHome "$1" > /dev/null
@@ -232,14 +271,48 @@ sourceProjectVersion() {
     gawk -F"'" '/^projectVersion=/ { print $2; exit }' "${home}/rayvn.pkg"
 }
 
-# ◇ For a source's Settings hook: declares a setting (see Backup sources), which valt asks for once and remembers.
-#   Settings name things, and must never be secrets.
+# ◇ For a source's Requires hook: declares a command it needs that valt does not install (see requireCommand in
+#   rayvn/dependencies, which takes the same arguments), e.g. the Bitwarden CLI. valt checks every source's before
+#   anything else, offering to install any that are missing.
 #
 # · ARGS
+#
+#   command (string)      The command, as it is found on the PATH, e.g. bw.
+#   description (string)  What it is, e.g. 'the Bitwarden CLI'.
+#
+# · OPTIONS
+#
+#   --brew FORMULA  The Homebrew formula that installs it.
+#   --nix PACKAGE   The nixpkgs package that installs it.
+#   --nix-os OS     The one OS the nixpkgs package works on: linux or macos (default: both).
+#   --url URL       Where to get it by hand.
+
+sourceRequirement() {
+    _assertInSourceHook sourceRequirement
+    requireCommand "$@" --for "the ${_sourceCurrent#valt/} source"
+}
+
+# ◇ For a source's Settings hook: declares a setting (see Backup sources), which valt asks for once and remembers.
+#   Settings name things, and must never be secrets. With choices, it is asked for with a menu of them, e.g.
+#
+#       sourceSetting server text "Which Bitwarden server is your vault on?" \
+#           --choice https://vault.bitwarden.com 'Bitwarden cloud, US' \
+#           --choice https://vault.bitwarden.eu 'Bitwarden cloud, EU' --other 'Your own server'
+#
+#   Any value can still be set with 'valt config'.
+#
+# · USAGE
+#
+#   sourceSetting key kind question [--choice VALUE DESCRIPTION]... [--other LABEL]
 #
 #   key (string)       The setting's key: letters and digits, starting with a letter, e.g. passwordItem.
 #   kind (string)      'text', or what it names for another source to look up (see Lookup), e.g. 'vault-item'.
 #   question (string)  The question to ask for it.
+#
+# · OPTIONS
+#
+#   --choice VALUE DESCRIPTION  A value to choose from, and what it is. Can be repeated.
+#   --other LABEL               With choices, a last item, e.g. 'Your own server', that asks for a value of your own.
 
 sourceSetting() {
     local key="$1" kind="$2" question="$3"
@@ -247,10 +320,31 @@ sourceSetting() {
     [[ ${key} =~ ^[a-zA-Z][a-zA-Z0-9]*$ ]] || fail "source ${_sourceCurrent}: not a setting key: '${key}'"
     [[ ${kind} =~ ^[a-z][a-z-]*$ ]] || fail "source ${_sourceCurrent}: not a setting kind: '${kind}'"
     [[ -n ${question} ]] || fail "source ${_sourceCurrent}: setting ${key} has no question"
+    shift 3
+    local choices='' other=''
+    while (( $# )); do
+        case $1 in
+            --choice)
+                [[ -n ${2:-} && -n ${3:-} && $2 != *$'\t'* && $2 != *$'\n'* && $3 != *$'\n'* ]] ||
+                    fail "source ${_sourceCurrent}: setting ${key}: --choice needs a VALUE and a DESCRIPTION, each one line"
+                choices+="$2"$'\t'"$3"$'\n'
+                shift 3
+                ;;
+            --other)
+                [[ -n ${2:-} ]] || fail "source ${_sourceCurrent}: setting ${key}: --other needs a LABEL"
+                other="$2"
+                shift 2
+                ;;
+            *) fail "source ${_sourceCurrent}: setting ${key}: unknown option '$1'" ;;
+        esac
+    done
+    [[ -n ${other} && -z ${choices} ]] && fail "source ${_sourceCurrent}: setting ${key}: --other needs --choice"
     local id="${_sourceCurrent}"$'\t'"${key}"
     [[ -v _sourceSettingKinds[${id}] ]] || _sourceSettingOrder+=("${id}")
     _sourceSettingKinds[${id}]="${kind}"
     _sourceSettingQuestions[${id}]="${question}"
+    _sourceSettingChoices[${id}]="${choices}"
+    _sourceSettingOther[${id}]="${other}"
 }
 
 # ◇ Outputs the value of one of the running source's settings (see sourceSetting). Fails if it has none.
@@ -454,6 +548,7 @@ _backupCreate() {
 
     local source
     for source in "${names[@]}"; do loadSource "${source}"; done
+    _sourceEnsureRequirements names
     assertFile "${keyFile}" "private key file"
     _sourceKeyFile="${keyFile}"
     for source in "${names[@]}"; do callSourceHook "${source}" Settings || fail "source ${source}: its settings failed"; done
@@ -510,7 +605,9 @@ _backupCreate() {
     _backupCloseOpened
 }
 
-# ◇ Restore a backup (see Backups): every source in it, or those named.
+# ◇ Restore a backup (see Backups): every source in it, or those named. A source that has moved to valt since the backup
+#   was made (e.g. wardn/bitwarden, now valt/bitwarden) is restored by valt's. The commands the sources need are
+#   checked first, offering to install any that are missing (see the Requires hook).
 #
 # · USAGE
 #
@@ -560,6 +657,7 @@ restoreSourceBackup() {
         fail "could not open" path "${archive}"
     _sourceStopWaiting
     [[ -n ${_backupManifest} ]] || fail "not a valt backup, since it has no manifest:" path "${archive}"
+    _backupRenameMoved "${workDir}"
 
     # Which sources, and is each one's project installed?
 
@@ -592,6 +690,7 @@ restoreSourceBackup() {
         _sourceEntries[${source}]="${entry}"
         _sourceSettingsFromEntry "${source}" "${entry}"
     done
+    _sourceEnsureRequirements names
     _backupOpened=()
     addExitHandler _backupCloseOpened
     for source in "${names[@]}"; do
@@ -619,10 +718,9 @@ restoreSourceBackup() {
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/source' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
 
 _init_valt_source() {
-    require 'valt/archive' 'valt/keys' 'rayvn/prompt' 'rayvn/spinner' 'rayvn/terminal'
+    require 'valt/archive' 'valt/keys' 'rayvn/dependencies' 'rayvn/prompt' 'rayvn/spinner' 'rayvn/terminal'
     declare -gr _sourceLibPrefix='source-'
-    declare -gr _sourceSettingsFileName='sources.json'
-    declare -gra _sourceHooks=(Describe Settings Open Size Collect Restore Note Lookup Close)
+    declare -gra _sourceHooks=(Requires Describe Settings Open Size Collect Restore Note Lookup Close)
 
     declare -gA _sourcePrefixes=()       # full name → hook function prefix, e.g. valt/2fas → source2FAS
     declare -gA _sourceProjectHomes=()   # project → its home
@@ -630,6 +728,8 @@ _init_valt_source() {
     declare -gA _sourceSummaries=()      # full name → its summary
     declare -gA _sourceSettingKinds=()   # NAME, tab, KEY → kind
     declare -gA _sourceSettingQuestions=() # NAME, tab, KEY → question
+    declare -gA _sourceSettingChoices=() # NAME, tab, KEY → a line for each choice: VALUE, tab, DESCRIPTION
+    declare -gA _sourceSettingOther=()   # NAME, tab, KEY → the label of the choice that asks for a value, if any
     declare -gA _sourceSettingValues=()  # NAME, tab, KEY → value
     declare -ga _sourceSettingOrder=()   # NAME, tab, KEY, in the order declared
     declare -g _sourceCurrent=''         # the source whose hook is running
@@ -824,33 +924,61 @@ _sourceHeader() {
 # declared setting's value. Call after their Settings hooks. Args: names...
 
 _sourceAskSettings() {
-    local settingsFile; settingsFile="${ configDirPath -p valt "${_sourceSettingsFileName}"; }"
-    [[ -f ${settingsFile} ]] || echo '{}' > "${settingsFile}" || fail "could not write" path "${settingsFile}"
+    migrateValtSourceSettings
     local -A wanted=()
     local name
     for name in "$@"; do wanted[${name}]=1; done
 
-    local id key value saved changed=0
+    local id key value setting changed=0
     for id in "${_sourceSettingOrder[@]}"; do
         name="${id%%$'\t'*}"
         key="${id#*$'\t'}"
         [[ -v wanted[${name}] ]] || continue
-        value="${ jq -r --arg s "${name}" --arg k "${key}" '.[$s][$k] // empty' "${settingsFile}"; }" ||
-            fail "could not read" path "${settingsFile}"
+        setting="${ valtSourceSettingName "${name}" "${key}"; }"
+        value="${ configValue -p valt "${setting}"; }"
         if [[ -z ${value} ]]; then
-            require 'rayvn/prompt'
-            request "${_sourceSettingQuestions[${id}]}" value false 300 || fail "cancelled: no backup was made"
+            _sourceAskSetting "${id}" value
             [[ -n ${value} ]] || fail "${name}: an answer is needed: ${_sourceSettingQuestions[${id}]}"
-            saved="${ jq --arg s "${name}" --arg k "${key}" --arg v "${value}" '.[$s][$k] = $v' "${settingsFile}"; }" ||
-                fail "could not update" path "${settingsFile}"
-            printf '%s\n' "${saved}" > "${settingsFile}" || fail "could not write" path "${settingsFile}"
+            setConfigValue -p valt "${setting}" "${value}"
             changed=1
         fi
         _sourceSettingValues[${id}]="${value}"
     done
-    (( changed )) && show nl "Saved the answers in" path "${settingsFile}" \
-        glue ", to use next time (edit it to change one)." nl
+    (( changed )) && show nl "Saved the answers in" path "${ configDirPath -p valt "${_valtConfigFileName}"; }" \
+        glue ", to use next time (see" bold "valt config" glue ")." nl
     return 0
+}
+
+# Sets the named var to the answer to a setting's question: chosen from its choices, if it has any (see
+# sourceSetting), else typed. Fails if cancelled. Args: id resultVar
+
+_sourceAskSetting() {
+    local id="$1"
+    local -n _sasResultRef=$2
+    local question="${_sourceSettingQuestions[${id}]}"
+    require 'rayvn/prompt'
+    if [[ -z ${_sourceSettingChoices[${id}]:-} ]]; then
+        request "${question}" _sasResultRef false 300 || fail "cancelled: no backup was made"
+        return 0
+    fi
+    local -a lines=() values=() _sasItems=()
+    mapfile -t lines <<< "${_sourceSettingChoices[${id}]%$'\n'}"
+    local line width=0 _sasIndex
+    for line in "${lines[@]}"; do
+        values+=("${line%%$'\t'*}")
+        (( ${#values[-1]} > width )) && width=${#values[-1]}
+    done
+    for _sasIndex in "${!lines[@]}"; do
+        printf -v line '%-*s  %s' ${width} "${values[_sasIndex]}" "${lines[_sasIndex]#*$'\t'}"
+        _sasItems+=("${line}")
+    done
+    [[ -n ${_sourceSettingOther[${id}]:-} ]] && _sasItems+=("${_sourceSettingOther[${id}]}…")
+    choose "${question}" _sasItems _sasIndex false 0 0 0 300 || fail "cancelled: no backup was made"
+    if (( _sasIndex < ${#values[@]} )); then
+        _sasResultRef="${values[_sasIndex]}"
+    else
+        request "${_sourceSettingOther[${id}]}:" _sasResultRef false 300 || fail "cancelled: no backup was made"
+    fi
 }
 
 # Outputs a source's settings, as for its manifest entry: {KEY: {kind, value}}. Args: name
@@ -900,6 +1028,33 @@ _backupSourceNames() {
         memberOf "${_bsnFull}" _bsnNamesRef || _bsnNamesRef+=("${_bsnFull}")
     done
     (( ${#_bsnNamesRef[@]} )) || fail "no sources given"
+}
+
+# Calls each source's Requires hook, then checks the commands they need (see ensureRequiredCommands), offering to
+# install any that are missing; fails if any still is. Args: namesRef (the sources' full names)
+
+_sourceEnsureRequirements() {
+    local -n _serNamesRef=$1
+    local _serSource # prefixed: a plain name could shadow the caller's array
+    for _serSource in "${_serNamesRef[@]}"; do
+        callSourceHook "${_serSource}" Requires || fail "source ${_serSource}: its requirements failed"
+    done
+    ensureRequiredCommands
+}
+
+# Renames the sources in a backup being restored that have moved to valt (see _valtMovedSources), e.g. wardn/bitwarden:
+# their data, under sources/ in the decrypted backup, and their names in the manifest. Args: workDir
+
+_backupRenameMoved() {
+    local workDir="$1" old new
+    for old in "${!_valtMovedSources[@]}"; do
+        jq -e --arg n "${old}" 'any(.sources[]; .name == $n)' <<< "${_backupManifest}" > /dev/null || continue
+        new="${_valtMovedSources[${old}]}"
+        mkdir -p "${workDir}/sources/${new%/*}" || fail
+        mv "${workDir}/sources/${old}" "${workDir}/sources/${new}" || fail "could not rename source ${old} in the backup"
+        _backupManifest="${ jq -c --arg o "${old}" --arg n "${new}" \
+            '.sources |= map(if .name == $o then .name = $n else . end)' <<< "${_backupManifest}"; }" || fail
+    done
 }
 
 # Closes each source opened (see _backupOpened), in reverse order, once: an exit handler, and called when done.

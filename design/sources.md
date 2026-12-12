@@ -3,6 +3,11 @@
 Status: agreed 2026-11-27; step 4 (valt) written, see Staging. Replaces the unreleased include types (`valt/include`, `valt include ...`), and makes
 wardn a source.
 
+Update 2026-12-10: wardn's `bitwarden` source has since moved into valt, as `valt/bitwarden`, and wardn is retired.
+`wardn/bitwarden` still names it, in `VALT_BACKUP_SOURCES` and in backups made with wardn. Sources also gained a
+Requires hook, declaring the commands they need that valt does not install (such as the Bitwarden CLI), which valt
+offers to install. Below, wardn is as it was when this was written.
+
 ## Why
 
 A backup made for recovery should hold everything needed to recover, in one signed archive, with every prompt (key
@@ -21,9 +26,9 @@ knows only how to get its own data and put it back.
   library `wardn/source-bitwarden`. Just NAME will do when it is valt's own (`2fas` is `valt/2fas`), or else the
   only source of that NAME in the installed projects (`bitwarden` is `wardn/bitwarden`); on restore, the only one in
   the backup.
-- `valt backup` needs at least one source: those named, or else those in `VALT_BACKUP_SOURCES` (separated by spaces,
-  e.g. `2fas wardn/bitwarden`). With neither, it fails and says how to name them. Naming sources replaces the list
-  rather than adding to it.
+- `valt backup` needs at least one source: those named, or else those in the `backupSources` setting (see `valt
+  config`; `VALT_BACKUP_SOURCES` overrides it), e.g. `bitwarden 2fas`. With neither, it asks once and saves the answer,
+  or without a terminal fails and says how to name them. Naming sources replaces the list rather than adding to it.
 - `valt restore` restores every source in the archive, or only those named. A source whose project is not installed
   fails before anything is restored, saying which project to install.
 - `valt sources` shows the sources of the projects named, or else of every rayvn project found from the PATH
@@ -94,7 +99,7 @@ Each acts on the source whose hook is running; valt keeps track of which.
 
 | Helper | In | Does |
 |---|---|---|
-| `sourceSetting KEY KIND QUESTION` | `Settings` | Declares a setting. KIND is e.g. `text` or `vault-item` (see Lookups). valt asks QUESTION the first time, and saves the answer in `~/.config/valt/sources.json`. |
+| `sourceSetting KEY KIND QUESTION` | `Settings` | Declares a setting. KIND is e.g. `text` or `vault-item` (see Lookups). valt asks QUESTION the first time, and saves the answer in valt.conf, as `NAME:KEY`, or `PROJECT/NAME:KEY` for another project's source, e.g. `bitwarden:server` (see `valt config`). |
 | `sourceSettingValue KEY` | any hook after `Settings` | Outputs a setting's value. |
 | `sourceEntry [-n \| -b \| -j] KEY VALUE` | `Collect` | Adds KEY to its manifest entry: a string, or with `-n` a number, `-b` a boolean (`true` or `false`), `-j` JSON. Each is checked, and valt quotes them (`jq --arg`), so a source never writes JSON by hand. Keys that valt sets (`name`, `projectVersion`, `settings`) fail. |
 | `sourceSummary TEXT` | `Collect` | One line to show for it, e.g. "312 items, 4 attachments". |
@@ -232,7 +237,8 @@ check today, made general. A lookup never shows a secret, only where to find it.
   one that runs its sources' checks.
 - Two projects can each have a source of the same NAME. But their hook functions would have the same names, so
   using both in one run fails (rayvn's functions are readonly), naming both.
-- Settings: `~/.config/valt/sources.json`, keyed by `PROJECT/NAME`. Never secrets.
+- Settings: in `~/.config/valt/valt.conf`, in the `sources` array, as `NAME:KEY` for valt's sources, else `PROJECT/NAME:KEY` (valt 0.6 kept them in `sources.json`, moved
+  there when first needed). Never secrets.
 
 Sources are bash code run inside valt, while it holds the key's passphrase, so only install projects you trust. The
 docs should say so.

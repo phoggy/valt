@@ -4,7 +4,8 @@
 
 usage() {
     echo
-    show bold "Public key encryption for files and archives, using" cyan "age" "(see" url "https://github.com/filosottile/age" glue ")."
+    show bold "Public key encryption and signing for files, archives and backups, using" cyan "age" bold "and" cyan "minisign" glue bold "."
+    show bold "Collects your Bitwarden vault, your 2FAS export and more into one backup: see" blue "valt sources" glue bold "."
     echo
     show "Usage:" bold blue "${scriptName}" "COMMAND [OPTIONS]"
     echo
@@ -16,12 +17,13 @@ usage() {
     echo "    encrypt      Encrypt and sign a single file."
     echo "    decrypt      Decrypt a file, or verify and extract a secure archive."
     echo "    archive      Create, verify or extract a signed, encrypted archive of files and directories."
-    echo "    backup       Back up one or more sources (e.g. 2FAS tokens) into one secure archive."
+    echo "    backup       Back up sources, e.g. a Bitwarden vault and 2FAS tokens, into one secure archive."
     echo "    restore      Restore a backup made with 'valt backup'."
     echo "    sources      List the backup sources."
     echo "    verify       Verify a key pair, and optionally files encrypted or archived with it."
     echo "    public-key   Recreate a public key file (.pub) from its private key."
     echo "    default-key  Show or set the default private key file, used when no key is given."
+    echo "    config       Show or change valt's settings: the default key, backup preferences and more."
     echo "    passphrase   Generate random passphrases."
     echo "    password     Generate random passwords."
     echo "    pass-check   Check a password or passphrase: its strength, and whether it is in a known breach."
@@ -42,11 +44,12 @@ main() {
 # After a command succeeds, reminds about the default key's paper key (see remindPaperKey): only the default key, since
 # that is the user's own, while someone recovering files with another's key passes it with -i. Not after the commands
 # that have just made the paper key, or offered to, nor when VALT_NO_PAPER_KEY_REMINDERS is set (as the recover
-# package does), nor without a terminal (e.g. in scripts).
+# package does) or the paperKeyReminders setting is false, nor without a terminal (e.g. in scripts).
 
 remindAfterCommand() {
     local command="$1"
     [[ -n ${VALT_NO_PAPER_KEY_REMINDERS:-} ]] && return 0
+    [[ ${ configValue -p valt paperKeyReminders; } == false ]] && return 0
     [[ -t 0 && -t 1 ]] || [[ -n ${rayvnTest_PaperKeyAnswers:-} ]] || return 0 # only for someone at a terminal
     [[ ${command} == keys || ${command} == paper || ${command} == key-info ]] && return 0
     local keyFile; keyFile="${ defaultValtKeyFile; }"
@@ -58,12 +61,41 @@ remindAfterCommand() {
 init() {
     declare -gA _opts=()
     declare -ga _args=()
-    declare -gAr valtEnvVars=(
-        ['VALT_KEY_FILE']="The default private key file; overrides the 'valt default-key' setting."
-        ['VALT_NO_PAPER_KEY_REMINDERS']="When set, valt does not remind you to print and store your paper key."
-        ['VALT_BACKUP_SOURCES']="The sources 'valt backup' backs up when none is named, separated by spaces, e.g. '2fas wardn/bitwarden'."
-        ['VALT_SNAPSHOT_MAX_AGE']="The age in days after which a backup warns that a kept export, e.g. of 2FAS tokens, is old (default: 90)."
+    declare -ga valtEnvVars=() valtBackupEnvVars=() valtRestoreEnvVars=()
+    configEnvVars -p valt valtEnvVars defaultKeyFile
+    valtEnvVars+=(VALT_NO_PAPER_KEY_REMINDERS "When set, valt does not remind you to print and store your paper key, whatever the 'paperKeyReminders' setting.")
+    configEnvVars -p valt valtBackupEnvVars backupSources backupDir backupName snapshotMaxAge
+    local -a bitwardenApiKey=(
+        BW_CLIENTID "A Bitwarden personal API key's client_id: with it, only the master password is asked for."
+        BW_CLIENTSECRET "That API key's client_secret."
+        VALT_BITWARDEN_EMAIL "The email address of the Bitwarden account an API key (BW_CLIENTID) is for (required with it)."
     )
+    valtBackupEnvVars+=("${bitwardenApiKey[@]}")
+    valtRestoreEnvVars=(
+        VALT_BITWARDEN_SERVER "The Bitwarden server to restore a vault to, instead of the one the backup was made from."
+        "${bitwardenApiKey[@]}"
+    )
+}
+
+# The environment variables sections of the backup and restore commands' help.
+
+backupCmdUsageExtra() { showValtEnvVars valtBackupEnvVars; }
+restoreCmdUsageExtra() { showValtEnvVars valtRestoreEnvVars; }
+
+# Shows an Environment Variables section, of the names and descriptions in turn in the named array. Args: arrayVar
+
+showValtEnvVars() {
+    local -n _sveVarsRef=$1
+    local i column=4
+    for (( i=0; i < ${#_sveVarsRef[@]}; i+=2 )); do
+        (( ${#_sveVarsRef[i]} + 8 > column )) && column=$(( ${#_sveVarsRef[i]} + 8 ))
+    done
+    echo
+    echo "Environment Variables"
+    echo
+    for (( i=0; i < ${#_sveVarsRef[@]}; i+=2 )); do
+        showOption "${_sveVarsRef[i]}" "${_sveVarsRef[i+1]}" ${column}
+    done
 }
 
 SECTION="--+-+-----+-++(-++(---++++(---+( ARGUMENT PARSING )+---)++++---)++-)++-+------+-+--"
@@ -167,13 +199,13 @@ declare -gA cliSpec=(
     #   --identity  The private key file (default: the default key; see 'valt default-key').
     #   --output    For a file, the output file ('-' for standard output; default: FILE without .age). For an archive, the existing directory to extract into (default: the current directory).
     #   --force     Overwrite an existing output file.
-    #   --extract   For an archive made by another program that says how to restore it (e.g. a wardn vault backup), extract its files instead of restoring it.
+    #   --extract   For an archive made by another program that says how to restore it, extract its files instead of restoring it.
     #
     # If a signature file (FILE.minisig2, or FILE.minisig from a key made by valt 0.5 or earlier) is
     # present, it is verified before decrypting and decryption stops if it does not match. A warning
     # is shown if there is no signature, or if minisign is too old to check it. Archives always contain
-    # signatures, which are verified before extracting. An archive made by another program, e.g. a wardn
-    # vault backup, can say what it is and how to restore it: valt then offers to restore it with that
+    # signatures, which are verified before extracting. An archive made by another program can say what it
+    # is and how to restore it: valt then offers to restore it with that
     # program (installed, or with Nix or Homebrew), rather than extracting its files.
     ['decrypt']='decrypt(file --identity|-i:file --output|-o:str --force|-f --extract --help|-h)'
 
@@ -215,14 +247,14 @@ declare -gA cliSpec=(
     ['archive create']='archiveCreate(--identity|-i:file --recipient|-r:str+ --recipient-file|-R:file+ --no-self --name|-n:str --zone|-z:str --user-text|-u:str --output-dir|-o:dir --force|-f --no-mac-metadata --help|-h *)'
 
     # Back up one or more sources into one signed, encrypted secure archive, asking every question first.
-    #   SOURCE...         The sources to back up: PROJECT/NAME (e.g. wardn/bitwarden), or just NAME (e.g. 2fas, or bitwarden) when only one source has it, or valt has it; default: those in VALT_BACKUP_SOURCES. See 'valt sources'.
+    #   SOURCE...         The sources to back up: just NAME (e.g. bitwarden or 2fas) when valt has it, or only one source has it, or else PROJECT/NAME; default: the backupSources setting (see 'valt config'), asked for the first time. See 'valt sources'.
     #   --identity        Your private key file, used to sign and to find your public key (the .pub file next to it); default: the default key (see 'valt default-key').
     #   --recipient       Also encrypt to this recipient (an age public key). Can be repeated.
     #   --recipient-file  Also encrypt to the recipient(s) in this file, e.g. a valt .pub file. Can be repeated.
     #   --no-self         Do not include your own public key as a recipient.
-    #   --name            The backup file name prefix (default: backup).
+    #   --name            The backup file name prefix (default: the backupName setting, else backup).
     #   --zone            The time zone for the timestamp in the backup's name: 'local' (the system time zone), 'UTC', or a name such as 'America/Los_Angeles' (default: local).
-    #   --output-dir      The directory to write the backup to (default: the current directory).
+    #   --output-dir      The directory to write the backup to (default: the backupDir setting, asked for the first time).
     #   --force           Overwrite an existing backup.
     #   --yes             Answer yes to the sources' questions, e.g. whether to take a new export.
     #
@@ -253,7 +285,7 @@ declare -gA cliSpec=(
     #   ARCHIVE       The secure archive (.valt).
     #   --identity    Your private key file (default: the default key; see 'valt default-key').
     #   --output-dir  The existing directory to extract into (default: the current directory).
-    #   --extract     For an archive made by another program that says how to restore it (e.g. a wardn vault backup), extract its files instead of restoring it.
+    #   --extract     For an archive made by another program that says how to restore it, extract its files instead of restoring it.
     ['archive extract']='archiveExtract(file --identity|-i:file --output-dir|-o:dir --extract --help|-h)'
 
     # Generate random passphrases. Passphrases are made of words chosen at random from a list of
@@ -314,9 +346,18 @@ declare -gA cliSpec=(
     #   --clear   Remove the setting, so that the built-in default is used.
     #
     # With no arguments, shows the default key and where it comes from. The default is, in order:
-    # the VALT_KEY_FILE environment variable, the setting made here (stored in valt.conf in the
-    # valt config directory), or NAME.key in the valt config directory, NAME being your user name.
+    # the VALT_KEY_FILE environment variable, the setting made here (the defaultKeyFile setting, see
+    # 'valt config'), or NAME.key in the valt config directory, NAME being your user name.
     ['default-key']='defaultKey(file? --clear --help|-h)'
+
+    # Show valt's settings, kept in valt.conf in the valt config directory, or change one: the default key,
+    # backup preferences, and the backup sources' settings (e.g. bitwarden:server). An environment variable
+    # named for a setting overrides it. Backups ask for the settings they need the first time.
+    #   ARGS...  A setting's NAME, to output its value, or NAME VALUE... to save it (several, for a list; an empty VALUE removes it).
+    #   --unset  Remove the value of the setting NAME, so that its default applies.
+    #   --path   Output the config file's path.
+    #   --edit   Edit the config file.
+    ['config']='config(--unset --path --edit --help|-h *)'
 )
 
 ARGS_PARSER_BEGIN="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 🚫 BEGIN generated code: DO NOT EDIT 🚫 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -347,6 +388,7 @@ parseCommand() {
         *)
             case "$1" in
                 backup) shift; parseBackupArgs "$@"; (( _opts['help'] )) && backupCmdUsage || backupCmd ;;
+                config) shift; parseConfigArgs "$@"; (( _opts['help'] )) && configCmdUsage || configCmd ;;
                 decrypt) shift; parseDecryptArgs "$@"; (( _opts['help'] )) && decryptCmdUsage || decryptCmd ;;
                 default-key) shift; parseDefaultKeyArgs "$@"; (( _opts['help'] )) && defaultKeyCmdUsage || defaultKeyCmd ;;
                 encrypt) shift; parseEncryptArgs "$@"; (( _opts['help'] )) && encryptCmdUsage || encryptCmd ;;
@@ -503,9 +545,8 @@ archiveExtractCmdUsage() {
     showOption "" "default-key')." 33
     showOption "-o, --output-dir OUTPUT-DIR" "The existing directory to extract into (default: the current" 33
     showOption "" "directory)." 33
-    showOption "--extract" "For an archive made by another program that says how to restore it" 33
-    showOption "" "(e.g. a wardn vault backup), extract its files instead of restoring" 33
-    showOption "" "it." 33
+    showOption "--extract" "For an archive made by another program that says how to restore it," 33
+    showOption "" "extract its files instead of restoring it." 33
     showOption "-h, --help" "Print this help message." 33
     declare -F archiveExtractCmdUsageExtra > /dev/null && archiveExtractCmdUsageExtra
     bye "$@"
@@ -590,10 +631,10 @@ backupCmdUsage() {
     show "Usage:" bold blue "valt backup" "[SOURCE...] [-f] [-i IDENTITY] [-n NAME] [--no-self] [-o OUTPUT-DIR]"
     echo "                   [-r RECIPIENT]... [-R RECIPIENT-FILE]... [-y] [-z ZONE]"
     echo
-    showOption "SOURCE..." "The sources to back up: PROJECT/NAME (e.g." 41
-    showOption "" "wardn/bitwarden), or just NAME (e.g. 2fas, or bitwarden)" 41
-    showOption "" "when only one source has it, or valt has it; default: those" 41
-    showOption "" "in VALT_BACKUP_SOURCES. See 'valt sources'." 41
+    showOption "SOURCE..." "The sources to back up: just NAME (e.g. bitwarden or 2fas)" 41
+    showOption "" "when valt has it, or only one source has it, or else" 41
+    showOption "" "PROJECT/NAME; default: the backupSources setting (see 'valt" 41
+    showOption "" "config'), asked for the first time. See 'valt sources'." 41
     showOption "-i, --identity IDENTITY" "Your private key file, used to sign and to find your public" 41
     showOption "" "key (the .pub file next to it); default: the default key" 41
     showOption "" "(see 'valt default-key')." 41
@@ -602,12 +643,13 @@ backupCmdUsage() {
     showOption "-R, --recipient-file RECIPIENT-FILE" "Also encrypt to the recipient(s) in this file, e.g. a valt" 41
     showOption "" ".pub file. Can be repeated." 41
     showOption "--no-self" "Do not include your own public key as a recipient." 41
-    showOption "-n, --name NAME" "The backup file name prefix (default: backup)." 41
+    showOption "-n, --name NAME" "The backup file name prefix (default: the backupName" 41
+    showOption "" "setting, else backup)." 41
     showOption "-z, --zone ZONE" "The time zone for the timestamp in the backup's name:" 41
     showOption "" "'local' (the system time zone), 'UTC', or a name such as" 41
     showOption "" "'America/Los_Angeles' (default: local)." 41
-    showOption "-o, --output-dir OUTPUT-DIR" "The directory to write the backup to (default: the current" 41
-    showOption "" "directory)." 41
+    showOption "-o, --output-dir OUTPUT-DIR" "The directory to write the backup to (default: the" 41
+    showOption "" "backupDir setting, asked for the first time)." 41
     showOption "-f, --force" "Overwrite an existing backup." 41
     showOption "-y, --yes" "Answer yes to the sources' questions, e.g. whether to take" 41
     showOption "" "a new export." 41
@@ -617,6 +659,44 @@ backupCmdUsage() {
     echo "then each one's data is collected into secure temp storage, and the backup is made. Restore it with"
     echo "'valt restore', which 'valt decrypt' offers."
     declare -F backupCmdUsageExtra > /dev/null && backupCmdUsageExtra
+    bye "$@"
+}
+
+parseConfigArgs() {
+    local _prevFailHandler="${_failHandler}"
+    declare -g _failHandler=configCmdUsage
+    while (( $# > 0 )); do
+        case "$1" in
+            --edit) _opts+=(['edit']="1"); shift ;;
+            --edit=*) fail "--edit does not accept a value" ;;
+            --help | -h) _opts+=(['help']="1"); shift ;;
+            --help=*) fail "--help does not accept a value" ;;
+            --path) _opts+=(['path']="1"); shift ;;
+            --path=*) fail "--path does not accept a value" ;;
+            --unset) _opts+=(['unset']="1"); shift ;;
+            --unset=*) fail "--unset does not accept a value" ;;
+            --) shift; _args+=("$@"); break ;;
+            *) _args+=("$1"); shift ;;
+        esac
+    done
+    declare -g _failHandler="${_prevFailHandler}"
+}
+
+configCmdUsage() {
+    echo
+    show bold "Show valt's settings, kept in valt.conf in the valt config directory, or change one: the default"
+    show bold "key, backup preferences, and the backup sources' settings (e.g. bitwarden:server). An environment"
+    show bold "variable named for a setting overrides it. Backups ask for the settings they need the first time."
+    echo
+    show "Usage:" bold blue "valt config" "[ARGS...] [--edit] [--path] [--unset]"
+    echo
+    showOption "ARGS..." "A setting's NAME, to output its value, or NAME VALUE... to save it (several, for a" 16
+    showOption "" "list; an empty VALUE removes it)." 16
+    showOption "--unset" "Remove the value of the setting NAME, so that its default applies." 16
+    showOption "--path" "Output the config file's path." 16
+    showOption "--edit" "Edit the config file." 16
+    showOption "-h, --help" "Print this help message." 16
+    declare -F configCmdUsageExtra > /dev/null && configCmdUsageExtra
     bye "$@"
 }
 
@@ -662,15 +742,15 @@ decryptCmdUsage() {
     showOption "" "without .age). For an archive, the existing directory to extract into" 29
     showOption "" "(default: the current directory)." 29
     showOption "-f, --force" "Overwrite an existing output file." 29
-    showOption "--extract" "For an archive made by another program that says how to restore it" 29
-    showOption "" "(e.g. a wardn vault backup), extract its files instead of restoring it." 29
+    showOption "--extract" "For an archive made by another program that says how to restore it," 29
+    showOption "" "extract its files instead of restoring it." 29
     showOption "-h, --help" "Print this help message." 29
     echo
     echo "If a signature file (FILE.minisig2, or FILE.minisig from a key made by valt 0.5 or earlier) is"
     echo "present, it is verified before decrypting and decryption stops if it does not match. A warning"
     echo "is shown if there is no signature, or if minisign is too old to check it. Archives always contain"
-    echo "signatures, which are verified before extracting. An archive made by another program, e.g. a wardn"
-    echo "vault backup, can say what it is and how to restore it: valt then offers to restore it with that"
+    echo "signatures, which are verified before extracting. An archive made by another program can say what it"
+    echo "is and how to restore it: valt then offers to restore it with that"
     echo "program (installed, or with Nix or Homebrew), rather than extracting its files."
     declare -F decryptCmdUsageExtra > /dev/null && decryptCmdUsageExtra
     bye "$@"
@@ -708,8 +788,8 @@ defaultKeyCmdUsage() {
     showOption "-h, --help" "Print this help message." 16
     echo
     echo "With no arguments, shows the default key and where it comes from. The default is, in order:"
-    echo "the VALT_KEY_FILE environment variable, the setting made here (stored in valt.conf in the"
-    echo "valt config directory), or NAME.key in the valt config directory, NAME being your user name."
+    echo "the VALT_KEY_FILE environment variable, the setting made here (the defaultKeyFile setting, see"
+    echo "'valt config'), or NAME.key in the valt config directory, NAME being your user name."
     declare -F defaultKeyCmdUsageExtra > /dev/null && defaultKeyCmdUsageExtra
     bye "$@"
 }
@@ -1485,27 +1565,57 @@ archiveExtractCmd() {
 
 backupCmd() {
     require 'valt/source'
+    backupWardnVariable VALT_BACKUP_NAME WARDN_BACKUP_PREFIX
+    backupWardnVariable VALT_BACKUP_DIR WARDN_BACKUP_DIR
     local -a sources=("${_args[@]}")
     if (( ! ${#sources[@]} )); then
-        read -r -a sources <<< "${VALT_BACKUP_SOURCES:-}"
-        (( ${#sources[@]} )) || backupCmdUsage "name the sources to back up (see 'valt sources'), or set VALT_BACKUP_SOURCES"
+        configValue -p valt backupSources sources
+        if (( ! ${#sources[@]} )); then
+            [[ -t 0 && -t 1 ]] || backupCmdUsage "name the sources to back up (see 'valt sources'), or set them with 'valt config backupSources'"
+            askSetting -p valt backupSources sources
+        fi
     fi
+    local name="${_opts['name']}" dir="${_opts['output-dir']}"
+    [[ -n ${name} ]] || name="${ configValue -p valt backupName; }"
+    if [[ -z ${dir} ]]; then
+        dir="${ configValue -p valt backupDir; }"
+        if [[ -z ${dir} ]]; then
+            [[ -t 0 && -t 1 ]] || backupCmdUsage "give the directory to write the backup to with -o, or set it with 'valt config backupDir'"
+            askSetting -p valt backupDir dir
+        fi
+    else
+        [[ -d ${dir} ]] || backupCmdUsage "not a directory: ${dir}"
+    fi
+
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
     local -a recipientArgs=()
     addRecipientArgs recipientArgs "${keyFile}" backupCmdUsage
     assertCompatibleRecipients "${recipientArgs[@]}"
 
-    local -a args=(-i "${keyFile}" "${recipientArgs[@]}")
-    [[ -n ${_opts['name']} ]] && args+=(-n "${_opts['name']}")
+    if [[ ! -d ${dir} ]]; then # from the backupDir setting
+        ensureDir "${dir}" || fail "could not create the backup directory" path "${dir}"
+        show "Created" path "${dir}" "for backups"
+    fi
+    local -a args=(-i "${keyFile}" "${recipientArgs[@]}" -n "${name}" -o "${dir}")
     [[ -n ${_opts['zone']} ]] && args+=(-z "${_opts['zone']}")
-    [[ -n ${_opts['output-dir']} ]] && args+=(-o "${_opts['output-dir']}")
     (( _opts['force'] )) && args+=(-f)
     (( _opts['yes'] )) && args+=(-y)
     local backup
     newSourceBackup -b backup "${args[@]}" "${sources[@]}"
     show nl "Created backup" path "${backup}"
     show "Public companion (safe to share):" path "${backup}.pub"
+}
+
+# Sets a backup setting's environment variable from the one wardn named it, if only that is set, with a warning.
+# Args: variable oldVariable
+
+backupWardnVariable() {
+    if [[ -z ${!1:-} && -n ${!2:-} ]]; then
+        warn "$2 is now $1 (or 'valt config'): set that instead"
+        declare -gx "$1=${!2}"
+    fi
+    return 0
 }
 
 restoreCmd() {
@@ -1652,6 +1762,24 @@ verifyCmd() {
             verifySecureArchive "${file}" -i "${keyFile}" || fail
             show "Signatures verified for" path "${file}" "${successCheckMark}"
         done
+    fi
+}
+
+configCmd() {
+    migrateValtSourceSettings
+    if (( _opts['path'] )); then
+        configCommand -p valt --path
+    elif (( _opts['edit'] )); then
+        configCommand -p valt --edit
+    elif (( _opts['unset'] )); then
+        (( ${#_args[@]} == 1 )) || configCmdUsage "--unset needs one setting NAME"
+        configCommand -p valt --unset "${_args[0]}"
+    else
+        if (( ! ${#_args[@]} )); then # listing them: the sources' settings too, set or not
+            require 'valt/source'
+            defineSourceSettings
+        fi
+        configCommand -p valt "${_args[@]}"
     fi
 }
 

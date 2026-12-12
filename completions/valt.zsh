@@ -32,6 +32,7 @@ _valt() {
         command)
             local -a commands=(
                 'backup:Back up one or more sources into one signed, encrypted secure archive, asking every question first.'
+                'config:Show valt'\''s settings, kept in valt.conf in the valt config directory, or change one: the default key,'
                 'decrypt:Decrypt an encrypted file, or verify and extract a secure archive (.valt). You will be prompted'
                 'default-key:Show or set the default private key file, used by any command when no key is given.'
                 'encrypt:Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig2). Your own'
@@ -83,7 +84,7 @@ _valt() {
                                     ;;
                                 extract)
                                     _arguments \
-                                    '(--extract)'--extract'[For an archive made by another program that says how to restore it (e.g. a wardn vault backup), extract its files instead of restoring it.]' \
+                                    '(--extract)'--extract'[For an archive made by another program that says how to restore it, extract its files instead of restoring it.]' \
                                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                                     '(--identity -i)'{--identity,-i}'[Your private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
                                     '(--output-dir -o)'{--output-dir,-o}'[The existing directory to extract into (default: the current directory).]:output-dir:_files -/' \
@@ -104,18 +105,26 @@ _valt() {
                     '(--force -f)'{--force,-f}'[Overwrite an existing backup.]' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--identity -i)'{--identity,-i}'[Your private key file, used to sign and to find your public key (the .pub file next to it); default: the default key (see '\''valt default-key'\'').]:identity:_files' \
-                    '(--name -n)'{--name,-n}'[The backup file name prefix (default: backup).]:name:' \
+                    '(--name -n)'{--name,-n}'[The backup file name prefix (default: the backupName setting, else backup).]:name:' \
                     '(--no-self)'--no-self'[Do not include your own public key as a recipient.]' \
-                    '(--output-dir -o)'{--output-dir,-o}'[The directory to write the backup to (default: the current directory).]:output-dir:_files -/' \
+                    '(--output-dir -o)'{--output-dir,-o}'[The directory to write the backup to (default: the backupDir setting, asked for the first time).]:output-dir:_files -/' \
                     '*'{--recipient,-r}'[Also encrypt to this recipient (an age public key). Can be repeated.]:recipient:' \
                     '*'{--recipient-file,-R}'[Also encrypt to the recipient(s) in this file, e.g. a valt .pub file. Can be repeated.]:recipient-file:_files' \
                     '(--yes -y)'{--yes,-y}'[Answer yes to the sources'\'' questions, e.g. whether to take a new export.]' \
                     '(--zone -z)'{--zone,-z}'[The time zone for the timestamp in the backup'\''s name: '\''local'\'' (the system time zone), '\''UTC'\'', or a name such as '\''America/Los_Angeles'\'' (default: local).]:zone:' \
                     '*:SOURCE...:'
                     ;;
+                config)
+                    _arguments \
+                    '(--edit)'--edit'[Edit the config file.]' \
+                    '(--help -h)'{--help,-h}'[Print this help message.]' \
+                    '(--path)'--path'[Output the config file'\''s path.]' \
+                    '(--unset)'--unset'[Remove the value of the setting NAME, so that its default applies.]' \
+                    '*:ARGS...:'
+                    ;;
                 decrypt)
                     _arguments \
-                    '(--extract)'--extract'[For an archive made by another program that says how to restore it (e.g. a wardn vault backup), extract its files instead of restoring it.]' \
+                    '(--extract)'--extract'[For an archive made by another program that says how to restore it, extract its files instead of restoring it.]' \
                     '(--force -f)'{--force,-f}'[Overwrite an existing output file.]' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--identity -i)'{--identity,-i}'[The private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \

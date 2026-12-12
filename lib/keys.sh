@@ -651,60 +651,41 @@ valtReleaseTag() {
     return 0
 }
 
-# ◇ Output the path of the default valt private key file, used when no key is specified: VALT_KEY_FILE if set, else the
-#   defaultKeyFile setting in valt.conf in the valt config directory (see setDefaultValtKeyFile), else NAME.key in the
-#   valt config directory, NAME being the default key name (see defaultValtKeyName), or valt if there is none.
+# ◇ Output the path of the default valt private key file, used when no key is specified: the defaultKeyFile setting
+#   (see 'valt config'): VALT_KEY_FILE if set, else defaultKeyFile in valt.conf in the valt config directory (see
+#   setDefaultValtKeyFile), else NAME.key in the valt config directory, NAME being the default key name (see
+#   defaultValtKeyName in valt/settings), or valt if there is none.
 
 defaultValtKeyFile() {
-    local keyFile source
-    _resolveDefaultValtKeyFile keyFile source
-    echo "${keyFile}"
+    configValue -p valt defaultKeyFile
 }
 
-# ◇ Output the name for a new key when none is given: the user name, so that keys (above all public keys, which are
-#   shared) are told apart by whose they are, e.g. alex.key and alex.pub. Outputs nothing, and fails, if the user
-#   name is a generic one, such as root, admin or ubuntu, or not usable as a file name.
-
-defaultValtKeyName() {
-    local name="${USER:-}"
-    case ${name,,} in
-        '' | root | admin | administrator | user | guest | ubuntu | debian | centos | fedora | ec2-user | pi | vagrant) return 1 ;;
-    esac
-    [[ ${name} =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || return 1
-    echo "${name}"
-}
-
-# ◇ Output where the default valt private key file comes from: 'VALT_KEY_FILE', the path of the valt.conf file that
-#   sets it, or 'built-in'.
+# ◇ Output where the default valt private key file comes from (see defaultValtKeyFile): 'VALT_KEY_FILE', the path of
+#   the valt.conf file that sets it, or 'built-in'.
 
 defaultValtKeyFileSource() {
-    local keyFile source
-    _resolveDefaultValtKeyFile keyFile source
-    echo "${source}"
+    case ${ configValueSource -p valt defaultKeyFile; } in
+        env) echo 'VALT_KEY_FILE' ;;
+        file) configDirPath -p valt "${_valtConfigFileName}" ;;
+        *) echo 'built-in' ;;
+    esac
 }
 
-# ◇ Set the default valt private key file in valt.conf in the valt config directory, or remove the setting.
+# ◇ Set the default valt private key file, the defaultKeyFile setting in valt.conf in the valt config directory (see
+#   'valt config'), or remove the setting. Fails if the file is not a valt private key.
 #
 # · ARGS
 #
 #   [keyFile] (file)  The valt private key file to use by default; omit to remove the setting.
 
 setDefaultValtKeyFile() {
-    local configFile; configFile="${ configDirPath -p valt "${_valtConfigFileName}"; }"
-    local keyFile=''
     if [[ -n ${1:-} ]]; then
         _assertValtKey "$1"
+        local keyFile
         setFileVar keyFile "$1" "key file"
-        [[ ${keyFile} == *"'"* || ${keyFile} == *$'\n'* ]] && fail "key file path must not contain a quote or newline:" path "${keyFile}"
-    fi
-
-    local -a lines=()
-    [[ -f "${configFile}" ]] && mapfile -t lines < <(grep -v '^defaultKeyFile=' "${configFile}")
-    [[ -n ${keyFile} ]] && lines+=("defaultKeyFile='${keyFile}'")
-    if (( ${#lines[@]} )); then
-        printf '%s\n' "${lines[@]}" > "${configFile}" || fail "could not write" path "${configFile}"
+        setConfigValue -p valt defaultKeyFile "${keyFile}"
     else
-        rm -f "${configFile}"
+        unsetConfigValue -p valt defaultKeyFile
     fi
 }
 
@@ -730,8 +711,7 @@ prepareValtKey() {
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/keys' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
 
 _init_valt_keys() {
-    require 'valt/encrypt' 'valt/decrypt'  'valt/sign' 'rayvn/config'
-    declare -gr _valtConfigFileName='valt.conf'
+    require 'valt/settings' 'valt/encrypt' 'valt/decrypt'  'valt/sign' 'rayvn/config'
 
     declare -grx valtProjectUrl='https://github.com/phoggy/valt'
     declare -grx valtGuideUrl='https://rayvn.ink/valt/guide/' # written by writeKeyInfoGuide, via valt's pages hook
@@ -958,30 +938,6 @@ _prepareKey() {
         (( _attempt < 3 )) && show warning "Incorrect passphrase; try again."
     done
     fail "incorrect passphrase for" path "${_path}"
-}
-
-# Set the named vars to the default key file and where it comes from (see defaultValtKeyFile).
-
-_resolveDefaultValtKeyFile() {
-    local -n _rdkFileRef=$1
-    local -n _rdkSourceRef=$2
-    if [[ -n ${VALT_KEY_FILE:-} ]]; then
-        _rdkFileRef="${VALT_KEY_FILE}"
-        _rdkSourceRef='VALT_KEY_FILE'
-        return 0
-    fi
-    local configDir; configDir="${ configDirPath -p valt; }"
-    local configFile="${configDir}/${_valtConfigFileName}"
-    if [[ -f "${configFile}" ]]; then
-        local configured; configured="${ ( sourceConfigFile "${configFile}"; echo "${defaultKeyFile:-}" ) 2> /dev/null; }"
-        if [[ -n ${configured} ]]; then
-            _rdkFileRef="${configured}"
-            _rdkSourceRef="${configFile}"
-            return 0
-        fi
-    fi
-    _rdkFileRef="${configDir}/${ defaultValtKeyName || echo valt; }.${valtPrivateKeySuffix}"
-    _rdkSourceRef='built-in'
 }
 
 _assertValtKey() {

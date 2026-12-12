@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 projectName='valt'
-projectDescription='Public key encryption for files and archives, using age and minisign. Built with rayvn.'
+projectDescription='Public key encryption for files, archives and backups, using age and minisign. Built with rayvn.'
 projectVersion='0.6.1+'
 projectReleaseDate=''
 docsWorktree='../valt-pages'

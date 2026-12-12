@@ -15,11 +15,13 @@ main() {
     testBackup2fasKeepsStored
     testCollectFailureClosesAndWritesNothing
     testOpenFailureWritesNothing
+    testMissingRequirementStopsBackup
     testReservedEntryKeyFails
     testRestoreNamedSource
     testRestoreNotABackup
     testRestoreNeedsProject
     testBadSourceNames
+    testBadSettingChoices
     testOlderExportKept
     testSourceMissingHook
     testSameNameSources
@@ -51,8 +53,8 @@ init() {
     makeSourceProject
 }
 
-# Makes a throwaway rayvn project, srcproj, with a live source, thing, that logs each hook it runs to THING_LOG, and
-# fails the hook named by THING_FAIL; and puts its command on the PATH.
+# Makes a throwaway rayvn project, srcproj, with a live source, thing, that logs each hook it runs to THING_LOG, fails
+# the hook named by THING_FAIL, and requires the command named by THING_REQUIRES; and puts its command on the PATH.
 
 makeSourceProject() {
     declare -g srcRoot; srcRoot="${ makeTempDir; }/srcproj"
@@ -62,6 +64,10 @@ makeSourceProject() {
     cat > "${srcRoot}/lib/source-thing.sh" << 'EOF'
 #!/usr/bin/env bash
 _thingLog() { [[ -n ${THING_LOG:-} ]] && echo "$*" >> "${THING_LOG}"; [[ ${THING_FAIL:-} != "${1%% *}" ]]; }
+sourceThingRequires() {
+    [[ -n ${THING_REQUIRES:-} ]] && sourceRequirement "${THING_REQUIRES}" 'the thing tool' --url https://example.com/thing
+    return 0
+}
 sourceThingDescribe() { echo "Things"; }
 sourceThingSettings() { sourceSetting label text "Which label?"; }
 sourceThingOpen()     { _thingLog open "$@"; }
@@ -109,7 +115,8 @@ newHome() {
     _nhRef="${ makeTempDir; }"
     mkdir -p "${_nhRef}/Downloads" "${_nhRef}/.config/valt"
     echo '{"valt/2fas": {"passwordItem": "2FAS export"}, "srcproj/thing": {"label": "blue"}}' \
-        > "${_nhRef}/.config/valt/sources.json"
+        > "${_nhRef}/.config/valt/sources.json" # as valt 0.6 kept them, moved into valt.conf when first needed
+    printf '%s\n' "backupDir='${_nhRef}/backups'" > "${_nhRef}/.config/valt/valt.conf"
 }
 
 # Runs valt with HOME as given, in UTC (so that file names are predictable), without a terminal.
@@ -308,6 +315,23 @@ testOpenFailureWritesNothing() {
         fail "a failed open must fail the backup"
     assertContains "source srcproj/thing: could not open it" "${ stripAnsi "${output}"; }"
     assertEqual $'open backup\nclose backup' "${ cat "${log}"; }" "closed, even after a failed open"
+    [[ -z ${ find "${dir}" -type f; } ]] || fail "nothing must be written"
+}
+
+# A source's missing command stops the backup before anything is asked or opened, saying where to get it. Without a
+# Homebrew formula or Nix package for it, nothing is offered to install it.
+
+testMissingRequirementStopsBackup() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local log="${home}/thing.log"
+    local output
+    output="${ THING_LOG="${log}" THING_REQUIRES=rvnosuchtool valtIn "${home}" backup srcproj/thing -i "${keyFile}" \
+        -o "${dir}" 2>&1; }" && fail "a missing command must fail the backup"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "the thing tool (rvnosuchtool) is not installed, but the srcproj/thing source needs it" "${output}"
+    assertContains "https://example.com/thing" "${output}" "it must say where to get it"
+    [[ ! -e ${log} ]] || fail "nothing must be opened: ${ cat "${log}"; }"
     [[ -z ${ find "${dir}" -type f; } ]] || fail "nothing must be written"
 }
 
@@ -519,6 +543,26 @@ testSnapshotAge() {
     assertEqual '5 hours old' "${ _snapshotAge $(( EPOCHSECONDS - 5 * 3600 )); }"
     assertEqual '1 minute old' "${ _snapshotAge $(( EPOCHSECONDS - 60 )); }"
     assertEqual '0 minutes old' "${ _snapshotAge ${EPOCHSECONDS}; }"
+}
+
+# A setting's choices must each have a value and a description, and --other needs a label and choices
+
+testBadSettingChoices() {
+    local -a bad=(
+        '--choice onlyvalue'
+        '--choice value ""'
+        '--other'
+        '--other "Your own"'
+        '--choice a "An a" --bogus'
+    )
+    local options
+    for options in "${bad[@]}"; do
+        ( _sourceCurrent=srcproj/thing; eval "sourceSetting label text 'Which label?' ${options}" ) 2> /dev/null &&
+            fail "sourceSetting must refuse: ${options}"
+    done
+    ( _sourceCurrent=srcproj/thing; sourceSetting label text 'Which label?' --choice a 'An a' --other 'Mine' ) ||
+        fail "sourceSetting must take choices"
+    return 0
 }
 
 source rayvn.up 'rayvn/test' 'valt/keys' 'valt/decrypt' 'valt/sign' 'valt/archive' 'valt/source' 'valt/snapshot'

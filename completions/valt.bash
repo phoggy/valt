@@ -27,7 +27,7 @@ __valtComplete() {
     fi
 
     if (( cword == 1 )); then
-        COMPREPLY=($(compgen -W "backup decrypt default-key encrypt key-info keys paper pass-check passphrase password public-key restore sources verify archive -v --version -h --help" -- "${cur}"))
+        COMPREPLY=($(compgen -W "backup config decrypt default-key encrypt key-info keys paper pass-check passphrase password public-key restore sources verify archive -v --version -h --help" -- "${cur}"))
         return
     fi
 
@@ -76,6 +76,10 @@ __valtComplete() {
                         --output-dir|-o) COMPREPLY=($(compgen -d -- "${cur}")); return ;;
                         --recipient-file|-R) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                     esac
+                    local _relIdx=$(( cword - 2 ))
+                    ;;
+                config)
+                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--edit --help --path --unset -h" -- "${cur}")); return; }
                     local _relIdx=$(( cword - 2 ))
                     ;;
                 decrypt)

@@ -47,7 +47,7 @@ testLoads() {
 testBackupAndRestore() {
     local home; home="${ makeTempDir; }"
     mkdir -p "${home}/Downloads" "${home}/.config/valt" || fail
-    echo '{"${projectName}/${newName}": {"passwordItem": "an item"}}' > "${home}/.config/valt/sources.json" || fail
+    echo "declare -A sources=([${projectName}/${newName}:passwordItem]='an item')" > "${home}/.config/valt/valt.conf" || fail
     echo 'exported data' > "${home}/Downloads/${newName}-export-1" || fail # TODO: an export, named as Find expects
     local dir; dir="${ makeTempDir; }"
     local output; output="${ valtIn "${home}" backup ${projectName}/${newName} -y -i "${keyFile}" -o "${dir}" 2>&1; }" ||

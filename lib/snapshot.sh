@@ -17,7 +17,7 @@
 #   then its path. For the newest one, it asks whether to take it; if that is no newer than the stored copy, it asks
 #   instead whether to delete what it found, and does so then. It fails if there is neither an export taken nor a copy
 #   in the store, saying how to make one (the source gives snapshotOpen that text), and warns about a copy older than
-#   VALT_SNAPSHOT_MAX_AGE days (90 if not set). Then, once your key's passphrase has been asked for, snapshotCollect
+#   snapshotMaxAge days (a setting, 90 if not set; see 'valt config'). Then, once your key's passphrase has been asked for, snapshotCollect
 #   encrypts a taken export to your key, signs it, checks that it decrypts to the export, deletes every export found and
 #   the older copy in the store, and adds the copy to the backup.
 # - On restore, snapshotRestore saves it, still encrypted, into the restore's directory for the source (see
@@ -189,12 +189,12 @@ _init_valt_snapshot() {
     declare -gA _snapshotTaken=() _snapshotTakenEpoch=() _snapshotFound=() # by source, from Open for Collect
 }
 
-# Outputs the number of days after which a stored export is old enough to warn about: VALT_SNAPSHOT_MAX_AGE, if set,
-# else 90. Fails if it is set to anything but a whole number of days.
+# Outputs the number of days after which a stored export is old enough to warn about: the snapshotMaxAge setting
+# (VALT_SNAPSHOT_MAX_AGE overrides it), else 90. Fails if it is anything but a whole number of days.
 
 _snapshotMaxAge() {
-    local days="${VALT_SNAPSHOT_MAX_AGE:-90}"
-    [[ ${days} =~ ^[0-9]+$ ]] || fail "VALT_SNAPSHOT_MAX_AGE must be a number of days, not" bold "'${days}'" glue error "."
+    local days; days="${ configValue -p valt snapshotMaxAge; }"
+    [[ ${days} =~ ^[0-9]+$ ]] || fail "snapshotMaxAge (or VALT_SNAPSHOT_MAX_AGE) must be a number of days, not" bold "'${days}'" glue error "."
     echo $(( 10#${days} ))
 }
 

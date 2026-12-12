@@ -13,6 +13,14 @@
 #
 # Use via: valt backup ${projectName}/${newName}
 
+# ◇ The ${newName} source's Requires hook: declares each command it needs that valt does not install, with
+#   sourceRequirement, e.g. sourceRequirement mytool 'the MyTool CLI' --brew mytool --nix mytool --url URL. valt
+#   offers to install any that are missing. With none, make it ':'.
+
+source${newNameInitialCap}Requires() {
+    :
+}
+
 # ◇ The ${newName} source's Describe hook: what it backs up, in one line.
 
 source${newNameInitialCap}Describe() {
@@ -20,7 +28,8 @@ source${newNameInitialCap}Describe() {
 }
 
 # ◇ The ${newName} source's Settings hook: declares each setting with sourceSetting, which valt asks for once and
-#   remembers. Settings name things, and must never be secrets. With none, make it ':'.
+#   remembers. Settings name things, and must never be secrets. Give --choice VALUE DESCRIPTION for each likely value
+#   to ask with a menu, and --other LABEL to allow one of your own too. With none, make it ':'.
 
 source${newNameInitialCap}Settings() {
     sourceSetting passwordItem vault-item "Which password manager item holds the ${newName} export password?"

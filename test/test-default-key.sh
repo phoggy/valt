@@ -69,7 +69,7 @@ testSetAndClear() {
     newTestHome
     local output; output="${ valtInTestHome default-key "${keyFile}"; }"
     assertContains "Default key set to" "${output}"
-    assertInFile "defaultKeyFile='${keyFile}'" "${testHome}/.config/valt/valt.conf"
+    assertInFile "defaultKeyFile=${keyFile}" "${testHome}/.config/valt/valt.conf"
     output="${ valtInTestHome default-key; }"
     assertContains "${keyFile} (from ~/.config/valt/valt.conf)" "${output}"
 
@@ -126,7 +126,7 @@ testFirstKeyBecomesDefault() {
     local output; output="${ valtInTestHome keys -n new -o "${dir}" --no-advice --no-verify --no-pdf; }"
     assertEqual 0 $? "keys must succeed: ${output}"
     assertContains "Default key set to" "${output}"
-    assertInFile "defaultKeyFile='${dir}/new.key'" "${testHome}/.config/valt/valt.conf"
+    assertInFile "defaultKeyFile=${dir}/new.key" "${testHome}/.config/valt/valt.conf"
 }
 
 # Once there is a default key, not on a terminal, 'valt keys' only suggests making the new key the default.
@@ -168,7 +168,7 @@ testKeysDefaultOption() {
     local output; output="${ valtInTestHome keys -n new -o "${dir}" -q --no-pdf -d; }"
     assertEqual 0 $? "keys -d must succeed: ${output}"
     assertContains "Default key set to" "${output}"
-    assertInFile "defaultKeyFile='${dir}/new.key'" "${testHome}/.config/valt/valt.conf"
+    assertInFile "defaultKeyFile=${dir}/new.key" "${testHome}/.config/valt/valt.conf"
 }
 
 testKeysAlreadyDefault() {
@@ -202,7 +202,7 @@ testKeysQuickWithDefault() {
     dir="${ cd "${dir}" && pwd -P; }"
     local output; output="${ valtInTestHome keys -n new -o "${dir}" -q -d --no-pdf; }"
     assertEqual 0 $? "keys -q -d must succeed: ${output}"
-    assertInFile "defaultKeyFile='${dir}/new.key'" "${testHome}/.config/valt/valt.conf"
+    assertInFile "defaultKeyFile=${dir}/new.key" "${testHome}/.config/valt/valt.conf"
 }
 
 declare -gx USER='alex' # so that the default key is alex.key

@@ -6,6 +6,12 @@
 # Use via: valt backup 2fas
 #@internal
 
+# ◇ The 2fas source's Requires hook: nothing beyond valt.
+
+source2FASRequires() {
+    :
+}
+
 # ◇ The 2fas source's Describe hook: what it backs up.
 
 source2FASDescribe() {
