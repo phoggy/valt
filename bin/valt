@@ -356,7 +356,7 @@ declare -gA cliSpec=(
     #   ARGS...  A setting's NAME, to output its value, or NAME VALUE... to save it (several, for a list; an empty VALUE removes it).
     #   --unset  Remove the value of the setting NAME, so that its default applies.
     #   --path   Output the config file's path.
-    #   --edit   Edit the config file.
+    #   --edit   Open the config file in your editor ($VISUAL, else $EDITOR, else vi), adding a comment describing each setting that has none.
     ['config']='config(--unset --path --edit --help|-h *)'
 )
 
@@ -694,7 +694,8 @@ configCmdUsage() {
     showOption "" "list; an empty VALUE removes it)." 16
     showOption "--unset" "Remove the value of the setting NAME, so that its default applies." 16
     showOption "--path" "Output the config file's path." 16
-    showOption "--edit" "Edit the config file." 16
+    showOption "--edit" "Open the config file in your editor (\$VISUAL, else \$EDITOR, else vi), adding a" 16
+    showOption "" "comment describing each setting that has none." 16
     showOption "-h, --help" "Print this help message." 16
     declare -F configCmdUsageExtra > /dev/null && configCmdUsageExtra
     bye "$@"
