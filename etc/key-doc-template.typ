@@ -151,7 +151,8 @@
   image(generated.logo, height: 1.12in),
   stack(
     spacing: 0.2in,
-    text(size: 39pt, weight: "bold", fill: headingColor, tracking: -0.5pt, "Paper Key"),
+    // Pulled left by the P's side bearing, which at this size is wide enough to set the title in from the line below
+    text(size: 39pt, weight: "bold", fill: headingColor, tracking: -0.5pt, h(-0.056em) + "Paper Key"),
     text(size: 12pt, fill: rgb("#555555"))[
       #data.author's key file #text(font: codeFont, size: 11pt, generated.keyFile), made #generated.date
     ],

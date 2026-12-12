@@ -83,15 +83,20 @@ remindPaperKey() {
     local key; key="${ tildePath "${keyFile}"; }"
     local command; command="${ paperKeyCommand "${keyFile}"; }"
 
+    local -a warning=()
     if [[ ! -f "${paperKeyFile}" ]]; then
-        warn "No paper key backup exists for" bold "${key}" glue "; generate one with" bold blue "${command}"
+        warning=("No paper key backup exists for" bold "${key}" glue "; generate one with" bold blue "${command}")
     elif [[ "${keyFile}" -nt "${paperKeyFile}" ]]; then
-        warn "The paper key for" bold "${key}" "is older than the key; regenerate it with" bold blue "${command}"
+        warning=("The paper key for" bold "${key}" "is older than the key; regenerate it with" bold blue "${command}")
     elif [[ "${keyInfoFile}" -nt "${paperKeyFile}" ]]; then
-        warn "Your key info has changed since the paper key for" bold "${key}" "was generated; regenerate it with" \
-             bold blue "${command}"
+        warning=("Your key info has changed since the paper key for" bold "${key}" "was generated; regenerate it with"
+                 bold blue "${command}")
     elif [[ -n ${rayvnTest_PaperKeyAnswers:-} ]] || [[ -t 0 && -t 1 ]]; then
         _askAboutPaperKey "${paperKeyFile}" "${keyFile}"
+    fi
+    if (( ${#warning[@]} )); then
+        echo >&2 # apart from the command's output, which it follows
+        warn "${warning[@]}"
     fi
     return 0
 }
