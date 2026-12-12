@@ -538,7 +538,8 @@ Usage: valt config [ARGS...] [--edit] [--path] [--unset]
                 list; an empty VALUE removes it).
     --unset     Remove the value of the setting NAME, so that its default applies.
     --path      Output the config file's path.
-    --edit      Edit the config file.
+    --edit      Open the config file in your editor ($VISUAL, else $EDITOR, else vi), adding a
+                comment describing each setting that has none.
     -h, --help  Print this help message.
 ```
 
