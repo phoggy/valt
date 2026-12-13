@@ -3,7 +3,6 @@ description: Public key encryption for files, archives and backups, using age an
 theme: just-the-docs
 favicon_ico: "/assets/images/favicon.ico"
 color_scheme: dark
-attribution: 'favicon by <a href="https://www.flaticon.com/free-icons/crow" title="flaticons">Imogen.Oh</a>'
 url: https://rayvn.ink
 baseurl: /valt
 

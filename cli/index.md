@@ -426,7 +426,7 @@ Usage: valt archive extract ARCHIVE [--extract] [-i IDENTITY] [-o OUTPUT-DIR]
 ## Backups
 
 A backup (`.valt`) is a secure archive of one or more *sources*, each a kind of data that matters for recovery, such
-as 2FAS authenticator tokens or, with [wardn](/wardn), a Bitwarden vault. Every source asks its questions, logs in and
+as a Bitwarden vault or 2FAS authenticator tokens. Every source asks its questions, logs in and
 checks what it needs before anything is written, and the passphrase is asked for once. See
 [Backups](/valt/#backups).
 

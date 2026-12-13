@@ -227,4 +227,4 @@ functions are not meant to be called from your scripts, and may change in any re
 ## Related Projects
 
 - [rayvn](/rayvn) — the shared library framework valt is built on
-- [wardn](/wardn) — formerly valt's companion for Bitwarden vault backups, now part of valt (see [Backups](#backups))
+- [wardn](https://github.com/phoggy/wardn) — formerly valt's companion for Bitwarden vault backups, now part of valt (see [Backups](#backups))
