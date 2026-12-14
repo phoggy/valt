@@ -14,4 +14,4 @@ pagesHook='bin/valt-pages-hook' # adds the guide to keys and passphrases (see wr
 declare -A nixBrewMap=([phraze]='rayvn-central/tap/phraze' [gnused]='gnu-sed')
 declare -a nixBrewExclude=(curl openssl gnugrep coreutils gnutar xz)
 declare -A nixBinaryMap=([gnused]='gsed')
-declare -A nixPkgTapOverrides=([typstPkg]='typst') # typstPkg: typst's release binary (see flake.nix)
+declare -A nixPkgTapOverrides=([typstPkg]='typst' [minisignPkg]='minisign') # built or fetched in flake.nix, but Homebrew's own are used
