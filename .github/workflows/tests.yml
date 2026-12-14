@@ -1,4 +1,5 @@
-# Runs the tests of rayvn, valt and wardn on Linux and macOS (defined in rayvn) with this repo at the commit being tested.
+# Runs the tests of valt, with this repo at the commit being tested: with rayvn's main on Linux and macOS (defined in
+# rayvn), and with the rayvn in flake.lock.
 
 name: Tests
 
@@ -11,3 +12,33 @@ on:
 jobs:
   tests:
     uses: phoggy/rayvn/.github/workflows/tests.yml@main
+
+  # What Nix installs from main (e.g. nix run github:phoggy/valt) is valt with the rayvn in flake.lock, which can lack
+  # something that rayvn's main has. If only this fails, update the lock: nix flake update rayvn
+  locked:
+    name: locked rayvn
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out valt
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+
+      - name: Run the installed commands
+        run: |
+          nix run . -- sources
+          nix run .#recover -- sources
+
+      - name: Run the tests
+        env:
+          rayvnTest_NonInteractive: 1
+        run: nix develop -c bash -c 'rayvn --version && rayvn test valt'
+
+      - name: Upload the test logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-locked-rayvn
+          path: ~/.config/rayvn/tests/
