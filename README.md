@@ -3,6 +3,8 @@
   <img src="etc/valt-logo.svg" alt="valt" width="140">
 </picture>
 
+<br><br>
+
 Public key encryption and signing for files, archives and backups, e.g. of your
 [Bitwarden](https://bitwarden.com/) vault and 2FA tokens, using [age](https://age-encryption.org/) and
 [minisign](https://jedisct1.github.io/minisign/), both with **post-quantum** keys. Designed so that what you encrypt
