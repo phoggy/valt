@@ -15,3 +15,4 @@ declare -A nixBrewMap=([phraze]='rayvn-central/tap/phraze' [gnused]='gnu-sed')
 declare -a nixBrewExclude=(curl openssl gnugrep coreutils gnutar xz)
 declare -A nixBinaryMap=([gnused]='gsed')
 declare -A nixPkgTapOverrides=([typstPkg]='typst' [minisignPkg]='minisign') # built or fetched in flake.nix, but Homebrew's own are used
+declare -a optionalCommands=(bw) # only the bitwarden source needs it, and asks for it (see lib/source-bitwarden.sh)
