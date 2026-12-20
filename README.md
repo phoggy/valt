@@ -47,6 +47,8 @@ valt can be installed with [Homebrew](https://brew.sh) or [Nix](https://nixos.or
 
 | Command | Description |
 |---------|-------------|
+| `valt welcome` | Get started: the guide to keys and passphrases, then your key pair and its paper key. |
+| `valt guide` | Open the guide to keys, passphrases and the paper key ([online](https://rayvn.ink/valt/guide/)), installed with valt. |
 | `valt keys` | Create a key pair with an encrypted private key and a paper key as backup. |
 | `valt paper` | Create or regenerate the paper key ([sample](https://rayvn.ink/valt/assets/sample-paper-key.pdf)) for an existing key pair. |
 | `valt key-info` | Fill in the paper key's personal information (`key-info.json`, shared by your keys, or a key's own) in a web page, or your editor. |
@@ -79,13 +81,17 @@ it), else `USER.key` in the valt config directory.
 ## Quick Start
 
 ```bash
-valt keys                          # create USER.key and USER.pub (and the paper key, if your key info is complete)
+valt welcome                       # the guide, then your key pair: USER.key and USER.pub, and its paper key
+valt keys                          # create another key pair (and the paper key, if your key info is complete)
 valt paper                         # (re)generate the paper key after changing your key info
 valt encrypt taxes.pdf             # writes taxes.pdf.age and taxes.pdf.age.minisig2
 valt decrypt taxes.pdf.age         # verifies the signature, writes taxes.pdf
 valt archive create -C ~/docs .    # writes USER-TIMESTAMP.valt and a shareable .valt.pub
 valt decrypt USER-TIMESTAMP.valt   # verifies and extracts into the current directory
 ```
+
+Until you have a key, the commands that need one start with the welcome, which offers the guide (installed with
+valt, so it works offline; also [online](https://rayvn.ink/valt/guide/)) and creates your key.
 
 Keys are named after your user name, e.g. `alex.key` and `alex.pub` for user `alex` (or another name with `--name`),
 so that the public keys you share with others, and theirs, say whose they are.

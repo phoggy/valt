@@ -36,6 +36,7 @@ _valt() {
                 'decrypt:Decrypt an encrypted file, or verify and extract a secure archive (.valt). You will be prompted'
                 'default-key:Show or set the default private key file, used by any command when no key is given.'
                 'encrypt:Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig2). Your own'
+                'guide:Open the guide to keys, passphrases and the paper key, installed with valt, in your web browser. Where there is'
                 'key-info:Fill in the paper key'\''s personal information (your key info) in a web page: the letter, the people who can'
                 'keys:Generate an age key pair, with the private key encrypted by a passphrase, plus a PDF paper key as backup'
                 'paper:Generate the paper key PDF for an existing key pair, personalized from your key info. The PDF is written'
@@ -46,6 +47,7 @@ _valt() {
                 'restore:Restore a backup made with '\''valt backup'\'': every source in it, or those named.'
                 'sources:List the backup sources of rayvn projects, with what each backs up.'
                 'verify:Verify a key pair, and optionally files encrypted or archived with it. You will be prompted for the'
+                'welcome:Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the creation of'
                 'archive:'
             )
             _describe 'command' commands
@@ -152,6 +154,10 @@ _valt() {
                     '(--verify)'--verify'[Decrypt the result with your private key and confirm it matches FILE.]' \
                     '1:FILE:'
                     ;;
+                guide)
+                    _arguments \
+                    '(--help -h)'{--help,-h}'[Print this help message.]'
+                    ;;
                 key-info)
                     _arguments \
                     '(--downloads -d)'{--downloads,-d}'[Your browser'\''s downloads directory (default: ~/Downloads, or on Linux your XDG_DOWNLOAD_DIR).]:downloads:_files -/' \
@@ -236,6 +242,10 @@ _valt() {
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--identity -i)'{--identity,-i}'[The private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
                     '*:FILE...:'
+                    ;;
+                welcome)
+                    _arguments \
+                    '(--help -h)'{--help,-h}'[Print this help message.]'
                     ;;
             esac
             ;;

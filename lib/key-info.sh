@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 
 # The paper key's personal information (the key info file), and filling it in.
-# From a web page or an editor; also checks the file, converts the key.info file earlier versions of valt used, and
-# writes the guide to keys and passphrases for valt's web site.
+# From a web page or an editor; also checks the file, and converts the key.info file earlier versions of valt used.
 # Use via: require 'valt/key-info'
 
 #@notes
@@ -32,7 +31,8 @@
 #   from the key info file filled in, so that it can be opened in a browser. The page's Save button downloads
 #   valt-key-info-ID.json (ID being unique to this page), encrypted with one-time keys that are also embedded in the
 #   page, for decryptKeyInfoDownload. The paper key's fonts are embedded too, for the page's preview of the letter
-#   (browsers do not load fonts from beside a local page).
+#   (browsers do not load fonts from beside a local page). A copy of the guide installed with valt (see 'valt/guide'),
+#   which explains what the page asks for, is written beside it, for the page's links to it.
 #
 # · ARGS
 #
@@ -59,6 +59,8 @@ newKeyInfoPage() {
     encryptionKey="${ _randomHex 32; }" || fail
     macKey="${ _randomHex 32; }" || fail
     local keysJson="{\"id\":\"${id}\",\"encryptionKey\":\"${encryptionKey}\",\"macKey\":\"${macKey}\",\"started\":${EPOCHSECONDS},\"expires\":${expires}}" # (a literal } would end the substitution)
+    _copyGuide "${dir}/guide.html" # linked to
+    html="${html//GUIDE_URL/guide.html}"
     html="${html/'<script id="key-info-keys" type="application/json">{}</script>'/<script id=\"key-info-keys\" type=\"application/json\">${keysJson}</script>}"
 
     local fontsPlaceholder='<style id="key-info-fonts"></style>'
@@ -125,47 +127,6 @@ tidyKeyInfoDraft() {
     printf '%s\n' "${tidy}" > "${draftFile}" || fail "could not write" path "${draftFile}"
 }
 
-# ◇ Writes the guide to keys and passphrases for valt's web site (a Jekyll page): the key info page's explanatory tabs
-#   ('How it works', 'Strong passphrases' and 'Strength in detail'), so that they can be read without the page, e.g.
-#   over ssh (see editKeyInfo). The page is the one source: its form, navigation and buttons are left out, and tab links
-#   become links within the guide.
-#
-# · ARGS
-#
-#   outputFile (string)  Path to write the guide to, e.g. guide/index.html in the pages dir.
-
-writeKeyInfoGuide() {
-    local outputFile="$1"
-    # lint-skip-start (HTML in the gawk program, not redirects)
-    local panels; panels="${ gawk '
-        /^    <div id="panel-(understand|strength|detail)" / {
-            match($0, /panel-([a-z]+)/, m); inPanel = 1
-            print "<section id=\"" m[1] "\" class=\"valt-guide-section\">"; next
-        }
-        inPanel && /^    <\/div>$/ { print "</section>"; inPanel = 0; next }
-        !inPanel { next }
-        /<p class="muted">.*Skip to your information/ { next }   # navigation within the page
-        /<div class="actions">/ { inActions = 1 }
-        inActions { if (/<\/div>/) inActions = 0; next }        # the Next buttons
-        {
-            gsub(/ data-tab="[a-z]+"/, "")
-            for (level = 4; level >= 1; level--) {   # each heading one level down, under the guide page title
-                gsub("<h" level, "<h" (level + 1)); gsub("</h" level ">", "</h" (level + 1) ">")
-            }
-            print
-        }
-    ' "${_keyInfoPageFile}"; }" || fail "could not read" path "${_keyInfoPageFile}"
-    # lint-skip-end
-    [[ ${panels} == *'id="understand"'*'id="strength"'*'id="detail"'* ]] \
-        || fail "the key info page's tabs were not found in" path "${_keyInfoPageFile}"
-    ensureDir "${ dirName "${outputFile}"; }"
-    {
-        cat "${_keyInfoGuideHead}" || fail
-        printf '%s\n' "${panels}"
-        cat "${_keyInfoGuideTail}" || fail
-    } > "${outputFile}" || fail "could not write" path "${outputFile}"
-}
-
 # ◇ Decrypts the key info page's download, written with the one-time keys from newKeyInfoPage, into a file for
 #   importKeyInfo. Fails, decrypting nothing, unless the download was made with those keys and is unchanged.
 #
@@ -199,9 +160,8 @@ decryptKeyInfoDownload() {
         > "${outputFile}" 2> /dev/null || fail "could not decrypt ${name}"
 }
 
-# ◇ Opens the key info page in the default web browser. On macOS that is the app registered for https links, since the
-#   page's own file type may be handled by another app (e.g. an editor). The page must not be on a volume macOS hides
-#   from Finder (as rayvn's temp storage is): browsers cannot be given files there.
+# ◇ Opens the key info page in the default web browser (see openLocalPage in 'valt/guide'). The page must not be on a
+#   volume macOS hides from Finder (as rayvn's temp storage is): browsers cannot be given files there.
 #
 # · ARGS
 #
@@ -209,18 +169,14 @@ decryptKeyInfoDownload() {
 
 openKeyInfoPage() {
     local pageFile="$1"
-    canOpenUrls || return 1
-    if [[ ${OSTYPE} == darwin* ]]; then
-        open -b "${ _defaultBrowserBundleId; }" "${pageFile}"
-    else
-        xdg-open "${pageFile}"
-    fi
+    openLocalPage "${pageFile}"
 }
 
 # ◇ Waits for the key info page's download (valt-key-info-ID.json, or a browser's renamed copy such as
 #   'valt-key-info-ID (1).json') to appear in a directory after a marker file was created, and outputs its path. If
 #   there are several, the most recently modified is used. Downloads from other pages, or from before the marker, are
-#   ignored.
+#   ignored. Checks twice a second (see findKeyInfoDownload), without a prompt: at a terminal, use waitFor in
+#   'rayvn/prompt' with findKeyInfoDownload instead, for the time left and ESC to stop.
 #
 # · ARGS
 #
@@ -236,25 +192,44 @@ openKeyInfoPage() {
 
 waitForKeyInfoDownload() {
     local downloadsDir="$1" markerFile="$2" keys="$3" deadline=$4
-    local id="${keys%% *}"
-    local file newest
-    while true; do
-
-        # The most recently modified of the downloads made since the marker, e.g. if the page was saved twice
-
-        newest=''
-        while IFS= read -r -d '' file; do
-            [[ -z ${newest} || ${file} -nt ${newest} ]] && newest="${file}"
-        done < <(find "${downloadsDir}" -maxdepth 1 -type f -name "valt-key-info-${id}*.json" -newer "${markerFile}" \
-                     -print0 2> /dev/null)
-        if [[ -n ${newest} ]]; then
-            sleep 0.5 # let the browser finish writing it
-            echo "${newest}"
-            return 0
-        fi
+    local found=''
+    while ! findKeyInfoDownload "${downloadsDir}" "${markerFile}" "${keys}" found; do
         (( EPOCHSECONDS < deadline )) || return 1
         sleep 0.5
     done
+    echo "${found}"
+}
+
+# ◇ Looks once for the key info page's download (see waitForKeyInfoDownload), e.g. as the check for waitFor in
+#   'rayvn/prompt'.
+#
+# · ARGS
+#
+#   downloadsDir (dir)       The browser's downloads directory.
+#   markerFile (file)        A file created before the page was opened; only downloads newer than it count.
+#   keys (string)            The page's id and keys, from newKeyInfoPage.
+#   resultVar (stringRef)    Name of the var to receive the download's path.
+#
+# · RETURNS
+#
+#   0  a download was found
+#   1  none yet
+
+findKeyInfoDownload() {
+    local downloadsDir="$1" markerFile="$2" keys="$3"
+    local -n downloadRef=$4
+    local id="${keys%% *}"
+    local file newest=''
+
+    # The most recently modified of the downloads made since the marker, e.g. if the page was saved twice
+
+    while IFS= read -r -d '' file; do
+        [[ -z ${newest} || ${file} -nt ${newest} ]] && newest="${file}"
+    done < <(find "${downloadsDir}" -maxdepth 1 -type f -name "valt-key-info-${id}*.json" -newer "${markerFile}" \
+                 -print0 2> /dev/null)
+    [[ -n ${newest} ]] || return 1
+    sleep 0.5 # let the browser finish writing it
+    downloadRef="${newest}"
 }
 
 # ◇ Succeeds if a decrypted key info download is the page's Cancel, rather than its Save.
@@ -361,11 +336,9 @@ migrateLegacyKeyInfo() {
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/key-info' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
 
 _init_valt_key-info() {
-    require 'rayvn/config'
+    require 'rayvn/config' 'valt/guide'
     declare -gr _sharedKeyInfoFileName='key-info.json' # the only one converted to (see migrateLegacyKeyInfo)
     declare -gr _keyInfoPageFile="${valtHome}/etc/key-info.html"
-    declare -gr _keyInfoGuideHead="${valtHome}/etc/key-info-guide-head.html" # the guide's front matter and styles
-    declare -gr _keyInfoGuideTail="${valtHome}/etc/key-info-guide-tail.html" # its script
 
     # jq definitions for the key info file and the page's download. A way's type guess (wayType) matches the page's.
 
@@ -437,15 +410,12 @@ _keyInfoFontsStyle() {
     echo '</style>'
 }
 
-# Outputs the bundle id of the macOS default web browser (the https handler), or Safari's if none is set.
+# Copies the guide installed with valt to a file, writable (in the Nix store it is not), replacing any copy there.
 
-_defaultBrowserBundleId() {
-    local id
-    id="${ defaults export com.apple.LaunchServices/com.apple.launchservices.secure - 2> /dev/null \
-           | plutil -convert json -o - - 2> /dev/null \
-           | jq -r '[.LSHandlers[]? | select(.LSHandlerURLScheme == "https" or .LSHandlerURLScheme == "http")
-                    | .LSHandlerRoleAll // empty] | first // empty' 2> /dev/null; }"
-    echo "${id:-com.apple.Safari}"
+_copyGuide() {
+    local file="$1"
+    rm -f "${file}" && cp "${ valtGuideFile; }" "${file}" && chmod 644 "${file}" \
+        || fail "could not copy the guide to" path "${file}"
 }
 
 # Outputs the key info file's values that the page edits, as compact JSON with defaults for any that are missing.

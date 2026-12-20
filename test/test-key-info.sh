@@ -529,7 +529,7 @@ testCommandOwnKeyInfo() {
     mkdir -p "${downloads}" || fail
     newBobKeyWithSharedInfo bobKey
     keyInfoCommandWith output "${ downloadJson "Own Author"; }" "${downloads}" --name bob --own
-    assertContains "Filling in the key info for" "${output}"
+    assertContains "Edit key info for" "${output}"
     assertEqual "Own Author" "${ keyInfoValue "${HOME}/.config/valt/bob.key-info.json" author; }"
     assertEqual "Shared Author" "${ keyInfoValue "${ sharedKeyInfoFile; }" author; }" "the shared key info must be unchanged"
     assertContains "valt paper" "${output}" "regenerating bob's paper key must be offered: ${output}"

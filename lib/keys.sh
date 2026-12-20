@@ -714,7 +714,6 @@ _init_valt_keys() {
     require 'valt/settings' 'valt/encrypt' 'valt/decrypt'  'valt/sign' 'rayvn/config'
 
     declare -grx valtProjectUrl='https://github.com/phoggy/valt'
-    declare -grx valtGuideUrl='https://rayvn.ink/valt/guide/' # written by writeKeyInfoGuide, via valt's pages hook
 
     declare -grx valtPublicKeySuffix='pub'
     declare -grx valtPrivateKeySuffix='key'
@@ -1068,8 +1067,7 @@ _showPrivateKeyPassphraseAdvice() {
     echo "Since human memory is fallible, keep a record of the passphrase: on the paper key valt makes for your key or, more"
     show "securely, somewhere its notes point to. If the passphrase is lost, so is" bold "everything" "encrypted with this key."
     echo
-    show "For more about keys, passphrases and the paper key, run" bold blue "valt key-info" glue ", which also lets you fill in the paper"
-    echo "key's personal information."
+    show "For more about keys, passphrases and the paper key, run" bold blue "valt guide" glue "."
     echo
 }
 
