@@ -29,6 +29,8 @@ working with secure archives.
 | [**passphrase**](#valt-passphrase) | Generate random passphrases. |
 | [**password**](#valt-password) | Generate random passwords. |
 | [**pass-check**](#valt-pass-check) | Check a password or passphrase: its strength, and whether it is in a known breach. |
+| [**setup**](#valt-setup) | Get started: the guide to keys and passphrases, then your key pair and its paper key. |
+| [**guide**](#valt-guide) | Open the guide to keys, passphrases and the paper key in your web browser. |
 {: .list-table}
 
 ## Usage
@@ -41,6 +43,8 @@ Usage: valt COMMAND [OPTIONS]
 
 Commands
 
+    setup        Get started: the guide to keys and passphrases, then your key pair and its paper key.
+    guide        Open the guide to keys, passphrases and the paper key in your web browser.
     keys         Create a key pair with an encrypted private key and a paper key as backup.
     paper        Create or regenerate the paper key for an existing key pair.
     key-info     Fill in the paper key's personal information in a web page.
@@ -603,6 +607,34 @@ found and 1 if it was.
 
 Only the first 5 characters of a SHA-1 hash of it are sent, so neither it nor its full hash
 leaves this computer (see https://haveibeenpwned.com/API/v3#PwnedPasswords).
+```
+
+## Other Commands
+
+### valt setup
+
+```
+Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the
+creation of your key pair, which becomes your default key, and its paper key. The commands that need
+your own key (keys, encrypt, decrypt, archive, backup, restore, verify and paper) do this first
+while you have no key, unless one is given with --identity; this runs it at any time. With a default
+key already, it offers the guide and shows how to create another key: it never replaces a key.
+
+Usage: valt setup
+
+    -h, --help  Print this help message.
+```
+
+### valt guide
+
+```
+Open the guide to keys, passphrases and the paper key, installed with valt, in your web browser.
+Where there is no browser to open it in (e.g. over ssh), shows where to read it instead: on this
+computer, or online.
+
+Usage: valt guide
+
+    -h, --help  Print this help message.
 ```
 
 ## Recovery

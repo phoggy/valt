@@ -38,13 +38,11 @@ That goal shapes the design:
   from *sources* such as your Bitwarden vault, attachments included, and your authenticator app's tokens (see
   [Backups](#backups)).
 
-New to keys and passphrases? The [guide](/valt/guide/) explains how valt's keys and paper key work, where to keep the
-passphrase, and what makes a passphrase strong.
-
 ## First Look
 
 ```bash
-valt keys                          # create USER.key and USER.pub (and the paper key, once your key info is complete)
+valt setup                         # the guide, then your key pair: USER.key and USER.pub, and its paper key
+valt keys                          # create another key pair (and the paper key, if your key info is complete)
 valt encrypt taxes.pdf             # writes taxes.pdf.age and taxes.pdf.age.minisig2
 valt decrypt taxes.pdf.age         # verifies the signature, writes taxes.pdf
 valt archive create -C ~/docs .    # writes USER-TIMESTAMP.valt and a shareable .valt.pub
@@ -53,13 +51,16 @@ valt pass-check -u file            # rates a passphrase and checks it against kn
 valt backup bitwarden 2fas         # backs up a Bitwarden vault and 2FAS tokens into one archive
 ```
 
+- Until you have a key, the commands that need one start with setup, which offers the [guide](/valt/guide/) and
+  creates your key. Then valt reminds you, after the commands you run, to finish what makes your files recoverable:
+  printing and storing the paper key, and backing up your private key.
 - Keys are named after your user name, e.g. `alex.key` and `alex.pub` for user `alex` (or another name with
   `--name`), so that the public keys you share, and the ones others share with you, say whose they are. Your first key
   is the default; most commands take `-i KEY_FILE` to use another.
 - Your own key is always a recipient. Add others with `-r AGE_PUBLIC_KEY` or `-R their.pub`, or leave yours out with
   `--no-self`.
-- The private key is only as safe as its passphrase, so `valt keys` rejects weak or breached ones. `valt passphrase`
-  generates strong, memorable ones.
+- The private key is only as safe as its passphrase, so `valt setup` and `valt keys` reject weak or breached ones.
+  `valt passphrase` generates strong, memorable ones.
 - An archive can say how to restore it, in its [manifest](/valt/api/valt-archive#manifests): a backup made with
   `valt backup` is restored with `valt restore`, which `valt decrypt` then offers (installed, or with Nix or Homebrew)
   rather than extracting its files.
@@ -223,6 +224,7 @@ functions are not meant to be called from your scripts, and may change in any re
 | [valt/source-2fas](/valt/api/valt-source-2fas) | The 2fas backup source: 2FAS authenticator tokens. |
 | [valt/source-bitwarden](/valt/api/valt-source-bitwarden) | The bitwarden backup source: a Bitwarden vault, with its attachments. |
 | [valt/settings](/valt/api/valt-settings) | valt's settings, kept in valt.conf in the valt config directory and shown and changed with 'valt config' (see defineSetting in rayvn/config): the default key, the backup preferences, and the backup sources' settings. |
+| [valt/guide](/valt/api/valt-guide) | valt's guide to keys, passphrases and the paper key (etc/guide.html): installed with valt, so that it can be read offline and matches the version installed. Opening it, the essentials for when it cannot be opened, and the web site's copy, which is made from it. |
 
 ## Related Projects
 

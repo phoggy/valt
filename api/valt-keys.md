@@ -31,16 +31,18 @@ See [Design Notes](#design-notes) below for details.
 | [**assertCompatibleRecipients**](#assertcompatiblerecipients) | Fail if the recipients mix post-quantum (age1pq1...) and classic age keys, which age refuses to encrypt to (the file would be open to quantum computers). |
 | [**valtReleaseTag**](#valtreleasetag) | Outputs the tag of the valt release current when this valt was built (e.g. v0.1.1), for recovery commands pinned to it (nix run github:phoggy/valt/TAG#recover ...). |
 | [**defaultValtKeyFile**](#defaultvaltkeyfile) | Output the path of the default valt private key file, used when no key is specified. |
+| [**isDefaultValtKey**](#isdefaultvaltkey) | Succeeds if keyFile is the default valt private key (see defaultValtKeyFile), by whatever path either is given. |
 | [**defaultValtKeyFileSource**](#defaultvaltkeyfilesource) | Output where the default valt private key file comes from (see defaultValtKeyFile). |
 | [**setDefaultValtKeyFile**](#setdefaultvaltkeyfile) | Set the default valt private key file, the defaultKeyFile setting in valt.conf in the valt config directory (see 'valt config'), or remove the setting. |
 | [**prepareValtKey**](#preparevaltkey) | Ask for the passphrase of a valt private key, unless already known, so that what uses the key next does not ask again. |
+| [**readNewKeyPassphraseFirst**](#readnewkeypassphrasefirst) | Read the passphrase for the next key newValtKeys makes, before it is made, so that other questions (e.g. the key's name) can come after it. |
 {: .list-table}
 
 ### newValtKeys()
 
-Create new valt keys, encrypting the private key with a passphrase. May show passphrase advice and offer to generate
-passphrases. Needs minisign 2.0 or later, for post-quantum (SLH-DSA) signing keys. Produces keys that combine age
-and minisign keys:
+Create new valt keys, encrypting the private key with a passphrase: the one readNewKeyPassphraseFirst read, if it
+was called, else asked for here, when it may show passphrase advice and offer to generate passphrases. Needs
+minisign 2.0 or later, for post-quantum (SLH-DSA) signing keys. Produces keys that combine age and minisign keys:
 
 NAME.pub: age public key + minisign public key
 NAME.key: age public key + minisign public key + age secret key + minisign secret key
@@ -310,6 +312,19 @@ Output the path of the default valt private key file, used when no key is specif
 setDefaultValtKeyFile), else NAME.key in the valt config directory, NAME being the default key name (see
 defaultValtKeyName in valt/settings), or valt if there is none.
 
+### isDefaultValtKey()
+
+Succeeds if keyFile is the default valt private key (see defaultValtKeyFile), by whatever path either is given:
+e.g. through a symlink, as on macOS, where /var is /private/var.
+
+
+*args*
+
+| | |
+|---|---|
+| `keyFile` *(file)* | The valt private key file. |
+{: .args-table}
+
 ### defaultValtKeyFileSource()
 
 Output where the default valt private key file comes from (see defaultValtKeyFile): 'VALT_KEY_FILE', the path of
@@ -349,6 +364,22 @@ local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
 prepareValtKey "${keyFile}"   # asks once, for all of what follows
 newSecureArchive -i "${keyFile}" ...
 ```
+
+### readNewKeyPassphraseFirst()
+
+Read the passphrase for the next key newValtKeys makes, before it is made, so that other questions (e.g. the key's
+name) can come after it: newValtKeys then uses it rather than asking. It is asked for as newValtKeys would (the
+advice, the question whether you already have a strong passphrase, generated ones to choose from, and the strength
+check), but with brief, only the question, not the advice: for when the guide has been shown.
+
+
+*args*
+
+| | |
+|---|---|
+| `brief` *(bool)* | Optional: 1 to leave out the advice (default: 0). |
+| `timeout` *(int)* | Optional seconds each question waits for a key press (default: the prompts' own). |
+{: .args-table}
 
 ## Design Notes
 
@@ -436,5 +467,5 @@ key and paper key), since only it can decrypt the files encrypted to it.
 
 ### Passphrases
 
-When making a key, valt shows advice on strong, memorable passphrases, then asks whether the user already has one;
-if not, it offers generated ones to choose from. After the second key, the advice is no longer shown.
+When making a key, valt shows advice on strong, memorable passphrases, then asks whether the user needs a new one or
+already has one; if new, it offers generated ones to choose from. After the second key, the advice is no longer shown.

@@ -19,10 +19,10 @@ See [Key Info File Format](#key-info-file-format) below for details.
 | [**newKeyInfoPage**](#newkeyinfopage) | Writes the key info web page (a single HTML file with no network access) to a directory, with the current values from the key info file filled in, so that it can be opened in a browser. |
 | [**newKeyInfoDraft**](#newkeyinfodraft) | Writes the key info file's values to a file for editing by hand: pretty printed, with every value the page edits. |
 | [**tidyKeyInfoDraft**](#tidykeyinfodraft) | Tidies a key info file edited by hand, as the page does on save. |
-| [**writeKeyInfoGuide**](#writekeyinfoguide) | Writes the guide to keys and passphrases for valt's web site (a Jekyll page). |
 | [**decryptKeyInfoDownload**](#decryptkeyinfodownload) | Decrypts the key info page's download, written with the one-time keys from newKeyInfoPage, into a file for importKeyInfo. |
-| [**openKeyInfoPage**](#openkeyinfopage) | Opens the key info page in the default web browser. |
+| [**openKeyInfoPage**](#openkeyinfopage) | Opens the key info page in the default web browser (see openLocalPage in 'valt/guide'). |
 | [**waitForKeyInfoDownload**](#waitforkeyinfodownload) | Waits for the key info page's download (valt-key-info-ID.json, or a browser's renamed copy such as 'valt-key-info-ID (1).json') to appear in a directory after a marker file was created, and outputs its path. |
+| [**findKeyInfoDownload**](#findkeyinfodownload) | Looks once for the key info page's download (see waitForKeyInfoDownload), e.g. as the check for waitFor in 'rayvn/prompt'. |
 | [**isKeyInfoCancel**](#iskeyinfocancel) | Succeeds if a decrypted key info download is the page's Cancel, rather than its Save. |
 | [**importKeyInfo**](#importkeyinfo) | Imports the key info page's JSON into the key info file, which is replaced. |
 | [**keyInfoValues**](#keyinfovalues) | Outputs the key info file's values as compact JSON with sorted keys, or nothing if it does not exist, so that two versions can be compared by value whatever their layout. |
@@ -37,7 +37,8 @@ Writes the key info web page (a single HTML file with no network access) to a di
 from the key info file filled in, so that it can be opened in a browser. The page's Save button downloads
 valt-key-info-ID.json (ID being unique to this page), encrypted with one-time keys that are also embedded in the
 page, for decryptKeyInfoDownload. The paper key's fonts are embedded too, for the page's preview of the letter
-(browsers do not load fonts from beside a local page).
+(browsers do not load fonts from beside a local page). A copy of the guide installed with valt (see 'valt/guide'),
+which explains what the page asks for, is written beside it, for the page's links to it.
 
 
 *args*
@@ -81,21 +82,6 @@ short name are dropped. Leaves a file that is not valid JSON alone, for keyInfoP
 | `draftFile` *(file)* | The edited file. |
 {: .args-table}
 
-### writeKeyInfoGuide()
-
-Writes the guide to keys and passphrases for valt's web site (a Jekyll page): the key info page's explanatory tabs
-('How it works', 'Strong passphrases' and 'Strength in detail'), so that they can be read without the page, e.g.
-over ssh (see editKeyInfo). The page is the one source: its form, navigation and buttons are left out, and tab links
-become links within the guide.
-
-
-*args*
-
-| | |
-|---|---|
-| `outputFile` *(string)* | Path to write the guide to, e.g. guide/index.html in the pages dir. |
-{: .args-table}
-
 ### decryptKeyInfoDownload()
 
 Decrypts the key info page's download, written with the one-time keys from newKeyInfoPage, into a file for
@@ -113,9 +99,8 @@ importKeyInfo. Fails, decrypting nothing, unless the download was made with thos
 
 ### openKeyInfoPage()
 
-Opens the key info page in the default web browser. On macOS that is the app registered for https links, since the
-page's own file type may be handled by another app (e.g. an editor). The page must not be on a volume macOS hides
-from Finder (as rayvn's temp storage is): browsers cannot be given files there.
+Opens the key info page in the default web browser (see openLocalPage in 'valt/guide'). The page must not be on a
+volume macOS hides from Finder (as rayvn's temp storage is): browsers cannot be given files there.
 
 
 *args*
@@ -130,7 +115,8 @@ from Finder (as rayvn's temp storage is): browsers cannot be given files there.
 Waits for the key info page's download (valt-key-info-ID.json, or a browser's renamed copy such as
 'valt-key-info-ID (1).json') to appear in a directory after a marker file was created, and outputs its path. If
 there are several, the most recently modified is used. Downloads from other pages, or from before the marker, are
-ignored.
+ignored. Checks twice a second (see findKeyInfoDownload), without a prompt: at a terminal, use waitFor in
+'rayvn/prompt' with findKeyInfoDownload instead, for the time left and ESC to stop.
 
 
 *args*
@@ -149,6 +135,30 @@ ignored.
 |---|---|
 | `0` | a download was found |
 | `1` | the deadline passed first |
+{: .args-table}
+
+### findKeyInfoDownload()
+
+Looks once for the key info page's download (see waitForKeyInfoDownload), e.g. as the check for waitFor in
+'rayvn/prompt'.
+
+
+*args*
+
+| | |
+|---|---|
+| `downloadsDir` *(dir)* | The browser's downloads directory. |
+| `markerFile` *(file)* | A file created before the page was opened; only downloads newer than it count. |
+| `keys` *(string)* | The page's id and keys, from newKeyInfoPage. |
+| `resultVar` *(stringRef)* | Name of the var to receive the download's path. |
+{: .args-table}
+
+*returns*
+
+| | |
+|---|---|
+| `0` | a download was found |
+| `1` | none yet |
 {: .args-table}
 
 ### isKeyInfoCancel()

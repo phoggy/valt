@@ -64,7 +64,7 @@ finds the first entry unsafe, after showing why.
 | `resultVarRef` *(stringRef)* | Name of the variable to receive the confirmed password. |
 | `[testUseCase]` *('account'\|'file')* | Test the first entry's strength and breach status if provided (default: ''). |
 | `[testThreatLevel]` *('casual'\|'motivated'\|'professional'\|'nation-state')* | How much guessing power to judge strength against (default: 'professional'). |
-| `[timeout]` *(int)* | Seconds to wait for each entry (default: 30). |
+| `[timeout]` *(int)* | Seconds to wait for each entry (default: as readPassword). |
 {: .args-table}
 
 ### readPassword()
@@ -80,7 +80,7 @@ Interactively prompts for a password, storing the result in resultVarRef.
 | `resultVarRef` *(stringRef)* | Name of the variable to receive the entered password. |
 | `[strengthUseCase]` *(string)* | If provided, estimates password strength and breach status; either 'account' (online/offline attacks against a service whose password hashing you don't control) or 'file' (offline attacks against an Age-encrypted file or private key, at Age's default scrypt work factor). |
 | `[threatLevel]` *(string)* | Guessing power to judge the strength verdict against: 'casual', 'motivated', 'professional', or 'nation-state' (default: 'professional'). |
-| `[timeout]` *(int)* | Seconds to wait for input (default: 30). |
+| `[timeout]` *(int)* | Seconds to wait for input (default: the prompts' own, the rayvn promptTimeout setting, when input is hidden; else 30). |
 {: .args-table}
 
 *env vars*

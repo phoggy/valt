@@ -52,3 +52,4 @@ These libraries are part of valt's own implementation, such as its `bitwarden` a
 | [valt/source-2fas](/valt/api/valt-source-2fas) | The 2fas backup source: 2FAS authenticator tokens. |
 | [valt/source-bitwarden](/valt/api/valt-source-bitwarden) | The bitwarden backup source: a Bitwarden vault, with its attachments. |
 | [valt/settings](/valt/api/valt-settings) | valt's settings, kept in valt.conf in the valt config directory and shown and changed with 'valt config' (see defineSetting in rayvn/config): the default key, the backup preferences, and the backup sources' settings. |
+| [valt/guide](/valt/api/valt-guide) | valt's guide to keys, passphrases and the paper key (etc/guide.html): installed with valt, so that it can be read offline and matches the version installed. Opening it, the essentials for when it cannot be opened, and the web site's copy, which is made from it. |
