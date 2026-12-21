@@ -2,8 +2,8 @@
 
 projectName='valt'
 projectDescription='Public key encryption for files, archives and backups, using age and minisign. Built with rayvn.'
-projectVersion='0.8.0'
-projectReleaseDate='2026-12-21 14:25:27 PST'
+projectVersion='0.8.0+'
+projectReleaseDate=''
 docsWorktree='../valt-pages'
 pagesHook='bin/valt-pages-hook' # adds the guide to keys and passphrases (see writeKeyInfoGuide)
 
