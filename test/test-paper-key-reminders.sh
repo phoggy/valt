@@ -86,6 +86,13 @@ assertState() {
     assertEqual "${expected}" "${state}" "paper key state is '${state}', not '${expected}', in ${FUNCNAME[1]}"
 }
 
+# The key backup's reminder, recorded under the key file's resolved path (unlike a paper key's, under its path as given)
+
+assertKeyRemindInDays() {
+    local key; setFileVar key "$1" "key file"
+    assertRemindInDays "${key}" $2
+}
+
 # The key backup's state, recorded under the key file's resolved path
 
 assertKeyState() {
@@ -95,11 +102,11 @@ assertKeyState() {
     assertEqual "${expected}" "${state}" "key backup state is '${state}', not '${expected}', in ${FUNCNAME[1]}"
 }
 
-# Fails unless the reminder for a paper key (or a key's backup) is due about the given number of days from now.
+# Fails unless the reminder for a paper key is due about the given number of days from now. For a key's backup, use
+# assertKeyRemindInDays.
 
 assertRemindInDays() {
-    local pdf days=$2
-    setFileVar pdf "$1" "file"
+    local pdf="$1" days=$2
     local state remindAfter
     _readPaperKeyState "${pdf}" state remindAfter
     local expected=$(( EPOCHSECONDS + days * 86400 ))
@@ -130,7 +137,7 @@ testStoredAsksBackupOnly() {
     [[ ${output} == *"ready if ever needed"* ]] && fail "a stored paper key must not be called ready again"
     assertState "${pdf}" stored
     assertKeyState "${key}" new
-    assertRemindInDays "${key}" 3
+    assertKeyRemindInDays "${key}" 3
 
     remindWith output leftover 'yes' "${key}" "${info}"
     assertEqual 'yes' "${leftover}" "nothing must be asked before the backup reminder is due"
@@ -142,7 +149,7 @@ testPrintedThenRemindAsksTheRest() {
     assertContains "the next time you use valt after 2 days." "${output}"
     assertState "${pdf}" printed
     assertRemindInDays "${pdf}" 2
-    assertRemindInDays "${key}" 2
+    assertKeyRemindInDays "${key}" 2
 
     remindWith output leftover 'yes' "${key}" "${info}"
     assertEqual 'yes' "${leftover}" "nothing must be asked before the reminders are due"
