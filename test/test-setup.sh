@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 
-# The welcome ('valt welcome', and before the commands that need your own key while there is none), and the guide
+# Setup ('valt setup', and before the commands that need your own key while there is none), and the guide
 # installed with valt that it points to. valt runs with a fresh home directory, so the real valt config is never
-# touched, and without a terminal, so the welcome's questions are not asked.
+# touched, and without a terminal, so setup's questions are not asked.
 
 main() {
     init "$@"
 
     testCommandWithoutKeyFails
-    testIdentitySkipsWelcome
-    testRecoverSkipsWelcome
+    testIdentitySkipsSetup
+    testRecoverSkipsSetup
     testCommandNeedingNoKeyRuns
     testKeysWithoutTerminalGoesAhead
-    testWelcomeCreatesDefaultKey
-    testWelcomeWithKeyKeepsIt
+    testSetupCreatesDefaultKey
+    testSetupWithKeyKeepsIt
     testGuideCopy
     testGuideCommandWithoutDisplay
     testOpeningGuideMarksItSeen
@@ -62,32 +62,32 @@ testCommandWithoutKeyFails() {
     newTestHome
     local output; output="${ valtInTestHome encrypt file.txt; }"
     assertNotEqual 0 $? "encrypt must fail with no key: ${output}"
-    assertContains "There is no valt key yet. Run 'valt welcome' at a terminal" "${output}" # a warning, before the failure
+    assertContains "There is no valt key yet. Run 'valt setup' at a terminal" "${output}" # a warning, before the failure
     assertFileDoesNotExist "${testHome}/file.txt.age"
 }
 
-testIdentitySkipsWelcome() {
+testIdentitySkipsSetup() {
     newTestHome
     local output; output="${ valtInTestHome encrypt -i "${keyFile}" file.txt; }"
     assertEqual 0 $? "encrypt with --identity must succeed: ${output}"
     assertFile "${testHome}/file.txt.age"
-    [[ ${output} != *welcome* ]] || fail "a key given with --identity needs no welcome: ${output}"
+    [[ ${output} != *Welcome* ]] || fail "a key given with --identity needs no setup: ${output}"
 }
 
-# The recover package sets VALT_NO_PAPER_KEY_REMINDERS: heirs decrypt with another's key, so never get the welcome
+# The recover package sets VALT_NO_PAPER_KEY_REMINDERS: heirs decrypt with another's key, so never get setup
 
-testRecoverSkipsWelcome() {
+testRecoverSkipsSetup() {
     newTestHome
     local output; output="${ VALT_NO_PAPER_KEY_REMINDERS=1 valtInTestHome encrypt file.txt; }"
     assertNotEqual 0 $? "encrypt must still fail with no key: ${output}"
-    [[ ${output} != *"valt welcome"* ]] || fail "the recover package must not offer the welcome: ${output}"
+    [[ ${output} != *"valt setup"* ]] || fail "the recover package must not offer setup: ${output}"
 }
 
 testCommandNeedingNoKeyRuns() {
     newTestHome
     local output; output="${ valtInTestHome passphrase; }"
     assertEqual 0 $? "passphrase needs no key: ${output}"
-    [[ ${output} != *welcome* ]] || fail "passphrase must not mention the welcome without a terminal: ${output}"
+    [[ ${output} != *"valt setup"* ]] || fail "passphrase must not mention setup without a terminal: ${output}"
 }
 
 testKeysWithoutTerminalGoesAhead() {
@@ -95,13 +95,13 @@ testKeysWithoutTerminalGoesAhead() {
     local output; output="${ valtInTestHome keys --no-pdf; }"
     assertEqual 0 $? "keys must succeed: ${output}"
     assertFile "${testHome}/.config/valt/alex.key"
-    [[ ${output} != *"Welcome to valt"* ]] || fail "keys without a terminal must not show the welcome: ${output}"
+    [[ ${output} != *"Welcome to valt"* ]] || fail "keys without a terminal must not show setup: ${output}"
 }
 
-testWelcomeCreatesDefaultKey() {
+testSetupCreatesDefaultKey() {
     newTestHome
-    local output; output="${ valtInTestHome welcome; }"
-    assertEqual 0 $? "welcome must succeed: ${output}"
+    local output; output="${ valtInTestHome setup; }"
+    assertEqual 0 $? "setup must succeed: ${output}"
     assertContains "Welcome to valt" "${output}"
     assertContains "First, the essentials:" "${output}" # no terminal, so the guide is not offered
     assertContains "~/.config/valt/guide.html" "${output}" # the copy a browser can open
@@ -114,12 +114,12 @@ testWelcomeCreatesDefaultKey() {
     assertEqual 0 $? "encrypt must succeed once there is a key: ${output}"
 }
 
-testWelcomeWithKeyKeepsIt() {
+testSetupWithKeyKeepsIt() {
     newTestHome
     valtInTestHome keys --no-pdf > /dev/null || fail "could not create a key"
     local before; before="${ cat "${testHome}/.config/valt/alex.key"; }"
-    local output; output="${ valtInTestHome welcome; }"
-    assertEqual 0 $? "welcome must succeed: ${output}"
+    local output; output="${ valtInTestHome setup; }"
+    assertEqual 0 $? "setup must succeed: ${output}"
     assertContains "Welcome back" "${output}"
     assertContains "Your default key is ~/.config/valt/alex.key." "${output}"
     assertContains "To create another key pair, run valt keys." "${output}"
@@ -144,7 +144,7 @@ testGuideCommandWithoutDisplay() {
     assertFile "${testHome}/.config/valt/guide.html"
 }
 
-# Only opening the guide in a browser marks it seen, so that the welcome stops offering it; here the browser is a stub
+# Only opening the guide in a browser marks it seen, so that setup stops offering it; here the browser is a stub
 
 testOpeningGuideMarksItSeen() {
     newTestHome

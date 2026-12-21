@@ -31,10 +31,10 @@ valtGuideCopy() {
 openValtGuide() {
     local copy; copy="${ valtGuideCopy; }" || return 1
     openLocalPage "${copy}" || return 1
-    touch "${ configDirPath -p valt 'guide.seen'; }" || true # only a note: the welcome offers the guide again without it
+    touch "${ configDirPath -p valt 'guide.seen'; }" || true # only a note: setup offers the guide again without it
 }
 
-# ◇ Succeeds if the guide has been opened in a browser here, by openValtGuide (as 'valt guide' and the welcome do).
+# ◇ Succeeds if the guide has been opened in a browser here, by openValtGuide (as 'valt guide' and setup do).
 #   Showing its essentials, or where to read it, does not count.
 
 valtGuideSeen() {

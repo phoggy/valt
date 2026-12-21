@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
-# The printed, stored and backed up questions that remindPaperKey asks, with answers given by rayvnTest_PaperKeyAnswers. HOME is a
-# temp dir, so that the answers are recorded there rather than in the real valt config.
+# The paper key questions (printed, passphrase noted, stored) that remindPaperKey asks, then the key backup question,
+# asked whatever the paper key's state, with answers given by rayvnTest_PaperKeyAnswers. HOME is a temp dir, so that
+# the answers are recorded there rather than in the real valt config.
 
 main() {
     init "$@"
@@ -14,6 +15,9 @@ main() {
     testNoAnswerRemindsTomorrow
     testRemindZeroDaysAsksNextTime
     testStopAsking
+    testStopAskingAboutBackup
+    testNoPaperKeyStillAsksBackup
+    testPaperKeyBackedUpBeforeCounts
     testRegeneratedPaperKeyAsksAgain
     testNoQuestionsWithoutTerminal
     testNoQuestionsForOutOfDatePaperKey
@@ -82,10 +86,20 @@ assertState() {
     assertEqual "${expected}" "${state}" "paper key state is '${state}', not '${expected}', in ${FUNCNAME[1]}"
 }
 
-# Fails unless the reminder is due about the given number of days from now.
+# The key backup's state, recorded under the key file's resolved path
+
+assertKeyState() {
+    local key expected="$2" state remindAfter
+    setFileVar key "$1" "key file"
+    _readPaperKeyState "${key}" state remindAfter
+    assertEqual "${expected}" "${state}" "key backup state is '${state}', not '${expected}', in ${FUNCNAME[1]}"
+}
+
+# Fails unless the reminder for a paper key (or a key's backup) is due about the given number of days from now.
 
 assertRemindInDays() {
-    local pdf="$1" days=$2
+    local pdf days=$2
+    setFileVar pdf "$1" "file"
     local state remindAfter
     _readPaperKeyState "${pdf}" state remindAfter
     local expected=$(( EPOCHSECONDS + days * 86400 ))
@@ -96,16 +110,18 @@ assertRemindInDays() {
 testAsksPrintedThenStored() {
     local key info pdf output leftover; newPaperKeySetup key info pdf
     remindWith output leftover 'yes yes yes yes' "${key}" "${info}"
-    assertEqual '' "${leftover}" "all four questions must be asked"
+    assertEqual '' "${leftover}" "the three paper key questions and the backup question must be asked"
     assertContains "ready if ever needed" "${output}"
+    assertContains "KEY BACKUP REMINDER" "${output}"
     assertContains "private key is backed up" "${output}"
-    assertState "${pdf}" backedUp
+    assertState "${pdf}" stored
+    assertKeyState "${key}" backedUp
 
     remindWith output leftover 'yes' "${key}" "${info}"
-    assertEqual 'yes' "${leftover}" "a backed up key must not be asked about"
+    assertEqual 'yes' "${leftover}" "a stored paper key and a backed up key must not be asked about"
 }
 
-# A paper key stored before the backup question existed is asked only that, and not told again that it is ready.
+# A stored paper key is asked nothing more, and not told again that it is ready, but the key's backup still is.
 
 testStoredAsksBackupOnly() {
     local key info pdf output leftover; newPaperKeySetup key info pdf
@@ -113,45 +129,45 @@ testStoredAsksBackupOnly() {
     remindWith output leftover 'remind:3' "${key}" "${info}"
     [[ ${output} == *"ready if ever needed"* ]] && fail "a stored paper key must not be called ready again"
     assertState "${pdf}" stored
-    assertRemindInDays "${pdf}" 3
+    assertKeyState "${key}" new
+    assertRemindInDays "${key}" 3
 
-    _writePaperKeyState "${pdf}" stored 0 # the reminder is now due
-    remindWith output leftover 'yes yes' "${key}" "${info}"
-    assertEqual 'yes' "${leftover}" "only the backup question must be asked"
-    assertState "${pdf}" backedUp
+    remindWith output leftover 'yes' "${key}" "${info}"
+    assertEqual 'yes' "${leftover}" "nothing must be asked before the backup reminder is due"
 }
 
 testPrintedThenRemindAsksTheRest() {
     local key info pdf output leftover; newPaperKeySetup key info pdf
-    remindWith output leftover 'yes remind:2' "${key}" "${info}"
+    remindWith output leftover 'yes remind:2 remind:2' "${key}" "${info}"
     assertContains "the next time you use valt after 2 days." "${output}"
     assertState "${pdf}" printed
     assertRemindInDays "${pdf}" 2
+    assertRemindInDays "${key}" 2
 
     remindWith output leftover 'yes' "${key}" "${info}"
-    assertEqual 'yes' "${leftover}" "nothing must be asked before the reminder is due"
+    assertEqual 'yes' "${leftover}" "nothing must be asked before the reminders are due"
 
-    _writePaperKeyState "${pdf}" printed 0 # the reminder is now due
+    _writePaperKeyState "${pdf}" printed 0 # the paper key reminder is now due
     remindWith output leftover 'yes yes yes' "${key}" "${info}"
-    assertEqual '' "${leftover}" "the passphrase, stored and backup questions must be asked"
-    assertState "${pdf}" backedUp
+    assertEqual 'yes' "${leftover}" "only the passphrase and stored questions must be asked"
+    assertState "${pdf}" stored
 }
 
 testNotedThenRemindAsksTheRest() {
     local key info pdf output leftover; newPaperKeySetup key info pdf
-    remindWith output leftover 'yes yes remind:1' "${key}" "${info}"
+    remindWith output leftover 'yes yes remind:1 remind:1' "${key}" "${info}"
     assertState "${pdf}" noted
     assertRemindInDays "${pdf}" 1
 
-    _writePaperKeyState "${pdf}" noted 0 # the reminder is now due
-    remindWith output leftover 'yes yes yes' "${key}" "${info}"
-    assertEqual 'yes' "${leftover}" "only the stored and backup questions must be asked"
-    assertState "${pdf}" backedUp
+    _writePaperKeyState "${pdf}" noted 0 # the paper key reminder is now due
+    remindWith output leftover 'yes yes' "${key}" "${info}"
+    assertEqual 'yes' "${leftover}" "only the stored question must be asked"
+    assertState "${pdf}" stored
 }
 
 testRemindPostpones() {
     local key info pdf output leftover; newPaperKeySetup key info pdf
-    remindWith output leftover 'remind:5' "${key}" "${info}"
+    remindWith output leftover 'remind:5 remind:5' "${key}" "${info}"
     assertContains "after 5 days." "${output}"
     assertState "${pdf}" new
     assertRemindInDays "${pdf}" 5
@@ -159,12 +175,13 @@ testRemindPostpones() {
 
 testRemindZeroDaysAsksNextTime() {
     local key info pdf output leftover; newPaperKeySetup key info pdf
-    remindWith output leftover 'yes remind:0' "${key}" "${info}"
+    remindWith output leftover 'yes remind:0 remind:0' "${key}" "${info}"
     assertContains "I'll ask again the next time you use valt." "${output}"
     assertState "${pdf}" printed
     remindWith output leftover 'yes yes yes' "${key}" "${info}"
     assertEqual '' "${leftover}" "0 days must ask again the next time"
-    assertState "${pdf}" backedUp
+    assertState "${pdf}" stored
+    assertKeyState "${key}" backedUp
 }
 
 testNoAnswerRemindsTomorrow() {
@@ -176,7 +193,7 @@ testNoAnswerRemindsTomorrow() {
 
 testStopAsking() {
     local key info pdf output leftover; newPaperKeySetup key info pdf
-    remindWith output leftover 'stop' "${key}" "${info}"
+    remindWith output leftover 'stop remind:3' "${key}" "${info}" # stop the paper key questions, postpone the backup
     assertContains "no more questions about this paper key" "${output}"
     assertState "${pdf}" stopped
 
@@ -187,12 +204,43 @@ testStopAsking() {
 testRegeneratedPaperKeyAsksAgain() {
     local key info pdf output leftover; newPaperKeySetup key info pdf
     remindWith output leftover 'yes yes yes yes' "${key}" "${info}"
-    assertState "${pdf}" backedUp
+    assertState "${pdf}" stored
 
     echo "regenerated" > "${pdf}" # same path, new contents
     assertState "${pdf}" new
     remindWith output leftover 'yes yes yes yes' "${key}" "${info}"
-    assertEqual '' "${leftover}" "a regenerated paper key must be asked about again"
+    assertEqual 'yes' "${leftover}" "a regenerated paper key must be asked about again, but not the key's backup"
+}
+
+testStopAskingAboutBackup() {
+    local key info pdf output leftover; newPaperKeySetup key info pdf
+    remindWith output leftover 'stop stop' "${key}" "${info}"
+    assertContains "no more questions about backing up this key" "${output}"
+    assertKeyState "${key}" stopped
+    remindWith output leftover 'yes' "${key}" "${info}"
+    assertEqual 'yes' "${leftover}" "nothing must be asked once both are stopped"
+}
+
+# With no paper key yet, there are no paper key questions, only the warning, but the key's backup is still asked about
+
+testNoPaperKeyStillAsksBackup() {
+    local key info pdf output leftover; newPaperKeySetup key info pdf
+    rm -f "${pdf}" || fail
+    remindWith output leftover 'yes' "${key}" "${info}"
+    assertContains "No paper key backup exists" "${output}"
+    assertContains "private key is backed up" "${output}"
+    assertEqual '' "${leftover}" "the backup question must be asked"
+    assertKeyState "${key}" backedUp
+}
+
+# A paper key whose questions were answered when they included the key's backup (state backedUp) means it was backed up
+
+testPaperKeyBackedUpBeforeCounts() {
+    local key info pdf output leftover; newPaperKeySetup key info pdf
+    _writePaperKeyState "${pdf}" backedUp 0
+    remindWith output leftover 'yes' "${key}" "${info}"
+    assertEqual 'yes' "${leftover}" "nothing must be asked"
+    assertKeyState "${key}" backedUp
 }
 
 testNoQuestionsWithoutTerminal() {
@@ -207,7 +255,7 @@ testNoQuestionsForOutOfDatePaperKey() {
     local key info pdf output leftover; newPaperKeySetup key info pdf
     touch "${info}" # the key info is now newer than the paper key
     remindWith output leftover 'yes yes' "${key}" "${info}"
-    assertEqual 'yes yes' "${leftover}" "an out of date paper key must not be asked about"
+    assertEqual 'yes' "${leftover}" "an out of date paper key must not be asked about, only the key's backup"
     assertContains "key info has changed" "${output}"
 }
 

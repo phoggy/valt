@@ -56,10 +56,10 @@ preparePaperKey() {
 
 # ◇ Warns if a valt private key has no paper key, or if its paper key is older than the key or
 #   the key info file. Otherwise, when at a terminal, asks whether the paper key has been printed
-#   and its copies stored securely, and whether the private key file has been backed up, offering
-#   to be reminded in a number of days or to stop asking.
-#   The answers are kept per paper key, so a regenerated paper key is asked about again. Does
-#   nothing for files that are not valt private keys.
+#   and its copies stored securely. Then, whatever the paper key's state, asks whether the private
+#   key file has been backed up. Each question offers to be reminded in a number of days or to stop
+#   asking. The answers are kept per paper key and per key file, so a regenerated paper key, or a
+#   replaced key, is asked about again. Does nothing for files that are not valt private keys.
 #
 # · ARGS
 #
@@ -98,6 +98,9 @@ remindPaperKey() {
         echo >&2 # apart from the command's output, which it follows
         warn "${warning[@]}"
     fi
+    if [[ -n ${rayvnTest_PaperKeyAnswers:-} ]] || [[ -t 0 && -t 1 ]]; then
+        _askAboutKeyBackup "${keyFile}" "${paperKeyFile}"
+    fi
     return 0
 }
 
@@ -109,7 +112,7 @@ remindPaperKey() {
 
 paperKeyCommand() {
     local keyFile="$1"
-    if [[ ${keyFile} == "${ defaultValtKeyFile; }" ]]; then
+    if isDefaultValtKey "${keyFile}"; then
         echo 'valt paper'
     else
         echo "valt paper ${ tildePath "${keyFile}"; }"
@@ -159,11 +162,11 @@ showPaperKeyNextSteps() {
     local replacing=${2:-0}
     local -a steps=(
         "${ show bold "Print" italic primary "at least" bold "one copy."; }"
-        "${ show bold "Decide on your passphrase:" "write it on the last page, or, more securely, say in the Notes" \
-               "where to find it."; }"
+        "${ show bold "Decide on your passphrase:" "write it on the last page, or, more securely," nl \
+               "say in the Notes where to find it."; }"
         "${ show bold "Store copies in secure locations" glue ", e.g. a safe deposit box or fire safe, and/or with" \
                "trusted people."; }"
-        "${ show bold "Back up your private key file" glue ":" "copy" path "${keyFile}" \
+        "${ show bold "Back up your private key file" glue ":" "copy" path "${keyFile}" nl \
                "to a password manager, USB drive or cloud storage (it is encrypted, so copies are safe)."; }"
     )
     (( replacing )) && steps+=("${ show bold "Destroy any printed copies of the previous paper key" glue \
@@ -172,14 +175,15 @@ showPaperKeyNextSteps() {
     showList "${steps[@]}"
     echo
     echo "Both passphrase choices have trade-offs. These, and some good places to keep a passphrase, are described in"
-    show bold "Where to keep the passphrase" "on the" bold "How it works" "tab of the" bold blue "valt key-info" "page."
+    show bold "Where to keep the passphrase" "in the guide: run" bold blue "valt guide" glue "."
     echo
     echo "To remind you of these critical steps, valt will ask whether you have done them the next time you use it,"
     echo "until you confirm them."
 }
 
 # ◇ Shows why and how to back up a private key file: copies are safe to keep, since it is encrypted with its
-#   passphrase, and without one, losing the computer leaves only the paper key (if any) to recover files with.
+#   passphrase, and without one, losing the computer leaves only the paper key (if any) to recover files with. Says
+#   that valt will ask whether it has been backed up until confirmed (see remindPaperKey).
 #
 # · ARGS
 #
@@ -192,6 +196,8 @@ showKeyBackupAdvice() {
     show "Copy" path "${keyFile}" "to at least one other place: a password manager (as an attachment), a USB drive,"
     echo "or cloud storage. It is encrypted with your passphrase, so a copy is useless to anyone without it. Without"
     echo "a copy, losing this computer leaves only a paper key, if you have made one, to recover your files with."
+    echo
+    echo "To remind you, valt will ask whether you have backed it up the next time you use it, until you confirm it."
 }
 
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/paper-keys' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
@@ -206,7 +212,7 @@ _init_valt_paper-keys() {
     declare -gr _keyInfoFileSuffix='key-info.json' # a key's own: NAME.key-info.json
     declare -gr _defaultTemplateFile="${valtHome}/etc/key-doc-template.typ"
     declare -gr _defaultStyleFile="${valtHome}/etc/key-doc-style.typ"
-    declare -gr _paperKeyStateFile="${valtConfigDir}/paper-keys.state" # answers to the printed and stored questions
+    declare -gr _paperKeyStateFile="${valtConfigDir}/paper-keys.state" # answers to the paper key and key backup questions
     declare -gr _fontsDir="${valtHome}/etc/fonts"
     declare -gr _logoFile="${valtHome}/etc/valt-logo.svg"
 
@@ -222,15 +228,15 @@ _init_valt_paper-keys() {
 }
 
 # Asks whether the paper key has been printed, whether the passphrase is written on the copies (or where to find it is
-# noted), whether the copies are stored securely, and whether the private key file is backed up, starting from the
-# first not yet answered yes, unless all are done, the user stopped the questions, or the reminder date they chose has
-# not passed. Answers are kept in the state file.
+# noted), and whether the copies are stored securely, starting from the first not yet answered yes, unless all are done,
+# the user stopped the questions, or the reminder date they chose has not passed. Answers are kept in the state file.
+# (A paper key's state was backedUp when its questions included the key's backup: see _askAboutKeyBackup.)
 
 _askAboutPaperKey() {
     local pdfFile="$1" keyFile="$2"
     local state remindAfter reminder
     _readPaperKeyState "${pdfFile}" state remindAfter
-    [[ ${state} == backedUp || ${state} == stopped ]] && return 0
+    [[ ${state} == stored || ${state} == backedUp || ${state} == stopped ]] && return 0
     (( remindAfter > EPOCHSECONDS )) && return 0
 
     require 'rayvn/prompt'
@@ -255,18 +261,44 @@ _askAboutPaperKey() {
         _writePaperKeyState "${pdfFile}" stored 0
         show nl "Great. Your paper keys are now ready if ever needed."
     fi
-    reminder="Have you backed up your private key file, ${ tildePath "${keyFile}"; }, e.g. in a password manager, on a USB drive or in cloud storage?"
-    _askPaperKeyQuestion "${pdfFile}" stored "${reminder}" || return 0
-    _writePaperKeyState "${pdfFile}" backedUp 0
+}
+
+# Asks whether the private key file has been backed up, unless answered yes, or the user stopped the question, or the
+# reminder date they chose has not passed: whether or not there is a paper key. Answers are kept in the state file,
+# under the key file, so that a replaced key is asked about again. A paper key whose questions were all answered when
+# they included this one (its state backedUp) means it was.
+
+_askAboutKeyBackup() {
+    local keyFile pdfFile="$2"
+    setFileVar keyFile "$1" "private key file" # resolved, so that however its path is given, it is the same record
+    local state remindAfter paperState
+    _readPaperKeyState "${keyFile}" state remindAfter
+    [[ ${state} == backedUp || ${state} == stopped ]] && return 0
+    if [[ ${state} == new && -f ${pdfFile} ]]; then
+        _readPaperKeyState "${pdfFile}" paperState remindAfter
+        [[ ${paperState} == backedUp ]] && { _writePaperKeyState "${keyFile}" backedUp 0; return 0; }
+        _readPaperKeyState "${keyFile}" state remindAfter
+    fi
+    (( remindAfter > EPOCHSECONDS )) && return 0
+
+    require 'rayvn/prompt'
+    local path; path="${ tildePath "${keyFile}"; }"
+    showHeader -u 5 "Key Backup Reminder 📅" "${ show "File" path "${path}"; }"
+    local reminder="Have you backed up your private key file, e.g. in a password manager, on a USB drive or in cloud storage?"
+    _askPaperKeyQuestion "${keyFile}" "${state}" "${reminder}" \
+        "OK, no more questions about backing up this key. Replacing it will ask again." || return 0
+    _writePaperKeyState "${keyFile}" backedUp 0
     show nl "Great. Your private key is backed up."
 }
 
-# Asks a yes / remind me / stop asking question about the paper key, in its current state. Succeeds on yes; otherwise
-# records the reminder date (asking for the number of days) or that the user stopped the questions, and fails. No
-# answer (a timeout, or ESC) means remind tomorrow.
+# Asks a yes / remind me / stop asking question about the paper key (or, for its backup, the key file), in its current
+# state. Succeeds on yes; otherwise records the reminder date (asking for the number of days) or that the user stopped
+# the questions, saying so (with the optional fourth arg, if stopped), and fails. No answer (a timeout, or ESC) means
+# remind tomorrow.
 
 _askPaperKeyQuestion() {
     local pdfFile="$1" state="$2" question="$3"
+    local stoppedMessage="${4:-OK, no more questions about this paper key. Regenerating it will ask again.}"
     local answer days=1
     if [[ -n ${rayvnTest_PaperKeyAnswers:-} ]]; then
         answer="${rayvnTest_PaperKeyAnswers%% *}"
@@ -288,7 +320,7 @@ _askPaperKeyQuestion() {
         yes) return 0 ;;
         stop)
             _writePaperKeyState "${pdfFile}" stopped 0
-            show nl "OK, no more questions about this paper key. Regenerating it will ask again."
+            show nl "${stoppedMessage}"
             ;;
         *)
             _writePaperKeyState "${pdfFile}" "${state}" $(( EPOCHSECONDS + days * 86400 ))

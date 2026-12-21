@@ -35,9 +35,6 @@ That goal shapes the design:
   from *sources* such as your Bitwarden vault, attachments included, and your authenticator app's tokens (see
   [Backups](#backups)).
 
-New to keys and passphrases? The [guide](https://rayvn.ink/valt/guide/) explains how valt's keys and paper key work,
-where to keep the passphrase, and what makes a passphrase strong.
-
 ## Installation
 
 valt can be installed with [Homebrew](https://brew.sh) or [Nix](https://nixos.org/): see
@@ -47,7 +44,7 @@ valt can be installed with [Homebrew](https://brew.sh) or [Nix](https://nixos.or
 
 | Command | Description |
 |---------|-------------|
-| `valt welcome` | Get started: the guide to keys and passphrases, then your key pair and its paper key. |
+| `valt setup` | Get started: the guide to keys and passphrases, then your key pair and its paper key. |
 | `valt guide` | Open the guide to keys, passphrases and the paper key ([online](https://rayvn.ink/valt/guide/)), installed with valt. |
 | `valt keys` | Create a key pair with an encrypted private key and a paper key as backup. |
 | `valt paper` | Create or regenerate the paper key ([sample](https://rayvn.ink/valt/assets/sample-paper-key.pdf)) for an existing key pair. |
@@ -81,7 +78,7 @@ it), else `USER.key` in the valt config directory.
 ## Quick Start
 
 ```bash
-valt welcome                       # the guide, then your key pair: USER.key and USER.pub, and its paper key
+valt setup                         # the guide, then your key pair: USER.key and USER.pub, and its paper key
 valt keys                          # create another key pair (and the paper key, if your key info is complete)
 valt paper                         # (re)generate the paper key after changing your key info
 valt encrypt taxes.pdf             # writes taxes.pdf.age and taxes.pdf.age.minisig2
@@ -90,7 +87,7 @@ valt archive create -C ~/docs .    # writes USER-TIMESTAMP.valt and a shareable 
 valt decrypt USER-TIMESTAMP.valt   # verifies and extracts into the current directory
 ```
 
-Until you have a key, the commands that need one start with the welcome, which offers the guide (installed with
+Until you have a key, the commands that need one start with setup, which offers the guide (installed with
 valt, so it works offline; also [online](https://rayvn.ink/valt/guide/)) and creates your key.
 
 Keys are named after your user name, e.g. `alex.key` and `alex.pub` for user `alex` (or another name with `--name`),

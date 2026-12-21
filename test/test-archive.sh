@@ -476,8 +476,8 @@ testDiskTempWarns() {
         extractSecureArchive -i "${keyFile}" -o "${ makeTempDir; }" "${archive}" > /dev/null
         verifySecureArchive -i "${keyFile}" "${archive}" > /dev/null
     ) 2>&1; }" || fail "extracting with disk temp storage failed: ${output}"
-    assertContains 'the archive is decrypted in a temporary directory on disk' "${output}"
-    (( ${ grep -c 'decrypted in a temporary directory on disk' <<< "${output}"; } == 2 )) ||
+    assertContains $'the archive is decrypted\nin a temporary directory on disk' "${output}"
+    (( ${ grep -c 'in a temporary directory on disk' <<< "${output}"; } == 2 )) ||
         fail "both extract and verify must warn: ${output}"
     output="${ extractSecureArchive -i "${keyFile}" -o "${ makeTempDir; }" "${archive}" 2>&1 > /dev/null; }"
     [[ ${output} != *'on disk'* ]] || fail "RAM-backed storage must not warn"

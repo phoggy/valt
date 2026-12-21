@@ -47,7 +47,7 @@ sourceBitwardenOpen() {
     local server; server="${ _bitwardenServer "${mode}"; }"
     if [[ ${mode} == restore ]]; then
         [[ -n ${ _bitwardenServerOverride; } ]] || show "Restoring to" url "${server}" glue \
-            ", the Bitwarden server the backup was made from (set VALT_BITWARDEN_SERVER for another)."
+            ", the Bitwarden server the backup was made from" nl "(set VALT_BITWARDEN_SERVER for another)."
     fi
     openVault "${server}"
     local email; email="${ vaultEmail; }"

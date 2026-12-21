@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Getting the passphrase for a new key (_readNewKeyPassphrase): it asks until the passphrase is strong and confirmed,
-# offering generated ones when asked, on no answer, and after a rejected one. readPassword, confirm and bye are replaced
+# offering generated ones when asked, on no answer, and after a rejected one. readPassword, choose and bye are replaced
 # with scripted ones, so functions must be modifiable. HOME is a temp dir, since the advice counter is in valt's config.
 
 main() {
@@ -10,6 +10,10 @@ main() {
     testYesThenStrongPassphrase
     testNoOffersGeneratedPassphrases
     testNoAnswerOffersGeneratedPassphrases
+    testRecordedInPasswordManager
+    testWrittenDownIsToBeDestroyed
+    testDifferentOnesShowsMore
+    testCancelAtListCancels
     testWeakPassphraseIsRejected
     testMismatchAsksAgain
     testEmptyEntryCancels
@@ -31,7 +35,7 @@ init() {
     declare -g strong='repossess thursday flaky lazy'
 
     # readPassword answers from passwordAnswers, each 'STATUS:VALUE', recording each use case it was asked to check
-    # with; confirm answers confirmAnswer (an index) with confirmStatus; bye records its message and ends the subshell
+    # with; choose answers confirmAnswer (an index: 0 needs a new passphrase) with confirmStatus; bye records its message and ends the subshell
 
     readPassword() {
         local -n _mockResultRef=$2
@@ -41,8 +45,15 @@ init() {
         _mockResultRef="${answer#*:}"
         return "${answer%%:*}"
     }
-    confirm() {
-        local -n _mockChoiceRef=$4
+    choose() {
+        if [[ $1 == *"recorded it"* ]]; then # the question after the generated passphrases: from recordAnswers
+            local -n _mockRecordRef=$3
+            local recorded="${recordAnswers[0]:-0:0}"
+            recordAnswers=("${recordAnswers[@]:1}")
+            _mockRecordRef="${recorded#*:}"
+            return "${recorded%%:*}"
+        fi
+        local -n _mockChoiceRef=$3
         _mockChoiceRef=${confirmAnswer}
         return ${confirmStatus}
     }
@@ -62,6 +73,7 @@ init() {
 readNewKeyPassphrase() {
     local -n _runResultRef=$1
     declare -g confirmAnswer=$2 confirmStatus=$3
+    [[ -v recordAnswers ]] || declare -ga recordAnswers=() # each 'STATUS:INDEX', for the question after the list
     shift 3
     declare -ga passwordAnswers=("$@")
     declare -g useCaseLog; useCaseLog="${ makeTempFile; }"
@@ -95,6 +107,40 @@ testNoAnswerOffersGeneratedPassphrases() {
     readNewKeyPassphrase output 1 124 "0:${strong}" "0:${strong}"
     assertContains "randomly generated" "${output}" "no answer must be taken as no"
     assertContains "|${strong}" "${output}"
+}
+
+# After the generated passphrases, valt asks whether one has been chosen and recorded: then it asks for it to be typed,
+# reminding to destroy a paper copy once the passphrase is kept safe; or it shows new ones, or cancels
+
+testRecordedInPasswordManager() {
+    local output recordAnswers=('0:0')
+    readNewKeyPassphrase output 0 0 "0:${strong}" "0:${strong}"
+    assertContains "Type it below, from your password manager." "${output}"
+    assertContains "|${strong}" "${output}"
+}
+
+testWrittenDownIsToBeDestroyed() {
+    local output recordAnswers=('0:1')
+    readNewKeyPassphrase output 0 0 "0:${strong}" "0:${strong}"
+    assertContains "destroy that paper" "${output}"
+    assertContains "|${strong}" "${output}"
+}
+
+testDifferentOnesShowsMore() {
+    local output recordAnswers=('0:2' '0:0')
+    readNewKeyPassphrase output 0 0 "0:${strong}" "0:${strong}"
+    assertEqual 2 "${ grep -c "randomly generated" <<< "${output}"; }" "asking for different ones must show a new list"
+    assertContains "|${strong}" "${output}"
+}
+
+testCancelAtListCancels() {
+    local output answer
+    for answer in '0:3' '130:0' '124:0'; do # Cancel, ESC, no answer
+        local recordAnswers=("${answer}")
+        readNewKeyPassphrase output 0 0 "0:${strong}" "0:${strong}"
+        assertContains "BYE: Cancelled; no key was created." "${output}" "${answer} at the list must cancel"
+        [[ ${output} != *"|${strong}"* ]] || fail "${answer} at the list must not go on: ${output}"
+    done
 }
 
 testWeakPassphraseIsRejected() {
@@ -141,8 +187,8 @@ testAdviceShownOnlyAtFirst() {
     [[ ${output} != *"Normally you will need only a single key pair"* ]] || fail "the advice must be shown only at first"
 }
 
-# A preset passphrase (as try onboard --bob uses) is not entered, and the advice is still shown, but not the question
-# whether the user already has a strong one: that is taken as yes, so no generated ones are offered (the mock confirm would answer no)
+# A preset passphrase is not entered, and the advice is still shown, but not the question
+# whether the user already has a strong one: that is taken as yes, so no generated ones are offered (the mock choose would answer that a new one is needed)
 
 testPresetPassphraseIsNotEntered() {
     local output rayvnTest_ValtKeyPassphrase="${strong}"

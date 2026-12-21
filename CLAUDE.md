@@ -18,7 +18,7 @@ for whoever inherits them.
   offline; browsers are given a copy (`valtGuideCopy`), since macOS cannot open files on the Nix store's hidden volume
   for them. It is also the source of the web site's guide (`writeSiteGuide`, via `bin/valt-pages-hook`). The key info page
   (`etc/key-info.html`) is only the form, and links to the guide.
-- The welcome (`valt welcome`, and `welcomeIfNeeded` at the start of the commands that need your own key) runs while
+- Setup (`valt setup`, and `setupIfNeeded` at the start of the commands that need your own key) runs while
   there is no default key; never for the recover package (`VALT_NO_PAPER_KEY_REMINDERS`), nor without a terminal.
 - The paper key template is `etc/key-doc-template.typ`, compiled to PDF by typst 0.15+ (the first with variable font
   support) with the fonts in `etc/fonts`; its instructions are read by non-technical heirs. nixpkgs 26.05 has typst

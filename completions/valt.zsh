@@ -45,9 +45,9 @@ _valt() {
                 'password:Generate random passwords, using letters, digits and symbols, with a random length between'
                 'public-key:Recreate the public key file (.pub) for a private key, e.g. if it was lost. The private key contains'
                 'restore:Restore a backup made with '\''valt backup'\'': every source in it, or those named.'
+                'setup:Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the creation of'
                 'sources:List the backup sources of rayvn projects, with what each backs up.'
                 'verify:Verify a key pair, and optionally files encrypted or archived with it. You will be prompted for the'
-                'welcome:Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the creation of'
                 'archive:'
             )
             _describe 'command' commands
@@ -232,6 +232,10 @@ _valt() {
                     '1:ARCHIVE:_files' \
                     '*:SOURCE...:'
                     ;;
+                setup)
+                    _arguments \
+                    '(--help -h)'{--help,-h}'[Print this help message.]'
+                    ;;
                 sources)
                     _arguments \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
@@ -242,10 +246,6 @@ _valt() {
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--identity -i)'{--identity,-i}'[The private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
                     '*:FILE...:'
-                    ;;
-                welcome)
-                    _arguments \
-                    '(--help -h)'{--help,-h}'[Print this help message.]'
                     ;;
             esac
             ;;

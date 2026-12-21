@@ -90,13 +90,13 @@
 #
 # ### Passphrases
 #
-# When making a key, valt shows advice on strong, memorable passphrases, then asks whether the user already has one;
-# if not, it offers generated ones to choose from. After the second key, the advice is no longer shown.
+# When making a key, valt shows advice on strong, memorable passphrases, then asks whether the user needs a new one or
+# already has one; if new, it offers generated ones to choose from. After the second key, the advice is no longer shown.
 #@end
 
-# ◇ Create new valt keys, encrypting the private key with a passphrase. May show passphrase advice and offer to generate
-#   passphrases. Needs minisign 2.0 or later, for post-quantum (SLH-DSA) signing keys. Produces keys that combine age
-#   and minisign keys:
+# ◇ Create new valt keys, encrypting the private key with a passphrase: the one readNewKeyPassphraseFirst read, if it
+#   was called, else asked for here, when it may show passphrase advice and offer to generate passphrases. Needs
+#   minisign 2.0 or later, for post-quantum (SLH-DSA) signing keys. Produces keys that combine age and minisign keys:
 #
 #   NAME.pub: age public key + minisign public key
 #   NAME.key: age public key + minisign public key + age secret key + minisign secret key
@@ -151,10 +151,16 @@ newValtKeys() {
     _assertKeyFileDoesNotExist "${_publicSigningKeyFile}"
     assertMinisignSupports slh-dsa "Creating a valt key"
 
-    # Get a good passphrase first, offering advice and generated ones (see _readNewKeyPassphrase)
+    # Get a good passphrase first, offering advice and generated ones (see _readNewKeyPassphrase), unless it was read
+    # already (see readNewKeyPassphraseFirst)
 
     local _newKeyPassphrase=''
-    _readNewKeyPassphrase _newKeyPassphrase
+    if [[ -n ${_valtFirstKeyPassphrase} ]]; then
+        _newKeyPassphrase="${_valtFirstKeyPassphrase}"
+        eraseVars _valtFirstKeyPassphrase
+    else
+        _readNewKeyPassphrase _newKeyPassphrase
+    fi
 
     # Generate the post-quantum age private key (includes public key)
 
@@ -624,9 +630,9 @@ assertCompatibleRecipients() {
         fi
     done
     (( ${#postQuantum[@]} && ${#classic[@]} )) || return 0
-    fail "Cannot encrypt to both post-quantum keys (such as valt keys) and classic age keys, since the result would" \
-         "be open to quantum computers. Classic keys: ${classic[*]}. Use only post-quantum keys, or --no-self" \
-         "to leave out your own valt key."
+    fail "Cannot encrypt to both post-quantum keys (such as valt keys) and classic age keys, since the result would" nl \
+         "be open to quantum computers. Classic keys: ${classic[*]}." nl \
+         "Use only post-quantum keys, or --no-self to leave out your own valt key."
 }
 
 # ◇ Outputs the tag of the valt release current when this valt was built (e.g. v0.1.1), for recovery commands pinned to
@@ -658,6 +664,18 @@ valtReleaseTag() {
 
 defaultValtKeyFile() {
     configValue -p valt defaultKeyFile
+}
+
+# ◇ Succeeds if keyFile is the default valt private key (see defaultValtKeyFile), by whatever path either is given:
+#   e.g. through a symlink, as on macOS, where /var is /private/var.
+#
+# · ARGS
+#
+#   keyFile (file)  The valt private key file.
+
+isDefaultValtKey() {
+    local defaultKey; defaultKey="${ defaultValtKeyFile; }"
+    [[ $1 == "${defaultKey}" || ( -e $1 && $1 -ef ${defaultKey} ) ]]
 }
 
 # ◇ Output where the default valt private key file comes from (see defaultValtKeyFile): 'VALT_KEY_FILE', the path of
@@ -711,9 +729,10 @@ prepareValtKey() {
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/keys' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
 
 _init_valt_keys() {
-    require 'valt/settings' 'valt/encrypt' 'valt/decrypt'  'valt/sign' 'rayvn/config'
+    require 'valt/settings' 'valt/encrypt' 'valt/decrypt'  'valt/sign' 'rayvn/config' 'rayvn/prompt' 'rayvn/terminal'
 
     declare -grx valtProjectUrl='https://github.com/phoggy/valt'
+    declare -g _valtFirstKeyPassphrase='' # see readNewKeyPassphraseFirst
 
     declare -grx valtPublicKeySuffix='pub'
     declare -grx valtPrivateKeySuffix='key'
@@ -924,15 +943,22 @@ _prepareKey() {
     [[ -n ${rayvnTest_ValtKeyPassphrase} ]] && return 0
     local _path; _path="${ tildePath "${_key}"; }"
     local _prompt; _prompt="${ show "Enter passphrase for" path "${_path}"; }"
-    local -i _attempt
+    local -i _attempt _passFd
     local _error
     for (( _attempt = 1; _attempt <= 3; _attempt++ )); do
         readPassword "${_prompt}" rayvnTest_ValtKeyPassphrase || fail
         cursorUpOneAndEraseLine
         [[ -n ${rayvnTest_ValtKeyPassphrase} ]] || fail "cancelled"
-        _error="${ ( _age --decrypt --passphrase-var rayvnTest_ValtKeyPassphrase < "${_key}" > /dev/null ) 2>&1; }" \
-            && return 0
-        [[ ${_error} == *"incorrect passphrase"* ]] || fail "could not unlock" path "${_path}" glue error ": ${_error}"
+
+        # age itself, not _age: that fails on a wrong passphrase, writing to the terminal, where this cannot see it
+
+        exec {_passFd}< <(printf '%s' "${rayvnTest_ValtKeyPassphrase}")
+        if _error="${ AGE_PASSPHRASE_FD="${_passFd}" _runAge --decrypt -j batchpass < "${_key}" 2>&1 > /dev/null; }"; then
+            exec {_passFd}<&-
+            return 0
+        fi
+        exec {_passFd}<&-
+        [[ ${_error} == *"incorrect passphrase"* ]] || fail "could not unlock" path "${_path}" glue ":" "${_error}"
         rayvnTest_ValtKeyPassphrase=''
         (( _attempt < 3 )) && show warning "Incorrect passphrase; try again."
     done
@@ -979,23 +1005,28 @@ _hasRecipientValue() {
 
 # Sets the named var to the passphrase for a new key, asking for it (twice) until it is strong and confirmed (unless
 # allowWeakKeyPassphrase is set, when it need only be confirmed). Unless skipKeyPassphraseAdvice is set, the advice is
-# shown the first times, then the question whether the user already has a strong passphrase: if not, or with no answer,
-# generated ones are offered to choose from, as they are again whenever the one entered is rejected. With
-# rayvnTest_ValtKeyPassphrase set, that is the passphrase rather than one entered (checked only if
-# rayvnTest_CheckKeyPassphraseStrength is set): the advice is still shown, but the question is not, the answer taken
-# as yes.
+# shown the first times (never if brief, the optional second arg, is 1: the question is then always asked; the optional
+# third is the seconds each question waits, by default the prompt's own), then the
+# choice of needing a new strong passphrase or already having one: if new, or with no answer, generated ones are
+# offered to choose from, as they are again whenever the one entered is rejected. With rayvnTest_ValtKeyPassphrase
+# set, that is the passphrase rather than one entered (checked only if rayvnTest_CheckKeyPassphraseStrength is set): the
+# advice is still shown, but the question is not, the answer taken as already having one.
 
 _readNewKeyPassphrase() {
     local -n _rnkpResultRef=$1
+    local brief=${2:-0} timeout=${3:-}
     local -i offerGenerated=0 adviceShown=0
     local choiceIndex
     if (( ! skipKeyPassphraseAdvice )); then
         _readAdviceCount
-        if (( _adviceCount <= 1 )); then
-            _showPrivateKeyPassphraseAdvice
+        if (( brief || _adviceCount <= 1 )); then
+            (( brief )) || _showPrivateKeyPassphraseAdvice
             adviceShown=1
             if [[ -z ${rayvnTest_ValtKeyPassphrase} ]]; then # a test passphrase: take the answer as yes
-                confirm "Do you already have a strong, memorable passphrase?" no yes choiceIndex
+                local -a passphraseChoices=("I need a new strong passphrase: show me some to choose from"
+                                            "I already have a strong, memorable passphrase")
+                choiceIndex=0
+                choose "A passphrase for your new key:" passphraseChoices choiceIndex false 0 0 0 "${timeout}"
                 case $? in
                     0) (( choiceIndex == 0 )) && offerGenerated=1 ;;
                     124) offerGenerated=1 ;; # timed out: take it as no, and offer some
@@ -1015,22 +1046,23 @@ _readNewKeyPassphrase() {
     (( allowWeakKeyPassphrase )) && strengthUseCase=''
     local prompt='Passphrase for the new key'
     local confirmPrompt; confirmPrompt="${ padString "Confirm" ${#prompt} before; }"
-    local _rnkpFirst _rnkpSecond status
+    local _rnkpFirst _rnkpSecond status rejected=''
     while true; do
         if (( offerGenerated )); then
-            _showGeneratedPassphrases
-            offerGenerated=0
+            _chooseGeneratedPassphrase "${rejected}"
+            offerGenerated=0 rejected=''
         fi
-        readPassword "${prompt}" _rnkpFirst "${strengthUseCase}"; status=$?
+        readPassword "${prompt}" _rnkpFirst "${strengthUseCase}" '' "${timeout}"; status=$?
         case ${status} in
             0) ;;
-            1) show nl "That passphrase is not safe enough to protect a private key; choose another, e.g. one of these."
+            1) rejected="That passphrase is not safe enough to protect a private key; choose another, e.g. one of these."
+               show nl "${rejected}"
                offerGenerated=1
                continue ;;
             *) bye "Cancelled; no key was created." ;;
         esac
         [[ -n ${_rnkpFirst} ]] || bye "Cancelled; no key was created."
-        readPassword "${confirmPrompt}" _rnkpSecond || bye "Cancelled; no key was created."
+        readPassword "${confirmPrompt}" _rnkpSecond '' '' "${timeout}" || bye "Cancelled; no key was created."
         if [[ ${_rnkpFirst} != "${_rnkpSecond}" ]]; then
             show nl "The two entries do not match; enter it again." nl
             continue
@@ -1043,16 +1075,77 @@ _readNewKeyPassphrase() {
     show nl "Good." primary italic "Keep this passphrase someplace secure!" nl
 }
 
-# Shows passphrases generated by valt, to choose one of.
+# ◇ Read the passphrase for the next key newValtKeys makes, before it is made, so that other questions (e.g. the key's
+#   name) can come after it: newValtKeys then uses it rather than asking. It is asked for as newValtKeys would (the
+#   advice, the question whether you already have a strong passphrase, generated ones to choose from, and the strength
+#   check), but with brief, only the question, not the advice: for when the guide has been shown.
+#
+# · ARGS
+#
+#   brief (bool)    Optional: 1 to leave out the advice (default: 0).
+#   timeout (int)   Optional seconds each question waits for a key press (default: the prompts' own).
 
-_showGeneratedPassphrases() {
-    local phrase i
-    show nl "Here are some randomly generated ones to choose from:" nl
-    for (( i = 0; i < 32; i++ )); do
-        generatePassphrase phrase
-        show "  " bold cyan "${phrase}"
+readNewKeyPassphraseFirst() {
+    local brief=${1:-0} timeout=${2:-}
+    declare -g _valtFirstKeyPassphrase=''
+    _readNewKeyPassphrase _valtFirstKeyPassphrase ${brief} "${timeout}"
+}
+
+# Shows passphrases generated by valt to choose one of, after why if one entered was rejected (the optional arg), on
+# the terminal's alternate screen, so that they never go into its scrollback. Asks whether the user has chosen one and
+# recorded it, and once they have, puts the screen back as it was, without the list, for them to type it from their
+# record, which checks it. As many as fit, up to 32, in columns. New ones if asked for; a cancel, or no answer in
+# 5 minutes (time to record one), cancels making the key.
+
+_chooseGeneratedPassphrase() {
+    local reason="${1:-}"
+    local -a phrases=() choices=("Yes, it's in my password manager" "Yes, I've written it down for now"
+                                 "Show me different ones" "Cancel")
+    local phrase line i choiceIndex status rows=50 cols=100 width perRow count
+    while true; do
+        phrases=() width=0
+        for (( i = 0; i < 32; i++ )); do
+            generatePassphrase phrase
+            phrases+=("${phrase}")
+            (( ${#phrase} > width )) && width=${#phrase}
+        done
+        (( isInteractive )) && terminalSize rows cols
+        perRow=$(( (cols - 2) / (width + 4) ))
+        (( perRow < 1 )) && perRow=1
+        count=$(( perRow * (rows - 16) )) # below it, the question and its choices
+        (( count > 32 )) && count=32
+        (( count < perRow )) && count=${perRow}
+
+        enterAlternateScreen
+        [[ -n ${reason} ]] && show nl "${reason}"
+        show nl "Here are some randomly generated passphrases. Choose one you find memorable, and use it exactly as" \
+                "shown:" nl
+        line=''
+        for (( i = 0; i < count; i++ )); do
+            line+="  ${ show -n bold cyan "${ padString "${phrases[i]}" $(( width + 2 )); }"; }"
+            if (( (i + 1) % perRow == 0 || i == count - 1 )); then
+                echo "${line}"
+                line=''
+            fi
+        done
+        show nl "Record it before going on: in your password manager, or on paper for now. This list is then cleared," nl \
+                "and you'll type the passphrase from your record."
+        echo
+        choiceIndex=3
+        choose "Have you chosen one and recorded it?" choices choiceIndex false 0 0 0 300; status=$?
+        leaveAlternateScreen
+        phrases=() phrase='' line=''
+        (( status == 0 )) || bye "Cancelled; no key was created."
+        case ${choiceIndex} in
+            0) show nl "Good. Type it below, from your password manager." nl; return 0 ;;
+            1) show nl "Good. Type it below, from what you wrote." nl \
+                       "Once the passphrase is kept where it belongs, on your paper key or somewhere its notes point to," nl \
+                       "destroy that paper." nl
+               return 0 ;;
+            2) reason='' ;;
+            *) bye "Cancelled; no key was created." ;;
+        esac
     done
-    show nl "Enter one of these (or another strong passphrase of your own) below." nl
 }
 
 _showPrivateKeyPassphraseAdvice() {
@@ -1061,8 +1154,8 @@ _showPrivateKeyPassphraseAdvice() {
     echo "asked for it twice."
     echo
     show "Use a passphrase of several" italic "random" "words rather than a password: it is far easier to remember, and much harder"
-    echo "to crack. People are poor at picking words at random, so let valt pick them: answer no to the question below and"
-    show "it will show you some to choose from (or run" bold blue "valt passphrase" "at any time)."
+    echo "to crack. People are poor at picking words at random, so let valt pick them: choose 'I need a new strong"
+    show "passphrase' below and it will show you some to choose from (or run" bold blue "valt passphrase" "at any time)."
     echo
     echo "Since human memory is fallible, keep a record of the passphrase: on the paper key valt makes for your key or, more"
     show "securely, somewhere its notes point to. If the passphrase is lost, so is" bold "everything" "encrypted with this key."

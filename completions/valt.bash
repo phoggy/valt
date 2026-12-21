@@ -27,7 +27,7 @@ __valtComplete() {
     fi
 
     if (( cword == 1 )); then
-        COMPREPLY=($(compgen -W "backup config decrypt default-key encrypt guide key-info keys paper pass-check passphrase password public-key restore sources verify welcome archive -v --version -h --help" -- "${cur}"))
+        COMPREPLY=($(compgen -W "backup config decrypt default-key encrypt guide key-info keys paper pass-check passphrase password public-key restore setup sources verify archive -v --version -h --help" -- "${cur}"))
         return
     fi
 
@@ -160,6 +160,9 @@ __valtComplete() {
                     local _relIdx=$(( cword - 2 ))
                     (( _relIdx == 0 )) && { COMPREPLY=($(compgen -f -- "${cur}")); return; }
                     ;;
+                setup)
+                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help -h" -- "${cur}")); return; }
+                    ;;
                 sources)
                     [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help -h" -- "${cur}")); return; }
                     local _relIdx=$(( cword - 2 ))
@@ -171,9 +174,6 @@ __valtComplete() {
                         --identity|-i) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                     esac
                     local _relIdx=$(( cword - 2 ))
-                    ;;
-                welcome)
-                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help -h" -- "${cur}")); return; }
                     ;;
             esac
             ;;

@@ -236,7 +236,7 @@ testEncryptVerifyWarnsOnDisk() {
     local file; newPlainFile file
     local output; output="${ env rayvnTest_NoRamTemp=1 valt encrypt -i "${keyFile}" --verify "${file}" 2>&1; }"
     assertEqual 0 $? "encrypt --verify must succeed: ${output}"
-    assertContains 'the file is decrypted, to verify it, in a temporary directory on disk' "${output}"
+    assertContains $'the file is decrypted, to verify it,\nin a temporary directory on disk' "${output}"
     assertContains "Verified" "${output}"
 }
 

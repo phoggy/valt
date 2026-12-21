@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- valt's guide to keys, passphrases and the paper key, installed with valt so that it can be read offline: the
-     welcome ('valt welcome') and the key info page link to it. It is the one source of the guide: valt's pages hook
+     setup ('valt setup') and the key info page link to it. It is the one source of the guide: valt's pages hook
      copies the part between the guide markers into the web site's guide (https://rayvn.ink/valt/guide/), wrapped in
      etc/guide-site-head.html and etc/guide-site-tail.html, so edit the guide here. No network is needed, apart from
      the links to other sites. The styles are the key info page's. -->
@@ -13,7 +13,7 @@
     :root {
         color-scheme: dark;
         --rv-bg: #27262b; --rv-bg-raised: #302d36; --rv-bg-code: #0d1117; --rv-bg-hover: rgba(255, 255, 255, 0.04);
-        --rv-fg: #e6edf3; --rv-fg-muted: #8b949e; --rv-heading: #e6edf3; --rv-border: #44434d; --rv-field-border: #44434d;
+        --rv-fg: #e6edf3; --rv-fg-muted: #8b949e; --rv-heading: #f5f6fa; --rv-border: #44434d; --rv-field-border: #44434d;
         --rv-accent: #5ea1fb; --rv-btn-primary-bg: #2448a7; --rv-focus-ring: 0 0 0 2px rgba(94, 161, 251, 0.45);
         --rv-success: #859900; --rv-error: #dc322f; --rv-warning: #b58900; --rv-warning-text: #b58900;
         --rv-term-ok: #2eff4e; --rv-term-link: #5ea1fb;
@@ -22,17 +22,19 @@
                         sans-serif;
         --rv-font-mono: "SFMono-Regular", Menlo, Consolas, ui-monospace, monospace;
         --rv-guide: #2aa198; /* the guide's own color, so that it does not look like the key info page */
+        --rv-subheading: #98fb98; /* the web site's (rayvn/etc/pages), as are the heading styles below */
     }
     @media (prefers-color-scheme: light) { /* the paper key's colors (etc/key-doc-template.typ) */
         :root {
             color-scheme: light;
             --rv-bg: #ffffff; --rv-bg-raised: #f5f6fa; --rv-bg-code: #f6f8fa; --rv-bg-hover: rgba(0, 0, 0, 0.04);
-            --rv-fg: #222222; --rv-fg-muted: #6e7781; --rv-heading: #1d3e81; --rv-border: #e4e2e6;
+            --rv-fg: #222222; --rv-fg-muted: #6e7781; --rv-heading: #27262b; --rv-border: #e4e2e6;
             --rv-field-border: #d0d4da; --rv-accent: #086ddd; --rv-btn-primary-bg: #1d3e81;
             --rv-focus-ring: 0 0 0 2px rgba(8, 109, 221, 0.35);
             --rv-success: #5f7000; --rv-error: #dc267f; --rv-warning: #ff9100; --rv-warning-text: #b35f00;
             --rv-term-ok: #1a8f2e; --rv-term-link: #086ddd;
             --rv-guide: #1b7f78;
+            --rv-subheading: #7253ed;
         }
     }
     * { box-sizing: border-box; }
@@ -78,15 +80,21 @@
 
     /* Content */
 
-    h1 { font-size: 2.25rem; font-weight: 300; line-height: 1.25; color: var(--rv-heading); margin: 0 0 1rem; }
-    h2 { font-size: 2rem; font-weight: 300; line-height: 1.25; color: var(--rv-heading); margin: 0 0 1rem; }
-    h3 { font-size: 1.5rem; font-weight: 500; line-height: 1.25; color: var(--rv-heading); margin: 2rem 0 0.75rem; }
-    h4 { font-size: 1.125rem; font-weight: 500; line-height: 1.25; color: var(--rv-accent); margin: 1.75rem 0 0.75rem; }
-    h5 { font-size: 0.75rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.04em; color: var(--rv-fg-muted); margin: 1.25rem 0 0.5rem; }
+    /* Headings as the web site has them (just-the-docs, with rayvn's colored h3), so the guide looks the same there */
+
+    h1, h2, h3, h4, h5 { line-height: 1.25; color: var(--rv-heading); margin: 1.5em 0 0.25em; }
+    h1 { font-size: 2.25rem; font-weight: 300; }
+    h2 { font-size: 1.5rem; font-weight: 500; }
+    h3 { font-size: 1.125rem; font-weight: 700; color: var(--rv-subheading); }
+    h4 { font-size: 0.75rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.1em; }
+    h5 { font-size: 0.875rem; font-weight: 500; }
+    section > h2:first-child { margin-top: 0; }
     @media (max-width: 31.25rem) {
-        h1, h2 { font-size: 2rem; }
-        h3 { font-size: 1.125rem; }
-        h4 { font-size: 1rem; }
+        h1 { font-size: 2rem; }
+        h2 { font-size: 1.125rem; }
+        h3 { font-size: 1rem; }
+        h4 { font-size: 0.6875rem; }
+        h5 { font-size: 0.75rem; }
     }
     p { margin: 0.75rem 0; }
     dl.headed { grid-template-columns: 8rem 1fr; column-gap: 1.5rem; row-gap: 0.75rem; align-items: baseline; margin: 1rem 0; }
@@ -174,8 +182,10 @@
         <div class="site-header"><span class="site-title">valt <span class="guide">guide</span></span></div>
         <nav class="site-nav">
             <ul class="nav-list">
+                <li><a class="nav-list-link" href="#approach">valt's approach</a></li>
                 <li><a class="nav-list-link" href="#understand">How valt works</a></li>
                 <li><a class="nav-list-link" href="#strength">Strong passphrases</a></li>
+                <li><a class="nav-list-link" href="#setup">Setting up</a></li>
                 <li><a class="nav-list-link" href="#detail">Strength in detail</a></li>
             </ul>
         </nav>
@@ -192,6 +202,28 @@
         </div>
         <div class="main-content">
 <!-- guide:begin -->
+    <section id="approach" class="valt-guide-section">
+        <h2>valt's approach</h2>
+
+        <h3>Good security takes some effort</h3>
+        <p>valt is opinionated. Strong encryption is easy; what usually fails is everything around it: a weak
+            passphrase, a forgotten one, a key that was never backed up, or files that no one else can recover when
+            they need to. So valt asks a little more of you up front than most tools do:</p>
+        <ul>
+            <li>a <strong>strong passphrase</strong>: valt checks each one, and refuses those that are weak or known to
+                have been breached;</li>
+            <li>a <strong>record of it</strong>, in a password manager or on paper, since there is no reset;</li>
+            <li>a <strong>printed backup</strong>, so that you, or someone you choose, can recover your files if your
+                computer is lost or you cannot;</li>
+            <li>a <strong>backup of your key</strong>.</li>
+        </ul>
+        <p>None of it is hard, and you do it once. In return there is no account, no cloud service and no back door:
+            your files are yours alone, and recoverable by the people you choose.</p>
+        <p><code>valt setup</code> takes you through creating your key, then tells you the few steps that finish the
+            job, and valt reminds you of them until they are done. This guide explains what they are and why, and
+            lists <a href="#setup">the steps</a>.</p>
+    </section>
+
     <section id="understand" class="valt-guide-section">
         <h2>How valt works</h2>
 
@@ -207,7 +239,7 @@
                 any tampering is detected.</li>
         </ul>
 
-        <h3>Your private key and its passphrase</h3>
+        <h3 id="private-key">Your private key and its passphrase</h3>
         <ul>
             <li>Your private key is itself encrypted with a <strong>passphrase</strong>, so it can be stored anywhere: a
                 stolen copy of the key file is useless on its own.</li>
@@ -221,7 +253,7 @@
                 private key is the one that matters.</li>
         </ul>
 
-        <h3>The paper key</h3>
+        <h3 id="paper-key">The paper key</h3>
         <p>The paper key is a printed backup, for you and for whoever you would want to recover your files if you
             cannot: family, or an executor (<a href="https://rayvn.ink/valt/assets/sample-paper-key.pdf">see a sample</a>). It contains:</p>
         <ul>
@@ -368,6 +400,38 @@
             <dd>Checks any password or passphrase the same way.</dd>
         </dl>
 
+    </section>
+
+    <section id="setup" class="valt-guide-section">
+        <h2>Setting up</h2>
+
+        <p><code>valt setup</code> starts with this guide, and creates your key only once the guide has been opened:
+            if setup sent you here, run it again when you have read it. It then takes you through the first steps
+            below, and tells you the commands for the rest:</p>
+        <ol>
+            <li><strong>Choose your passphrase.</strong> Use a <a href="#strength">strong one</a> you already have, or
+                have valt show you randomly generated ones to choose from. Record it before going on: valt asks you to
+                type it from your record.</li>
+            <li><strong>Create your <a href="#understand">key pair</a>.</strong> valt names it after your user name
+                unless you choose another, makes it your default key, and checks that the passphrase unlocks it.</li>
+            <li><strong>Fill in your key info</strong> with <code>valt key-info</code>: a form, in your browser, for
+                what <a href="#paper-key">the paper key</a> says about you, the people who can help, and where to find
+                the passphrase.</li>
+            <li><strong>Generate the paper key</strong> with <code>valt paper</code>: a PDF to print.</li>
+            <li><strong>Print and store it.</strong> Print copies, write the passphrase on them or say in the notes
+                where to find it (see <a href="#where-to-keep">Where to keep the passphrase</a>), and store them
+                apart.</li>
+            <li><strong><a href="#private-key">Back up your private key file</a></strong>, e.g. in your password
+                manager.</li>
+        </ol>
+
+        <div class="box tip">
+            <p><strong>valt reminds you.</strong> The last steps are the easiest to put off, so until you confirm them,
+                valt asks whether you have done them after the commands you run: whether you have printed the paper key,
+                noted the passphrase on it, stored the copies and backed up your key file. Answer yes, ask to be
+                reminded in a number of days, or tell it to stop asking. It also warns you when your paper key is
+                missing or out of date, e.g. after you change your key info.</p>
+        </div>
     </section>
 
     <section id="detail" class="valt-guide-section">

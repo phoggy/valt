@@ -58,7 +58,7 @@ generatePassphrase() {
 #   resultVarRef (stringRef)                                                Name of the variable to receive the confirmed password.
 #   [testUseCase] ('account'|'file')                                        Test the first entry's strength and breach status if provided (default: '').
 #   [testThreatLevel] ('casual'|'motivated'|'professional'|'nation-state')  How much guessing power to judge strength against (default: 'professional').
-#   [timeout] (int)                                                         Seconds to wait for each entry (default: 30).
+#   [timeout] (int)                                                         Seconds to wait for each entry (default: as readPassword).
 
 readConfirmedPassword() {
     local _p1 _p2
@@ -66,7 +66,7 @@ readConfirmedPassword() {
     local -n _resultVarRef="$2"
     local _testUseCase="${3:-}"
     local _testThreatLevel="${4:-}"
-    local _timeout="${5:-30}"
+    local _timeout="${5:-}"
     local _confirmPrompt; _confirmPrompt="${ padString "Confirm" ${#_rcpPrompt} before; }"
     readPassword "${_rcpPrompt}" _p1 "${_testUseCase}" "${_testThreatLevel}" "${_timeout}" || return 1
     [[ ${_p1} == '' ]] && fail "cancelled" > ${terminal}
@@ -87,7 +87,8 @@ readConfirmedPassword() {
 #                               key, at Age's default scrypt work factor).
 #   [threatLevel] (string)      Guessing power to judge the strength verdict against: 'casual', 'motivated',
 #                               'professional', or 'nation-state' (default: 'professional').
-#   [timeout] (int)             Seconds to wait for input (default: 30).
+#   [timeout] (int)             Seconds to wait for input (default: the prompts' own, the rayvn promptTimeout setting,
+#                               when input is hidden; else 30).
 #
 # · ENV VARS
 #
@@ -107,7 +108,7 @@ readPassword() {
     local -n _resultVarRef="$2"
     local _testUseCase="${3:-}"
     local _testThreatLevel="${4:-}"
-    local _timeout="${5:-30}"
+    local _timeout="${5:-}"
     local -i _cancelled=0
     local -i _visible=1
     local -i _show=1
@@ -124,7 +125,7 @@ readPassword() {
     esac
 
     if (( ! _visible )); then
-        secureRequest "${_rpPrompt}" _result true < "${terminal}" || return $?
+        secureRequest "${_rpPrompt}" _result true "${_timeout}" < "${terminal}" || return $?
         [[ -z ${_testUseCase} ]] && cursorUpToColumn 1 $(( _promptCol + ${#_promptPlainHint} + 3 ))  # back to the prompt line
     else
         _readPassword
@@ -302,7 +303,7 @@ _readPassword() {
     echo -n "${_rpPrompt}" > ${terminal}
     while :; do
         (( _visible )) && echo -n "${_mask}" > ${terminal}
-        IFS= read -s -n 1 -t ${_timeout} _key < ${terminal}
+        IFS= read -s -n 1 -t ${_timeout:-30} _key < ${terminal}
 
         if (( $? >= 128  )); then                # timeout
             _cancelled=true

@@ -11,7 +11,7 @@ usage() {
     echo
     echo "Commands"
     echo
-    echo "    welcome      Get started: the guide to keys and passphrases, then your key pair and its paper key."
+    echo "    setup        Get started: the guide to keys and passphrases, then your key pair and its paper key."
     echo "    guide        Open the guide to keys, passphrases and the paper key in your web browser."
     echo "    keys         Create a key pair with an encrypted private key and a paper key as backup."
     echo "    paper        Create or regenerate the paper key for an existing key pair."
@@ -37,27 +37,27 @@ usage() {
 
 main() {
     init
-    declare -ga _valtCommandLine=("$@") # for the welcome, to say what to run once it is done
+    declare -ga _valtCommandLine=("$@") # for setup, to say what to run once it is done
     parseCommand "$@"
     local result=$?
     if (( result == 0 )); then
-        hintWelcome "${1:-}"
+        hintSetup "${1:-}"
         remindAfterCommand "${1:-}"
     fi
     return ${result}
 }
 
-# After a command that needs no key succeeds, says once, at a terminal, that the welcome is waiting (see welcomeDue).
+# After a command that needs no key succeeds, says once, at a terminal, that the setup is waiting (see setupDue).
 
-hintWelcome() {
+hintSetup() {
     local command="$1"
     [[ -t 0 && -t 1 ]] || return 0
-    [[ ${command} == welcome || ${command} == -* ]] && return 0
-    welcomeDue || return 0
-    local hintFile; hintFile="${ configDirPath -p valt 'welcome.hinted'; }"
+    [[ ${command} == setup || ${command} == -* ]] && return 0
+    setupDue || return 0
+    local hintFile; hintFile="${ configDirPath -p valt 'setup.hinted'; }"
     [[ -f ${hintFile} ]] && return 0
     echo
-    show "New to valt? Run" bold blue "valt welcome" "to get started."
+    show "New to valt? Run" bold blue "valt setup" "to get started."
     ensureDir "${ dirName "${hintFile}"; }"
     touch "${hintFile}" || true
 }
@@ -83,6 +83,7 @@ init() {
     declare -gA _opts=()
     declare -ga _args=()
     declare -ga valtEnvVars=() valtBackupEnvVars=() valtRestoreEnvVars=()
+    declare -gr setupTimeout=120 # seconds for each of setup's questions: more to read and think about than most
     configEnvVars -p valt valtEnvVars defaultKeyFile
     valtEnvVars+=(VALT_NO_PAPER_KEY_REMINDERS "When set, valt does not remind you to print and store your paper key, whatever the 'paperKeyReminders' setting.")
     configEnvVars -p valt valtBackupEnvVars backupSources backupDir backupName snapshotMaxAge
@@ -128,7 +129,7 @@ declare -gA cliSpec=(
     # encrypt, decrypt, archive, backup, restore, verify and paper) do this first while you have no key, unless one is
     # given with --identity; this runs it at any time. With a default key
     # already, it offers the guide and shows how to create another key: it never replaces a key.
-    ['welcome']='welcome(--help|-h)'
+    ['setup']='setup(--help|-h)'
 
     # Open the guide to keys, passphrases and the paper key, installed with valt, in your web browser. Where there is
     # no browser to open it in (e.g. over ssh), shows where to read it instead: on this computer, or online.
@@ -433,9 +434,9 @@ parseCommand() {
                 password) shift; parsePasswordArgs "$@"; (( _opts['help'] )) && passwordCmdUsage || passwordCmd ;;
                 public-key) shift; parsePublicKeyArgs "$@"; (( _opts['help'] )) && publicKeyCmdUsage || publicKeyCmd ;;
                 restore) shift; parseRestoreArgs "$@"; (( _opts['help'] )) && restoreCmdUsage || restoreCmd ;;
+                setup) shift; parseSetupArgs "$@"; (( _opts['help'] )) && setupCmdUsage || setupCmd ;;
                 sources) shift; parseSourcesArgs "$@"; (( _opts['help'] )) && sourcesCmdUsage || sourcesCmd ;;
                 verify) shift; parseVerifyArgs "$@"; (( _opts['help'] )) && verifyCmdUsage || verifyCmd ;;
-                welcome) shift; parseWelcomeArgs "$@"; (( _opts['help'] )) && welcomeCmdUsage || welcomeCmd ;;
                 archive)
                     case "${2:-}" in
                         -h | --help) archiveCmdUsage ;;
@@ -1385,6 +1386,35 @@ restoreCmdUsage() {
     bye "$@"
 }
 
+parseSetupArgs() {
+    local _prevFailHandler="${_failHandler}"
+    declare -g _failHandler=setupCmdUsage
+    while (( $# > 0 )); do
+        case "$1" in
+            --help | -h) _opts+=(['help']="1"); shift ;;
+            --help=*) fail "--help does not accept a value" ;;
+            --) shift; (( $# == 0 )) || unknownArg "$1" ;;
+            *) unknownArg "$1" ;;
+        esac
+    done
+    declare -g _failHandler="${_prevFailHandler}"
+}
+
+setupCmdUsage() {
+    echo
+    show bold "Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the"
+    show bold "creation of your key pair, which becomes your default key, and its paper key. The commands that need"
+    show bold "your own key (keys, encrypt, decrypt, archive, backup, restore, verify and paper) do this first"
+    show bold "while you have no key, unless one is given with --identity; this runs it at any time. With a default"
+    show bold "key already, it offers the guide and shows how to create another key: it never replaces a key."
+    echo
+    show "Usage:" bold blue "valt setup"
+    echo
+    showOption "-h, --help" "Print this help message." 16
+    declare -F setupCmdUsageExtra > /dev/null && setupCmdUsageExtra
+    bye "$@"
+}
+
 parseSourcesArgs() {
     local _prevFailHandler="${_failHandler}"
     declare -g _failHandler=sourcesCmdUsage
@@ -1454,35 +1484,6 @@ verifyCmdUsage() {
     bye "$@"
 }
 
-parseWelcomeArgs() {
-    local _prevFailHandler="${_failHandler}"
-    declare -g _failHandler=welcomeCmdUsage
-    while (( $# > 0 )); do
-        case "$1" in
-            --help | -h) _opts+=(['help']="1"); shift ;;
-            --help=*) fail "--help does not accept a value" ;;
-            --) shift; (( $# == 0 )) || unknownArg "$1" ;;
-            *) unknownArg "$1" ;;
-        esac
-    done
-    declare -g _failHandler="${_prevFailHandler}"
-}
-
-welcomeCmdUsage() {
-    echo
-    show bold "Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the"
-    show bold "creation of your key pair, which becomes your default key, and its paper key. The commands that need"
-    show bold "your own key (keys, encrypt, decrypt, archive, backup, restore, verify and paper) do this first"
-    show bold "while you have no key, unless one is given with --identity; this runs it at any time. With a default"
-    show bold "key already, it offers the guide and shows how to create another key: it never replaces a key."
-    echo
-    show "Usage:" bold blue "valt welcome"
-    echo
-    showOption "-h, --help" "Print this help message." 16
-    declare -F welcomeCmdUsageExtra > /dev/null && welcomeCmdUsageExtra
-    bye "$@"
-}
-
 ARGS_PARSER_END="━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 🚫 END generated code: DO NOT EDIT 🚫 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 SECTION="--+-+-----+-++(-++(---++++(---+( COMMANDS )+---)++++---)++-)++-+------+-+--"
@@ -1508,10 +1509,10 @@ guideCmd() {
     show "    " path "${valtGuideUrl}"
 }
 
-welcomeCmd() {
+setupCmd() {
     local keyFile; keyFile="${ defaultValtKeyFile; }"
-    if [[ ! -f ${keyFile} ]]; then # asked for, so whatever welcomeDue says
-        runWelcome welcome
+    if [[ ! -f ${keyFile} ]]; then # asked for, so whatever setupDue says
+        runSetup setup
         return 0
     fi
     require 'valt/guide'
@@ -1523,73 +1524,79 @@ welcomeCmd() {
     show "To create another key pair, run" bold blue "valt keys" glue "."
 }
 
-# Succeeds if the welcome is due: there is no default key, nor one given by VALT_KEY_FILE. Never when
+# Succeeds if setup is due: there is no default key, nor one given by VALT_KEY_FILE. Never when
 # VALT_NO_PAPER_KEY_REMINDERS is set, as the recover package does: heirs decrypt with someone else's key.
 
-welcomeDue() {
+setupDue() {
     [[ -z ${VALT_NO_PAPER_KEY_REMINDERS:-} && -z ${VALT_KEY_FILE:-} ]] || return 1
     [[ ! -f ${ defaultValtKeyFile; } ]]
 }
 
-# Runs the welcome before a command that needs your own key, if it is due (see welcomeDue) and no key was given with
-# --identity. For 'valt keys' (command keys), the welcome then lets it create the key; for any other command, the
-# welcome creates the key, says to run the command again, and exits. Without a terminal, 'valt keys' goes ahead, and
+# Runs setup before a command that needs your own key, if it is due (see setupDue) and no key was given with
+# --identity. For 'valt keys' (command keys), setup then lets it create the key; for any other command,
+# setup creates the key, says to run the command again, and exits. Without a terminal, 'valt keys' goes ahead, and
 # any other command warns that there is no key, then goes on to fail as it would without one: after any more
 # specific problem, such as a missing argument.
 
-welcomeIfNeeded() {
+setupIfNeeded() {
     local command="${1:-}"
-    (( _welcomeRunning )) && return 0 # the welcome's own valt keys
+    (( _setupRunning )) && return 0 # setup's own valt keys
     [[ -n ${_opts['identity']:-} ]] && return 0
-    welcomeDue || return 0
+    setupDue || return 0
     if [[ ! -t 0 || ! -t 1 ]]; then
-        [[ ${command} == keys ]] || warn "There is no valt key yet. Run 'valt welcome' at a terminal to create one," \
+        [[ ${command} == keys ]] || warn "There is no valt key yet. Run 'valt setup' at a terminal to create one," \
                                          "or give a key with --identity."
         return 0
     fi
-    runWelcome "${command:-auto}"
+    runSetup "${command:-auto}"
 }
 
-# The welcome: the offer of the guide, until it has been opened, then the creation of the key pair (see welcomeIfNeeded). Mode is welcome
-# for 'valt welcome', keys for 'valt keys', which creates the key itself, or auto before another command.
+# Setup: the offer of the guide, until it has been opened, then the creation of the key pair (see
+# setupIfNeeded). Mode is setup for 'valt setup', keys for 'valt keys', which creates the key itself, or auto
+# before another command.
 
-runWelcome() {
+runSetup() {
     local mode="$1"
-    require 'valt/guide' 'rayvn/prompt'
-    declare -g _welcomeRunning=1
+    require 'valt/guide' 'rayvn/prompt' 'valt/paper-keys' # paper-keys for valtConfigDir, the key's directory
+    declare -g _setupRunning=1
     echo
     if valtGuideSeen; then
         showHeader "Welcome back"
-        show "Let's create your key pair."
+        show "Let's create your key pair, starting with its passphrase."
     else
         showHeader "Welcome to valt"
         show "It looks like you're new to valt, and there are a few important things to know before you start..."
-        # Until the guide has been opened, the welcome offers it each time, and goes on to create the key only where it
+        # Until the guide has been opened, setup offers it each time, and goes on to create the key only where it
         # cannot be opened: without a terminal or a browser, having shown its essentials
 
         local offered=0
         offerGuide || offered=$?
         if (( offered == 0 )); then
-            show nl "Run" bold blue "${ _welcomeRunAgain "${mode}"; }" "again when you're ready to continue."
+            show nl "Run" bold blue "${ _setupRunAgain "${mode}"; }" "again when you're ready to continue."
             exit 0
         elif (( offered == 1 )); then
             show nl "Please read the guide before creating your key: run" bold blue "valt guide" glue ", then" \
-                 bold blue "${ _welcomeRunAgain "${mode}"; }" "again."
+                 bold blue "${ _setupRunAgain "${mode}"; }" "again."
             exit 0
         fi
     fi
-    [[ ${mode} == welcome ]] || show nl dim "(Run valt welcome to see this again.)"
+    [[ ${mode} == setup ]] || show nl dim "(Run valt setup to see this again.)"
 
-    [[ -n ${_opts['name']} ]] || welcomeKeyName
+    # The passphrase first, with the question whether you have a strong one but not the advice, which the guide (or its
+    # essentials) gave; then the key's name
+
+    echo
+    readNewKeyPassphraseFirst 1 ${setupTimeout}
+    [[ -n ${_opts['name']} ]] || setupKeyName
     [[ ${mode} == keys ]] && return 0
     local name="${_opts['name']}"
     _opts=(['name']="${name}")
     keysCmd
     echo
-    if [[ ${mode} == welcome ]]; then
+    if [[ ${mode} == setup ]]; then
         show bold "You're set up." "Try" bold blue "valt encrypt FILE" "or" bold blue "valt backup" glue "."
     else
-        show bold "You're set up." "Now run:" bold blue "${ _welcomeRunAgain "${mode}"; }"
+        show bold "You're set up." "Now run:" bold blue "${ _setupRunAgain "${mode}"; }"
     fi
     exit 0
 }
@@ -1606,7 +1613,7 @@ offerGuide() {
     fi
     local -a choices=("Yes, open it" "Not now")
     local choiceIndex=1
-    choose "Would you like to read the guide now?" choices choiceIndex || choiceIndex=1
+    choose "Would you like to read the guide now?" choices choiceIndex false 0 0 0 ${setupTimeout} || choiceIndex=1
     (( choiceIndex == 0 )) || return 1
     openValtGuide || { warn "Could not open the guide; it is at" path "${ tildePath "${ valtGuideCopy; }"; }"; return 2; }
     show nl "Opened the guide. Run" bold blue "valt guide" "to open it again."
@@ -1615,16 +1622,17 @@ offerGuide() {
 # Asks, at a terminal, whether to name the new key after the user (see defaultValtKeyName), or for another name; sets
 # _opts['name']. Without a terminal, or with a user name too generic to use, keysCmd chooses or asks.
 
-welcomeKeyName() {
+setupKeyName() {
     local name; name="${ defaultValtKeyName; }" || return 0
     [[ -t 0 && -t 1 ]] || return 0
     local choiceIndex=0
     echo
     confirm "${ show "Create your key as" path "${ tildePath "${valtConfigDir}/${name}.${valtPrivateKeySuffix}"; }" glue bold "?"; }" \
-            yes no choiceIndex || bye "Cancelled; no key was created."
+            yes no choiceIndex false ${setupTimeout} || bye "Cancelled; no key was created."
     if (( choiceIndex != 0 )); then
         while true; do
-            request "Name for the key, e.g. your first name" name true || bye "Cancelled; no key was created."
+            request "Name for the key, e.g. your first name" name true ${setupTimeout} ||
+                bye "Cancelled; no key was created."
             [[ ${name} =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] && break
             warn "Use letters, digits, '.', '_' or '-', starting with a letter or digit."
         done
@@ -1632,12 +1640,12 @@ welcomeKeyName() {
     _opts['name']="${name}"
 }
 
-# Outputs the command to run again after the welcome: the one that started it, or valt welcome.
+# Outputs the command to run again after setup: the one that started it, or valt setup.
 
-_welcomeRunAgain() {
+_setupRunAgain() {
     local mode="$1"
-    if [[ ${mode} == welcome ]]; then
-        echo "valt welcome"
+    if [[ ${mode} == setup ]]; then
+        echo "valt setup"
     else
         local args; printf -v args ' %q' "${_valtCommandLine[@]}"
         echo "valt${args}"
@@ -1647,7 +1655,7 @@ _welcomeRunAgain() {
 keysCmd() {
     require 'valt/paper-keys'
     (( _opts['update-signing'] )) && { updateSigningKey; return 0; }
-    welcomeIfNeeded keys
+    setupIfNeeded keys
     local name="${_opts['name']}"
     [[ -n ${name} ]] || name="${ defaultValtKeyName; }" || askKeyName name
     assertValidFileName "${name}"
@@ -1690,7 +1698,7 @@ keysCmd() {
 
 paperCmd() {
     require 'valt/paper-keys'
-    [[ -n ${_args[0]:-} || -n ${_opts['name']} ]] || welcomeIfNeeded
+    [[ -n ${_args[0]:-} || -n ${_opts['name']} ]] || setupIfNeeded
     local keyFile="${_args[0]:-}"
     if [[ -n ${_opts['name']} ]]; then
         [[ -z ${keyFile} ]] || paperCmdUsage "Specify either --name or KEY_FILE, not both."
@@ -1704,7 +1712,7 @@ paperCmd() {
 }
 
 decryptCmd() {
-    welcomeIfNeeded
+    setupIfNeeded
     local file="${_args[0]}"
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
@@ -1718,7 +1726,7 @@ decryptCmd() {
 
 encryptCmd() {
     require 'valt/paper-keys'
-    (( _opts['no-self'] && _opts['no-sign'] )) || welcomeIfNeeded # without either, your key is not used
+    (( _opts['no-self'] && _opts['no-sign'] )) || setupIfNeeded # without either, your key is not used
     local file="${_args[0]}"
     [[ -d ${file} ]] && encryptCmdUsage "${file} is a directory; use 'valt archive create' for directories and multiple files."
     assertFile "${file}"
@@ -1778,7 +1786,7 @@ encryptCmd() {
 }
 
 archiveCreateCmd() {
-    welcomeIfNeeded
+    setupIfNeeded
     require 'valt/paper-keys' 'valt/archive'
     (( ${#_args[@]} )) || archiveCreateCmdUsage "missing required argument: INPUT..."
     local keyFile; keyFile="${ identityKeyFile; }"
@@ -1801,7 +1809,7 @@ archiveCreateCmd() {
 }
 
 archiveVerifyCmd() {
-    welcomeIfNeeded
+    setupIfNeeded
     require 'valt/archive'
     local archive="${_args[0]}"
     local keyFile; keyFile="${ identityKeyFile; }"
@@ -1812,14 +1820,14 @@ archiveVerifyCmd() {
 }
 
 archiveExtractCmd() {
-    welcomeIfNeeded
+    setupIfNeeded
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
     extractArchive "${_args[0]}" "${keyFile}" "${_opts['output-dir']:-${PWD}}"
 }
 
 backupCmd() {
-    welcomeIfNeeded
+    setupIfNeeded
     require 'valt/source'
     backupWardnVariable VALT_BACKUP_NAME WARDN_BACKUP_PREFIX
     backupWardnVariable VALT_BACKUP_DIR WARDN_BACKUP_DIR
@@ -1875,7 +1883,7 @@ backupWardnVariable() {
 }
 
 restoreCmd() {
-    welcomeIfNeeded
+    setupIfNeeded
     require 'valt/source'
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
@@ -1969,7 +1977,7 @@ publicKeyCmd() {
 }
 
 verifyCmd() {
-    welcomeIfNeeded
+    setupIfNeeded
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
     local -a publicKeyFiles=() encryptedFiles=() archiveFiles=()
@@ -2286,7 +2294,7 @@ confirmKeyReplacement() {
     require 'rayvn/prompt'
     local choiceIndex=1
     echo
-    show "Files encrypted to" path "${keyFile}" "can only be decrypted with it, so it will be kept as" \
+    show "Files encrypted to" path "${keyFile}" "can only be decrypted with it, so it will be kept as" nl \
          bold "${replacedName}.${valtPrivateKeySuffix}" glue ", along with its public key and paper key."
     confirm "Replace it with a new key?" yes no choiceIndex true
     (( choiceIndex == 0 )) || bye "Cancelled; ${ tildePath "${keyFile}"; } is unchanged."
@@ -2351,7 +2359,7 @@ generatePaperKey() {
 
     # A key other than the default that uses the shared key info may be one that needs its own, e.g. made for someone else
 
-    if [[ ${keyInfoFile} == "${ sharedKeyInfoFile; }" && ${privateKeyFile} != "${ defaultValtKeyFile; }" ]]; then
+    if [[ ${keyInfoFile} == "${ sharedKeyInfoFile; }" ]] && ! isDefaultValtKey "${privateKeyFile}"; then
         show "This key uses your shared key info. To give it its own instead, run" \
              bold blue "${ keyInfoCommand "${privateKeyFile}"; } --own" glue "."
     fi
@@ -2378,7 +2386,7 @@ keyInfoCommand() {
     local keyFile="$1"
     if [[ -n ${_opts['key-info']} ]]; then
         echo "valt key-info -k ${ tildePath "${_opts['key-info']}"; }"
-    elif [[ ${keyFile} == "${ defaultValtKeyFile; }" && ${ keyInfoFileFor "${keyFile}"; } == "${ sharedKeyInfoFile; }" ]]; then
+    elif isDefaultValtKey "${keyFile}" && [[ ${ keyInfoFileFor "${keyFile}"; } == "${ sharedKeyInfoFile; }" ]]; then
         echo 'valt key-info'
     else
         echo "valt key-info ${ tildePath "${keyFile}"; }"
@@ -2423,8 +2431,8 @@ verifySignatureIfPresent() {
     elif ! command -v minisign &> /dev/null; then
         warn "minisign is not installed; the signature for" path "${path}" warning "was not verified."
     elif ! minisignSupports "${ minisignAlgorithm "${signatureFile}"; }"; then
-        warn "The signature for" path "${path}" warning "was not verified: it is post-quantum (SLH-DSA), which needs" \
-             "minisign 2.0 or later, and this is minisign ${ minisignVersion; }."
+        warn "The signature for" path "${path}" warning "was not verified:" nl \
+             "it is post-quantum (SLH-DSA), which needs minisign 2.0 or later, and this is minisign ${ minisignVersion; }."
     else
         ( verifyFileSignature "${keyFile}" "${file}" "${signatureFile}" ) &> /dev/null \
             || fail "Signature verification failed for" path "${path}" glue error \
@@ -2477,8 +2485,8 @@ handleArchiveManifest() {
     archiveRestorePathways "${manifestFile}" pathways
 
     if (( ${#pathways[@]} == 0 )); then
-        show nl "Neither ${tool}, Nix nor Homebrew is on this computer. Install one (see" url "https://nixos.org/download" \
-             "or" url "https://brew.sh" glue "), then run one of:" nl
+        show nl "Neither ${tool}, Nix nor Homebrew is on this computer." nl \
+             "Install one (see" url "https://nixos.org/download" "or" url "https://brew.sh" glue "), then run one of:" nl
         showArchiveRestoreCommands "${manifestFile}" "${_manifestArchiveFile}" "${ tildePath "${_manifestKeyFile}"; }" 4
         show nl "Or, to extract its files instead, add" bold "--extract" glue "."
         return 1
@@ -2552,9 +2560,9 @@ openPaperKey() {
     [[ -f "${pdfFile}" ]] || return 0
     local path; path="${ tildePath "${pdfFile}"; }"
     if ! canOpenUrls; then
-        show nl "There is no display here to open the paper key on (e.g. over ssh). Copy it to a computer that can print" \
-             "it, e.g. with" bold blue "scp HOST:${path} ." glue ", then delete the copy once printed: it holds your key," \
-             "encrypted."
+        show nl "There is no display here to open the paper key on (e.g. over ssh). Copy it to a computer that can print it," \
+             nl "e.g. with" bold blue "scp HOST:${path} ." glue "," nl \
+             "then delete the copy once printed: it holds your key, encrypted."
         return 0
     fi
     ( openUrl "${pdfFile}" ) &> /dev/null || warn "Could not open" path "${path}" glue warning "; open it to check and print it."
@@ -2568,11 +2576,10 @@ openPaperKey() {
 offerDefaultKey() {
     local keyFile; keyFile="${ cd "${ dirname "$1"; }" && pwd -P; }/${ basename "$1"; }"
     local makeDefault=$2
+    isDefaultValtKey "${keyFile}" && return 0
     local defaultKey; defaultKey="${ defaultValtKeyFile; }"
-    [[ -f "${defaultKey}" ]] && defaultKey="${ cd "${ dirname "${defaultKey}"; }" && pwd -P; }/${ basename "${defaultKey}"; }"
-    [[ ${keyFile} == "${defaultKey}" ]] && return 0
 
-    local path; path="${ tildePath "${keyFile}"; }"
+    local path; path="${ tildePath "$1"; }" # as given: resolved, it may not start with HOME (e.g. /private/var on macOS)
     if [[ ! -f "${defaultKey}" ]]; then
         makeDefault=1 # the first key: no need to ask
     elif (( ! makeDefault )) && [[ -t 0 && -t 1 ]]; then
@@ -2609,7 +2616,8 @@ addRecipientArgs() {
     if (( ! _opts['no-self'] )); then
         local publicKeyFile="${keyFile%.${valtPrivateKeySuffix}}.${valtPublicKeySuffix}"
         [[ -f "${publicKeyFile}" ]] || fail "No public key found at" path "${publicKeyFile}" glue error "; recreate it with" \
-            bold "valt public-key ${ tildePath "${keyFile}"; }" glue error ", or use --no-self with --recipient or --recipient-file."
+            bold "valt public-key ${ tildePath "${keyFile}"; }" glue error "," nl \
+            error "or use --no-self with --recipient or --recipient-file."
         recipientArgsRef+=(-R "${publicKeyFile}")
     fi
     local recipient
@@ -2632,8 +2640,8 @@ _makeDecryptDir() {
     local -n _mddDirRef=$1
     local what="$2" isRamBacked
     makeSecureTempDir _mddDirRef isRamBacked
-    (( isRamBacked )) || warn "Could not create secure RAM backed temp storage: ${what} in a temporary directory on" \
-        "disk, deleted on exit, which is not quite as secure as RAM."
+    (( isRamBacked )) || warn "Could not create secure RAM backed temp storage: ${what}" nl \
+        "in a temporary directory on disk, deleted on exit, which is not quite as secure as RAM."
     return 0
 }
 
@@ -2680,7 +2688,7 @@ keyInfoCmd() {
     if [[ -z ${rayvnTest_KeyInfoNoBrowser:-} && -t 0 && -t 1 ]]; then
         require 'rayvn/prompt'
         echo
-        show "valt opens a page in your web browser to fill in your paper key's information, then waits here until you" \
+        show "valt opens a page in your web browser to fill in your paper key's information, then waits here until you" nl \
              "press" bold "Save" "or" bold "Cancel" "on the page (for up to ${ _countOfMinutes $(( timeoutSeconds / 60 )); })."
         show dim "To use your editor instead, run" bold blue "valt key-info --edit" glue "."
         echo
@@ -2718,7 +2726,7 @@ keyInfoCmd() {
         return 0
     elif (( waitStatus )); then
         show "Stopped waiting after ${ _countOfMinutes $(( timeoutSeconds / 60 )); }; the page has expired and" \
-             path "${keyInfoFile}" "is unchanged. Run" bold "valt key-info" "again when ready."
+             path "${keyInfoFile}" "is unchanged." nl "Run" bold "valt key-info" "again when ready."
         return 0
     fi
 
@@ -2746,9 +2754,8 @@ keyInfoCmd() {
 
     rm -f "${download}" 2> /dev/null
     if [[ -e ${download} ]]; then
-        warn "Could not delete" path "${download}" glue warning \
-             ", perhaps because security software protects that folder. It is encrypted with a key that is now gone," \
-             warning "so it is useless to anyone; delete it whenever convenient."
+        warn "Could not delete" path "${download}" glue warning ", perhaps because security software protects that folder." \
+             nl warning "It is encrypted with a key that is now gone, so it is useless to anyone; delete it whenever convenient."
     fi
     (( changed )) && offerPaperKeyRegeneration "${keyInfoFile}" "${keyFile}" # only out of date if the key info changed
     return 0
@@ -2928,8 +2935,8 @@ editKeyInfo() {
         require 'valt/guide'
         showGuideEssentials
     fi
-    show nl "Your key info is JSON. Replace each" bold "<placeholder>" "with yours: any left are ignored, as are ways" \
-         "and people left empty." nl "A way's type is phone, email, social or address; add" bold '"preferred": true' \
+    show nl "Your key info is JSON. Replace each" bold "<placeholder>" "with yours." nl \
+         "Any left are ignored, as are ways and people left empty." nl "A way's type is phone, email, social or address; add" bold '"preferred": true' \
          "to the one to try first."
     local -a problems choices=("Edit again" "Save it incomplete" "Discard changes")
     local choiceIndex checked="${secureDir}/checked.json"
@@ -2998,7 +3005,7 @@ showPaperKeyDeferred() {
     echo
     show bold yellow "Paper key not generated:" "your key info is not complete yet."
     echo
-    show "Your keys are ready to use now. Fill in your key info with" \
+    show "Your keys are ready to use now." nl "Fill in your key info with" \
          bold blue "${ keyInfoCommand "${privateKeyFile}"; }" glue ", then generate the paper key with:"
     echo
     show "    " bold blue "${ paperKeyCommandWithOptions "${privateKeyFile}"; }"

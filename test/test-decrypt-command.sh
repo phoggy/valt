@@ -54,7 +54,7 @@ testDecryptWarnsWhenMinisignTooOld() {
     local output; output="${ PATH="${shimDir}:${PATH}" valt decrypt -i "${keyFile}" "${file}" 2>&1; }"
     assertEqual 0 $? "decrypt must succeed: ${output}"
     output="${ stripAnsi "${output}"; }"
-    assertContains "was not verified: it is post-quantum (SLH-DSA), which needs minisign 2.0 or later" "${output}"
+    assertContains $'was not verified:\nit is post-quantum (SLH-DSA), which needs minisign 2.0 or later' "${output}"
     assertContains "this is minisign 0.12" "${output}"
     assertEqual 'secret content' "${ cat "${file%.age}"; }"
 }

@@ -849,7 +849,7 @@ _makeInnerDir() {
     local -n _midDirRef=$2
     local isRamBacked
     makeSecureTempDir _midDirRef isRamBacked "${ _innerDirSizeMb "${archiveFile}"; }"
-    (( isRamBacked )) || warn "Could not create secure RAM backed temp storage: the archive is decrypted in a temporary" \
-        "directory on disk, deleted on exit, which is not quite as secure as RAM."
+    (( isRamBacked )) || warn "Could not create secure RAM backed temp storage: the archive is decrypted" nl \
+        "in a temporary directory on disk, deleted on exit, which is not quite as secure as RAM."
     return 0
 }

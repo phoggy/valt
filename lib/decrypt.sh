@@ -191,6 +191,9 @@ _runAge() {
 _ageError() {
     local error; error="${ echo "$*" | head -n 1; }"
     [[ ${error} == *"no identity matched any of the recipients" ]] && fail "not encrypted to the key" path "${keyFile}"
-    [[ ${error} == *"incorrect passphrase" ]] && fail "incorrect passphrase for ${passphraseFor}"
+    if [[ ${error} == *"incorrect passphrase" ]]; then
+        [[ -n ${passphraseFor} ]] && fail "incorrect passphrase for" path "${ tildePath "${passphraseFor}"; }"
+        fail "incorrect passphrase"
+    fi
     fail "${error}"
 }
