@@ -2746,12 +2746,13 @@ keyInfoCmd() {
         show "Cancelled;" path "${keyInfoFile}" "is unchanged."
         return 0
     fi
-    local before; before="${ keyInfoValues "${keyInfoFile}"; }"
+    local before after; captureSecret before keyInfoValues "${keyInfoFile}"
     importKeyInfo "${decrypted}" "${keyInfoFile}"
     keepNewKeyInfoFile
     rm -f "${decrypted}"
     local changed=1
-    [[ ${ keyInfoValues "${keyInfoFile}"; } == "${before}" ]] && changed=0
+    captureSecret after keyInfoValues "${keyInfoFile}"
+    [[ ${after} == "${before}" ]] && changed=0
     if (( changed )); then
         show "Saved" path "${keyInfoFile}" glue "."
     else
@@ -2971,7 +2972,10 @@ editKeyInfo() {
     mv "${checked}" "${draft}" || fail
 
     keepNewKeyInfoFile # saved, even if unchanged from the copy it started as
-    if [[ ${ keyInfoValues "${draft}"; } == "${ keyInfoValues "${keyInfoFile}"; }" ]]; then
+    local before after
+    captureSecret before keyInfoValues "${keyInfoFile}"
+    captureSecret after keyInfoValues "${draft}"
+    if [[ ${after} == "${before}" ]]; then
         show "No changes to" path "${keyInfoFile}" glue "."
         return 0
     fi

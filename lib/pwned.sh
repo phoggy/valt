@@ -22,7 +22,7 @@ hasNotBeenPwned() {
     local -n passRef=$1
     local -n apiErrorRef=$2; apiErrorRef=0
     local -n breachCountRef=$3; breachCountRef=0
-    local hash; hash=${ printf '%s' "${passRef}" | sha1sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]'; }
+    local hash; captureSecret hash _pwnedHash "${passRef}"
     local prefix=${hash:0:5}
     local suffix=${hash:5}
     local results; results=${ curl -m 10 -s -H 'Add-Padding: true' "${_pwnedPasswordsApiUrl}/range/${prefix}"; }
@@ -32,7 +32,7 @@ hasNotBeenPwned() {
         return 1  # Unable to check
     fi
 
-    local match; match=${ echo "${results}" | grep -m 1 "^${suffix}:"; } # each line is SUFFIX:COUNT
+    local match; captureSecret match grep -m 1 "^${suffix}:" < <(echo "${results}") # each line is SUFFIX:COUNT
     if [[ -n ${match} ]]; then
         local count; count=${ trim "${match#*:}"; }
         if (( count > 0 )); then
@@ -78,5 +78,11 @@ _curlErrorMessage() {
 _init_valt_pwned() {
     # rayvnTest_PwnedApiUrl lets tests use a local (e.g. file://) copy of the range API.
     declare -grx _pwnedPasswordsApiUrl="${rayvnTest_PwnedApiUrl:-https://api.pwnedpasswords.com}"
+}
+
+# Outputs a password's SHA-1 hash in uppercase hex. Args: password
+
+_pwnedHash() {
+    printf '%s' "$1" | sha1sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]'
 }
 

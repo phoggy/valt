@@ -44,7 +44,7 @@ generatePassphrase() {
     local -i _wordCount="${2:-5}"
     local _separator="${3:- }"
     local _list='l' # Use Orchard Street Long List (17,576 words)
-    local _phrase; _phrase="${ phraze --list "${_list}" --sep "${_separator}" --words "${_wordCount}"; }"
+    local _phrase; captureSecret _phrase phraze --list "${_list}" --sep "${_separator}" --words "${_wordCount}"
     _phraseRef="${_phrase}"
 }
 
@@ -166,7 +166,7 @@ passwordStrength() {
     # and --verbose "report" field), so there's nothing left to do here but ask it and render
     # what it returns.
 
-    _json="${ printf '%s\n' "${_psPassword}" | mrld --verbose --use-case "${_useCase}" --threat-level "${_threatLevel}"; }"
+    captureSecret _json _strengthReportJson "${_psPassword}" "${_useCase}" "${_threatLevel}"
     _score="${ printf '%s' "${_json}" | jq -r '.level'; }"
     _scoreDesc="${ printf '%s' "${_json}" | jq -r '.description'; }"
 
@@ -220,6 +220,12 @@ PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/password' PRIV
 
 _init_valt_password() {
     require 'rayvn/prompt' 'valt/pwned'
+}
+
+# Outputs mrld's report on a password, as JSON. Args: password useCase threatLevel
+
+_strengthReportJson() {
+    printf '%s\n' "$1" | mrld --verbose --use-case "$2" --threat-level "$3"
 }
 
 # As readPassword, with the terminal functions, and ttyFd, using the terminal.

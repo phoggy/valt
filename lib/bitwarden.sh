@@ -168,7 +168,7 @@ logoutFromVault() {
 #   each bw command takes a few seconds to start.
 
 vaultExportSizeMb() {
-    local items; items="$(bw list items)" || fail "could not list the vault's items" # lint-ok (see _init_valt_bitwarden)
+    local items; captureSecret items bw list items || fail "could not list the vault's items"
     _vaultListedItems="${items}" # in this shell: ${ }, which valt calls this with, does not fork
     local attachmentBytes
     attachmentBytes="${ printf '%s' "${items}" | jq '[.[] | .attachments[]? | .size | tonumber] | add // 0'; }"
@@ -208,7 +208,7 @@ exportVault() {
         _evItems="${_vaultListedItems}"
         _vaultListedItems=''
     else
-        _evItems="$(bw list items)" || fail "could not list the vault's items" # lint-ok (see _init_valt_bitwarden)
+        captureSecret _evItems bw list items || fail "could not list the vault's items"
     fi
     _vaultSpinner _evSpinnerId "Exporting vault"
     bw export --raw --format json > "${dir}/${_vaultFileName}" || fail "could not export the vault"
@@ -218,7 +218,7 @@ exportVault() {
     _evExpected="${ printf '%s' "${_evItems}" |
         jq '[.[] | select(.organizationId == null and .deletedDate == null) | .attachments[]?] | length'; }" || fail
     (( _evCount == _evExpected )) || fail "only ${_evCount} of ${_evExpected} attachments were exported"
-    _evTrash="$(bw list items --trash)" || fail "could not list the items in the vault's trash" # lint-ok (as above)
+    captureSecret _evTrash bw list items --trash || fail "could not list the items in the vault's trash"
     _evTrashedRef="${ printf '%s' "${_evTrash}" | jq 'length'; }" || fail
     _evOrganizationRef="${ printf '%s' "${_evItems}" |
         jq '[.[] | select(.organizationId != null and .deletedDate == null)] | length'; }" || fail
@@ -281,7 +281,7 @@ assertVaultEmpty() {
     local spinnerId
     startSpinner spinnerId "Checking vault"
     local vault
-    vault="$(bw export --raw --format json)" || fail "could not export the vault to check it" # lint-ok (as above)
+    captureSecret vault bw export --raw --format json || fail "could not export the vault to check it"
     [[ ${ printf '%s' "${vault}" | jq '.collections != null'; } == true ]] && fail "Cannot restore to an Organization vault (yet)."
     local items folders
     items="${ printf '%s' "${vault}" | jq '.items // [] | length'; }"
@@ -352,7 +352,7 @@ restoreVault() {
 
     _vaultNextSpinner _rvSpinnerId "${_vaultDoneCheck}" "Importing ${ plural "${_rvItems}" item; }"
     bw import bitwardenjson "${importFile}" > /dev/null || fail "could not import the vault"
-    _rvNewVault="$(bw export --format json --raw)" || fail "could not export the imported vault" # lint-ok (see _init_valt_bitwarden)
+    captureSecret _rvNewVault bw export --format json --raw || fail "could not export the imported vault"
     _vaultSpinnerDone _rvSpinnerId "${_vaultDoneCheck}"
 
     local imported
@@ -423,8 +423,8 @@ vaultEmail() {
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/bitwarden' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
 
 # The vault, unencrypted, must never be written outside secure temp storage. So what holds it, or an item of it, is
-# captured with $( ), not ${ }, and piped to jq, not given it as a here-string: $( ) uses a pipe, while bash 5.3 keeps
-# what ${ } captures in a file in TMPDIR (on macOS, where that is on disk), and here-strings of 64 KB or more too.
+# captured with captureSecret, not ${ }, and piped to jq, not given it as a here-string: bash 5.3 keeps what ${ }
+# captures in a file in TMPDIR (on macOS, where that is on disk), and here-strings of 64 KB or more too.
 
 _init_valt_bitwarden() {
     require 'rayvn/spinner'
@@ -461,14 +461,14 @@ _vaultUnlock() {
         debug "dev password ${command}"
         [[ ${command} == login ]] && stopSpinner spinnerId ". Credentials required..."
         local -a unlock=(bw "${command}" --raw --passwordenv VALT_BITWARDEN_DEV_PASSWORD)
-        BW_SESSION="$(assertCommand --error "Failed to ${command} vault" "${unlock[@]}")" || fail # lint-ok (a secret: see _init_valt_bitwarden)
+        captureSecret BW_SESSION assertCommand --error "Failed to ${command} vault" "${unlock[@]}" || fail
         [[ ${command} == unlock ]] && stopSpinner spinnerId "${_vaultDoneCheck}"
     else
         stopSpinner spinnerId ". Credentials required..."
         debug "credentials ${command}"
         local try
         for try in 1 2 3; do
-            BW_SESSION="$(bw "${command}" --raw)" && break # lint-ok (a secret: see _init_valt_bitwarden)
+            captureSecret BW_SESSION bw "${command}" --raw && break
         done
     fi
 }
@@ -618,8 +618,8 @@ _vaultRestoreAttachmentItems() {
             warn "Attachments in the backup for item ${_vrOldId} are skipped: the item is not in the backup."
             continue
         fi
-        _vrNewItem="$(printf '%s' "${_vrNewVaultRef}" | # lint-ok (see _init_valt_bitwarden)
-            jq -c --arg index "${_vrIndex}" '.items[] | select(.name | startswith("<valt-" + $index + "> "))')"
+        captureSecret _vrNewItem jq -c --arg index "${_vrIndex}" \
+            '.items[] | select(.name | startswith("<valt-" + $index + "> "))' < <(printf '%s' "${_vrNewVaultRef}")
         _vrNewId="${ printf '%s' "${_vrNewItem}" | jq -r '.id'; }"
         [[ -n ${_vrNewId} ]] || fail "could not find the restored item for ${_vrOldId}"
         _vrIdMapRef["${_vrOldId}"]="${_vrNewId}"

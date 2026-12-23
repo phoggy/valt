@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 main() {
+    testSecretsAreNotWrittenToDisk # before init replaces functions it uses
     init "$@"
 
     testReadPasswordDefaultsToNoStrengthCheck
@@ -89,5 +90,37 @@ testGeneratePassword() {
 }
 
 rayvnTest_ModifiableFunctions=1
+# What holds a password must go to a pipe, not to the unnamed file in TMPDIR that bash gives ${ } on macOS
+
+testSecretsAreNotWrittenToDisk() {
+    local bin; bin="${ makeTempDir; }"
+    # lint-skip-start (scripts)
+    cat > "${bin}/watched" << 'EOF'
+#!/usr/bin/env bash
+name="${0##*/}"
+links() { stat -L -c %h "$1" 2> /dev/null || stat -L -f %l "$1"; }
+exec 9>&1 # within $( ), 1 is its pipe
+[[ -f /dev/fd/9 && $(links /dev/fd/9) == 0 ]] && echo "${name}" >> "${0%/*}/in-files"
+case "${name}" in
+    phraze) echo "made up words" ;;
+    mrld) cat > /dev/null; echo '{"level": 4, "description": "strong", "report": []}' ;;
+    curl) echo "0000000000000000000000000000000000A:1" ;; # nothing goes to the network
+    tr) exec /usr/bin/tr "$@" ;;
+esac
+EOF
+    # lint-skip-end
+    local name; for name in phraze mrld curl tr; do cp "${bin}/watched" "${bin}/${name}" || fail; done
+    chmod +x "${bin}"/* || fail
+    (
+        PATH="${bin}:${PATH}"
+        generatePassphrase phrase
+        assertEqual 'made up words' "${phrase}"
+        passwordStrength phrase file '' score report || fail "must be strong"
+        assertEqual 4 "${score}"
+    ) || fail
+    local found; found="${ grep -v curl "${bin}/in-files" 2> /dev/null; }" # curl is only given 5 characters of the hash
+    assertEqual '' "${found}" "output captured in a file"
+}
+
 source rayvn.up 'rayvn/test' 'valt/password'
 main "$@"

@@ -47,6 +47,7 @@ main() {
     testCommandSharedKeyInfoForKey
     testCommandOwnKeyInfoCancel
     testCommandOwnNeedsKey
+    testKeyInfoIsNotWrittenToTempFiles
 
     return 0
 }
@@ -755,5 +756,38 @@ testCommandTimeout() {
 
 declare -gx HOME; HOME="${ mktemp -d; }"
 declare -gx USER='alex' # so that the default key is alex.key
+# Key info must go to pipes, or the files asked for, not to the unnamed file in TMPDIR that bash gives ${ } on macOS
+
+testKeyInfoIsNotWrittenToTempFiles() {
+    local dir bin; dir="${ makeTempDir; }"; bin="${ makeTempDir; }"
+    # lint-skip-start (scripts)
+    cat > "${bin}/watched" << 'EOF'
+#!/usr/bin/env bash
+name="${0##*/}"
+links() { stat -L -c %h "$1" 2> /dev/null || stat -L -f %l "$1"; }
+exec 9>&1 # within $( ), 1 is its pipe
+[[ -f /dev/fd/9 && $(links /dev/fd/9) == 0 ]] && echo "${name}" >> "${0%/*}/in-files"
+PATH="${PATH#*:}"
+exec "${name}" "$@"
+EOF
+    # lint-skip-end
+    cp "${bin}/watched" "${bin}/jq" && cp "${bin}/watched" "${bin}/tr" && chmod +x "${bin}"/* || fail
+    cat > "${dir}/key-info.json" << 'EOF'
+{"greeting": "Hi,", "closing": "Bye", "author": "Bob Barker",
+ "contacts": [{"name": "Pat Helper", "ways": [{"type": "email", "value": "pat@example.com"}]}], "notes": ["a note"]}
+EOF
+    mkdir "${dir}/old" && printf 'greeting="Hello,"\nnotes="old note"\ncontacts=("Pat: pat@example.com")\n' > "${dir}/old/key.info" || fail
+    (
+        PATH="${bin}:${PATH}"
+        newKeyInfoPage "${dir}/key-info.json" "${dir}" page keys $(( EPOCHSECONDS + 60 ))
+        newKeyInfoDraft "${dir}/key-info.json" "${dir}/draft.json"
+        tidyKeyInfoDraft "${dir}/draft.json"
+        migrateLegacyKeyInfo "${dir}/old/key-info.json" 2> /dev/null
+    ) || fail
+    assertContains 'pat@example.com' "${ cat "${dir}/draft.json"; }"
+    assertContains 'pat@example.com' "${ cat "${dir}/old/key-info.json"; }"
+    assertEqual '' "${ sort "${bin}/in-files" 2> /dev/null | uniq -c; }" "output captured in a file"
+}
+
 source rayvn.up 'rayvn/test' 'rayvn/config' 'valt/key-info' 'valt/paper-keys'
 main "$@"

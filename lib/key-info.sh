@@ -50,16 +50,17 @@ newKeyInfoPage() {
     local expires=$5
     local _nkipPageFile="${dir}/key-info.html" # prefixed: a caller may name its var pageFile
     local html; readFile "${_keyInfoPageFile}" html || fail
-    local json; json="${ _pageKeyInfoJson "${keyInfoFile}"; }" || fail
+    local json; captureSecret json _pageKeyInfoJson "${keyInfoFile}" || fail
     local lessThan='\u003c' # so that a value cannot end the script element, or start a comment in it
     json="${json//</"${lessThan}"}"
     local jsonScript="<script id=\"key-info-data\" type=\"application/json\">${json}</script>"
     html="${html/'<script id="key-info-data" type="application/json">{}</script>'/"${jsonScript}"}"
 
     local id encryptionKey macKey
-    id="${ printf '%06d' $(( 16#${ _randomHex 4; } % 1000000 )); }" || fail
-    encryptionKey="${ _randomHex 32; }" || fail
-    macKey="${ _randomHex 32; }" || fail
+    captureSecret id _randomHex 4 || fail
+    printf -v id '%06d' $(( 16#${id} % 1000000 )) || fail
+    captureSecret encryptionKey _randomHex 32 || fail
+    captureSecret macKey _randomHex 32 || fail
     local keysJson="{\"id\":\"${id}\",\"encryptionKey\":\"${encryptionKey}\",\"macKey\":\"${macKey}\",\"started\":${EPOCHSECONDS},\"expires\":${expires}}"
     local keysScript="<script id=\"key-info-keys\" type=\"application/json\">${keysJson}</script>"
     _copyGuide "${dir}/guide.html" # linked to
@@ -90,8 +91,9 @@ newKeyInfoDraft() {
     local keyInfoFile="$1" draftFile="$2"
     migrateLegacyKeyInfo "${keyInfoFile}"
     local existing='{}'
-    [[ -f ${keyInfoFile} ]] && existing="${ jq -c 'if type == "object" then . else {} end' "${keyInfoFile}" 2> /dev/null; }"
-    jq --argjson page "${ _pageKeyInfoJson "${keyInfoFile}"; }" "${_keyInfoJq}"'
+    [[ -f ${keyInfoFile} ]] && captureSecret existing _keyInfoObject "${keyInfoFile}"
+    local page; captureSecret page _pageKeyInfoJson "${keyInfoFile}" || fail
+    jq --argjson page "${page}" "${_keyInfoJq}"'
         def orPlaceholder($placeholder): if text then . else $placeholder end;
         $page + del(.greeting, .closing, .author, .authorShortName, .contacts, .notes)
         | .greeting |= orPlaceholder("<e.g. Greetings,>")
@@ -106,7 +108,7 @@ newKeyInfoDraft() {
                      {type: "address", value: "<postal address>"}]}] end
         | if (.notes | length) > 0 then . else
               .notes = ["<optional: anything else the reader should know, e.g. where to find the passphrase>"] end
-    ' <<< "${existing:-{\}}" > "${draftFile}" || fail "could not write" path "${draftFile}"
+    ' < <(printf '%s' "${existing:-{\}}") > "${draftFile}" || fail "could not write" path "${draftFile}"
 }
 
 # ◇ Tidies a key info file edited by hand, as the page does on save: placeholders left in (values in angle brackets,
@@ -120,13 +122,13 @@ newKeyInfoDraft() {
 tidyKeyInfoDraft() {
     local draftFile="$1"
     jq -e 'type == "object"' "${draftFile}" > /dev/null 2>&1 || return 0
-    local tidy; tidy="${ jq "${_keyInfoJq}"'
+    local tidy; captureSecret tidy jq "${_keyInfoJq}"'
         walk(if type == "string" and test("^\\s*<.*>\\s*$"; "s") then "" else . end)
         | .contacts = [(.contacts // [])[]? | .ways = [(.ways // [])[]? | select(.value | text)]
                      | select(if .name | text then true else .ways | length > 0 end)]
         | if .notes | type == "array" then .notes = [.notes[] | select(type != "string" or text)] else . end
         | if (.authorShortName // "") | text then . else del(.authorShortName) end
-    ' "${draftFile}"; }" || fail "could not read" path "${draftFile}"
+    ' "${draftFile}" || fail "could not read" path "${draftFile}"
     printf '%s\n' "${tidy}" > "${draftFile}" || fail "could not write" path "${draftFile}"
 }
 
@@ -259,7 +261,7 @@ importKeyInfo() {
     jq -e "${_keyInfoJq}"' isValidDownload' "${jsonFile}" > /dev/null 2>&1 \
         || fail "not valid key info:" path "${jsonFile}"
     local existing='{}'
-    [[ -f ${keyInfoFile} ]] && existing="${ jq -c 'if type == "object" then . else {} end' "${keyInfoFile}" 2> /dev/null; }"
+    [[ -f ${keyInfoFile} ]] && captureSecret existing _keyInfoObject "${keyInfoFile}"
     local temp="${keyInfoFile}.new"
     jq --argjson existing "${existing:-{\}}" "${_keyInfoJq}"'
         (normalized | {greeting, closing, author}
@@ -327,9 +329,9 @@ migrateLegacyKeyInfo() {
     local legacyFile; legacyFile="${ dirName "${keyInfoFile}"; }/key.info"
     [[ -f ${keyInfoFile} || ! -f ${legacyFile} ]] && return 0
     [[ ${ baseName "${keyInfoFile}"; } == "${_sharedKeyInfoFileName}" ]] || return 0 # not a key's own (see paper-keys)
-    local json; json="${ _legacyKeyInfoJson "${legacyFile}"; }" || fail "could not convert" path "${legacyFile}"
+    local json; captureSecret json _legacyKeyInfoJson "${legacyFile}" || fail "could not convert" path "${legacyFile}"
     local temp="${keyInfoFile}.new"
-    jq . <<< "${json}" > "${temp}" && chmod 600 "${temp}" && mv "${temp}" "${keyInfoFile}" \
+    printf '%s' "${json}" | jq . > "${temp}" && chmod 600 "${temp}" && mv "${temp}" "${keyInfoFile}" \
         || fail "could not write" path "${keyInfoFile}"
     mv "${legacyFile}" "${legacyFile}.bak" || fail "could not rename" path "${legacyFile}"
     show "Converted" path "${legacyFile}" "to" path "${keyInfoFile}" \
@@ -337,6 +339,9 @@ migrateLegacyKeyInfo() {
 }
 
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/key-info' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
+
+# Key info, and the page's one-time keys, are captured with captureSecret, and key info is piped to jq, as bash also
+# keeps here-strings of 64 KB or more in a file in TMPDIR (on macOS, where that is on disk).
 
 _init_valt_key-info() {
     require 'rayvn/config' 'valt/guide'
@@ -421,19 +426,25 @@ _copyGuide() {
         || fail "could not copy the guide to" path "${file}"
 }
 
+# Outputs the key info file's JSON on one line, or {} if it is not an object.
+
+_keyInfoObject() {
+    jq -c 'if type == "object" then . else {} end' "$1" 2> /dev/null
+}
+
 # Outputs the key info file's values that the page edits, as compact JSON with defaults for any that are missing.
 
 _pageKeyInfoJson() {
     local keyInfoFile="$1"
     migrateLegacyKeyInfo "${keyInfoFile}"
     local json='{}'
-    [[ -f ${keyInfoFile} ]] && json="${ jq -c 'if type == "object" then . else {} end' "${keyInfoFile}" 2> /dev/null; }"
+    [[ -f ${keyInfoFile} ]] && captureSecret json _keyInfoObject "${keyInfoFile}"
     jq -c '{greeting: (.greeting // ""), closing: (.closing // ""), author: (.author // ""),
             authorShortName: (.authorShortName // ""),
             contacts: [(.contacts // [])[]? | {name: (.name // ""),
                                                ways: [(.ways // [])[]? | {type, value}
                                                       + (if .preferred == true then {preferred: true} else {} end)]}],
-            notes: [(.notes // [])[]? | tostring]}' <<< "${json:-{\}}"
+            notes: [(.notes // [])[]? | tostring]}' < <(printf '%s' "${json:-{\}}")
 }
 
 # Outputs a key.info file (the bash format earlier versions of valt used) as key info JSON. Runs in a subshell, so that
@@ -454,16 +465,17 @@ _legacyKeyInfoJson() (
     local json='{}' value
     for name in "${names[@]}"; do
         [[ ${name} == completed || ! -v ${name} ]] && continue
-        if [[ ${ declare -p "${name}" 2> /dev/null; } =~ ^declare\ -[A-Za-z]*a ]]; then
-            local -n arrayRef="${name}"
-            value="${ jq -n '$ARGS.positional' --args "${arrayRef[@]}"; }" || return 1
-            unset -n arrayRef
+        local -n valueRef="${name}"
+        if [[ ${valueRef@a} == *a* ]]; then
+            captureSecret value jq -n '$ARGS.positional' --args "${valueRef[@]}" || return 1
         elif [[ ${name} == notes ]]; then
-            value="${ jq -n --arg note "${!name}" 'if $note == "" then [] else [$note] end'; }" || return 1
+            captureSecret value jq -n --arg note "${valueRef}" 'if $note == "" then [] else [$note] end' || return 1
         else
-            value="${ jq -n --arg value "${!name}" '$value'; }" || return 1
+            captureSecret value jq -n --arg value "${valueRef}" '$value' || return 1
         fi
-        json="${ jq --arg name "${name}" --argjson value "${value}" '.[$name] = $value' <<< "${json}"; }" || return 1
+        unset -n valueRef
+        captureSecret json jq --arg name "${name}" --argjson value "${value}" '.[$name] = $value' \
+            < <(printf '%s' "${json}") || return 1
     done
 
     # Contacts' ways split out, and, unless completed, the old template's samples left out
@@ -478,7 +490,7 @@ _legacyKeyInfoJson() (
           end
         | {greeting: (.greeting // ""), closing: (.closing // ""), author: (.author // ""), contacts,
            notes: (.notes // [])} + del(.greeting, .closing, .author, .contacts, .notes)
-    ' <<< "${json}"
+    ' < <(printf '%s' "${json}")
 )
 
 # Outputs count random bytes as hex.

@@ -487,7 +487,7 @@ _newPaperKey() {
     # password should never be required. Note that if we ever want actual form fields,
     # the --modify option must be changed to allow filling.
 
-    local ownerPW; ownerPW="${ phraze; }"
+    local ownerPW; captureSecret ownerPW phraze
     local userPW=''
 
     qpdf "${outputFile}" \

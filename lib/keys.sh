@@ -870,11 +870,7 @@ _decryptKeyLines() {
     local -n _dklLinesRef=$2
     local _dklPlain
 
-    # Captured with $( ), a pipe, not ${ }, which bash keeps in a file in TMPDIR (on macOS, where that is on disk). First
-    # make the session temp directory, if there is none yet: one made in the subshell would never be removed
-
-    tempDirPath > /dev/null
-    _dklPlain="$(_age --decrypt --passphrase-for "${keyFile}" < "${keyFile}")" || fail # lint-ok
+    captureSecret _dklPlain _age --decrypt --passphrase-for "${keyFile}" < "${keyFile}" || fail
     mapfile -t _dklLinesRef < <(printf '%s\n' "${_dklPlain}")
     eraseVars _dklPlain
 }
