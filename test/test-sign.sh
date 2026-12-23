@@ -16,6 +16,8 @@ main() {
     testFindSignatureFilePrefersPostQuantum
     testRemoveSignatureFiles
     testOldMinisignCannotCheckPostQuantum
+    testSigningKeyIsNotWrittenToDisk
+    testSigningLeavesNoTempDir
 
     return 0
 }
@@ -151,6 +153,54 @@ exec "%s" "$@"
         fail "minisign 0.12 must still check Ed25519 signatures"
     ( PATH="${shimDir}:${PATH}"; minisignSupports slh-dsa ) && fail "minisign 0.12 must not support SLH-DSA"
     return 0
+}
+
+# minisign must be given the private key in a pipe, not a file, and age's output, the decrypted key, must go to one
+
+testSigningKeyIsNotWrittenToDisk() {
+    local shimDir; shimDir="${ makeTempDir; }"
+    local log="${shimDir}/log"
+    # lint-skip-start (scripts)
+    cat > "${shimDir}/minisign" << EOF
+#!/usr/bin/env bash
+for (( i = 1; i < \$#; i++ )); do
+    [[ \${!i} == -S ]] && signing=1
+    [[ \${!i} == -s ]] && { n=\$(( i + 1 )); key="\${!n}"; }
+done
+if [[ -n \${signing:-} ]]; then [[ -p \${key} ]] && echo "key in a pipe" >> "${log}" || echo "KEY IN A FILE: \${key}" >> "${log}"; fi
+exec "${ type -P minisign; }" "\$@"
+EOF
+    cat > "${shimDir}/age" << EOF
+#!/usr/bin/env bash
+[[ -f /dev/fd/1 ]] && echo "AGE OUTPUT IN A FILE" >> "${log}"
+exec "${ type -P age; }" "\$@"
+EOF
+    # lint-skip-end
+    chmod +x "${shimDir}"/* || fail
+    ( PATH="${shimDir}:${PATH}"; signFile "${keyFile}" "${testFile}" ) || fail "could not sign"
+    assertEqual 'key in a pipe' "${ cat "${log}"; }"
+    verifyFileSignature "${pubFile}" "${testFile}"
+}
+
+# On disk, where nothing sweeps them, no session temp directory may be left, e.g. one made in a subshell
+
+testSigningLeavesNoTempDir() {
+    local dir; dir="${ makeTempDir; }"
+    # lint-skip-start (a script)
+    cat > "${dir}/mktemp" << EOF
+#!/usr/bin/env bash
+"${ type -P mktemp; }" "\$@" | tee -a "${dir}/made"
+EOF
+    # lint-skip-end
+    chmod +x "${dir}/mktemp" || fail
+    env PATH="${dir}:${PATH}" RAYVN_TMP_PATH="${dir}/none" rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}" \
+        bash -c "source rayvn.up 'valt/sign'; signFile \"\$@\"" sign "${keyFile}" "${testFile}" > /dev/null 2>&1 ||
+        fail "could not sign"
+    assertFile "${dir}/made"
+    local made
+    while IFS= read -r made; do
+        [[ ! -e ${made} ]] || fail "left behind: ${made}"
+    done < "${dir}/made"
 }
 
 source rayvn.up 'rayvn/test' 'valt/sign'

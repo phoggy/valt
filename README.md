@@ -415,4 +415,4 @@ rayvn-tmp uninstall  # remove the LaunchDaemon (requires sudo)
 ```
 
 If none is available, valt uses the disk instead: it asks first when it creates an archive, and warns you when it
-verifies or extracts one.
+verifies or extracts one, or makes a key.

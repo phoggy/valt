@@ -12,6 +12,7 @@ main() {
     testRecipientFromKey
     testNewRecipientsFile
     testPublicSigningKeyToTempFile
+    testNewSigningKeyOnDiskWarns
     testSigningKeyToTempFile
     testNewKeyIsPostQuantum
     testEd25519KeyStillWorks
@@ -190,6 +191,15 @@ testSigningKeyToTempFile() {
     signingKeyToTempFile "${keyFile}" signingKeyFile
     assertFile "${signingKeyFile}"
     assertTrue "signing key file must be non-empty" test -s "${signingKeyFile}"
+}
+
+# With no RAM backed storage, a new signing key is on disk while it is made, which must be said, and then deleted
+
+testNewSigningKeyOnDiskWarns() {
+    local output dir; dir="${ makeTempDir; }"
+    output="${ ( rayvnTest_NoRamTemp=1; newValtKeys 'disk' "${dir}" ) 2>&1; }" || fail "${output}"
+    assertContains "the signing key, which is not encrypted, is on disk" "${ stripAnsi "${output}" | tr -s ' \n' ' '; }"
+    assertEqual '' "${ find "${_rayvnTempDir}" -name signing.key -size +0; }" "the key must be deleted"
 }
 
 testArmorKeyFile() {

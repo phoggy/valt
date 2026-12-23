@@ -337,10 +337,8 @@ recipient() {
 writeValtPublicKey() {
     local keyFile="$1" pubFile="$2"
     _assertValtKey "${keyFile}"
-    local plainRaw; plainRaw="${ _age --decrypt --passphrase-for "${keyFile}" < "${keyFile}"; }" || fail
     local -a plain=()
-    mapfile -t plain <<< "${plainRaw}"
-    eraseVars plainRaw
+    _decryptKeyLines "${keyFile}" plain
 
     # The common lines come first, up to the private signing key; the public encryption key is in the age key's comment
 
@@ -490,7 +488,8 @@ verifyUpdatedValtKey() {
 
     # Only the private Ed25519 key is gone: the rest of the key, apart from the new signing key, is the same
 
-    _extractSigningKey "${newKeyFile}" key "${dir}/ed25519.key" ed25519 &&
+    local -a previousKey=()
+    _signingKeyLines "${newKeyFile}" key previousKey ed25519 &&
         fail "the updated key still has the previous private Ed25519 key"
     local -a before=() after=()
     _valtKeyLinesExcept "${keyFile}" before "${_ed25519PrivateKeyPrefix}"
@@ -569,7 +568,8 @@ publicSigningKeyToTempFile() {
 }
 
 # ◇ Extracts the signing key from a valt private key file into a temp file: the post-quantum (SLH-DSA) one, or the
-#   Ed25519 one of a key made by valt 0.5 or earlier.
+#   Ed25519 one of a key made by valt 0.5 or earlier. The key in it is not encrypted, so it is in secure temp storage,
+#   with a warning if that is not RAM backed; remove it when done. To sign, use signFile, which needs no file.
 #
 # · USAGE
 #
@@ -581,9 +581,9 @@ publicSigningKeyToTempFile() {
 signingKeyToTempFile() {
     local valtKeyFile="$1"
     local -n resultFileRef="$2"
-    local tempFile; tempFile="${ makeTempFile; }"
-    _extractSigningKey "${valtKeyFile}" key "${tempFile}" || fail "no signing key in" path "${valtKeyFile}"
-    resultFileRef="${tempFile}"
+    local _sktDir; _signingKeyTempDir _sktDir
+    _extractSigningKey "${valtKeyFile}" key "${_sktDir}/signing.key" || fail "no signing key in" path "${valtKeyFile}"
+    resultFileRef="${_sktDir}/signing.key"
 }
 
 # ◇ Outputs an ASCII-armored PEM-style encoding of a key file to stdout, in age's armor format: base64 in lines of
@@ -785,10 +785,7 @@ _extractKey() {
 
                     # valt.key so decrypt and switch to reading that
 
-                    local plainRaw; plainRaw=${ cat "${keyFile}" | _age --decrypt --passphrase-for "${keyFile}"; } || fail
-                    mapfile -t plain <<< "${plainRaw}"
-                    eraseVars plainRaw
-
+                    _decryptKeyLines "${keyFile}" plain
                     for line in "${plain[@]}"; do
                         if [[ ${line} == "${keyPrefix}"* ]]; then
                             lines+=( "${line:${#keyPrefix}}" )
@@ -846,13 +843,40 @@ _extractKey() {
 _newSigningKeyPair() {
     local -n _nskpPublicRef=$1
     local -n _nskpPrivateRef=$2
-    local publicFile; publicFile="${ tempDirPath -r; }"
-    local privateFile; privateFile="${ tempDirPath -r; }"
+    local _nskpDir; _signingKeyTempDir _nskpDir # minisign can only write the new key to a file
+    local publicFile="${_nskpDir}/signing.pub" privateFile="${_nskpDir}/signing.key"
     minisign -G -p "${publicFile}" -s "${privateFile}" -W > /dev/null || fail
     [[ ${ minisignAlgorithm "${publicFile}"; } == 'slh-dsa' ]] || fail "minisign did not make an SLH-DSA key"
     mapfile -t _nskpPublicRef < "${publicFile}" || fail
     mapfile -t _nskpPrivateRef < "${privateFile}" || fail
     rm "${publicFile}" "${privateFile}" &> /dev/null
+}
+
+# Makes secure temp storage for an unencrypted signing key, setting the named var to its path, and warns if it is not
+# RAM backed (see makeSecureTempDir). Args: dirRef
+
+_signingKeyTempDir() {
+    local _sktdIsRam
+    makeSecureTempDir "$1" _sktdIsRam 8
+    (( _sktdIsRam )) || warn "Could not create secure RAM backed temp storage: the signing key, which is not encrypted," nl \
+        "  is on disk while it is used. It is deleted after that, but deleted files may still be recoverable."
+}
+
+# Sets the named array to the decrypted lines of a valt private key file. The caller should erase the array (eraseVars)
+# when done. Args: keyFile linesRef
+
+_decryptKeyLines() {
+    local keyFile="$1"
+    local -n _dklLinesRef=$2
+    local _dklPlain
+
+    # Captured with $( ), a pipe, not ${ }, which bash keeps in a file in TMPDIR (on macOS, where that is on disk). First
+    # make the session temp directory, if there is none yet: one made in the subshell would never be removed
+
+    tempDirPath > /dev/null
+    _dklPlain="$(_age --decrypt --passphrase-for "${keyFile}" < "${keyFile}")" || fail # lint-ok
+    mapfile -t _dklLinesRef < <(printf '%s\n' "${_dklPlain}")
+    eraseVars _dklPlain
 }
 
 # Sets the named array to the lines of a valt key file: decrypted for a private key, as they are for a public key, which
@@ -864,9 +888,7 @@ _valtKeyLines() {
     local -n _vklLinesRef=$3
     local first; first="${ gawk 'NF { print; exit }' "${keyFile}"; }"
     if [[ ${first} == "${_ageEncryptedBegin}" || ${first} == "${_agePemBegin}" ]]; then
-        local plainRaw; plainRaw="${ _age --decrypt --passphrase-for "${keyFile}" < "${keyFile}"; }" || fail
-        mapfile -t _vklLinesRef <<< "${plainRaw}"
-        eraseVars plainRaw
+        _decryptKeyLines "${keyFile}" "$3"
     elif [[ ${allowPublic} == true ]]; then
         mapfile -t _vklLinesRef < "${keyFile}"
     else
@@ -903,7 +925,20 @@ _valtKeyLinesExcept() {
 # Args: keyFile kind resultFile [algorithm]
 
 _extractSigningKey() {
-    local keyFile="$1" kind="$2" resultFile="$3" algorithm="${4:-}"
+    local resultFile="$3"
+    local -a _eskLines=()
+    _signingKeyLines "$1" "$2" _eskLines "${4:-}" || return 1
+    printf '%s\n' "${_eskLines[@]}" > "${resultFile}" || fail
+    eraseVars _eskLines
+}
+
+# Sets the named array to the two lines of that minisign key file instead (see _extractSigningKey), so that a private
+# one need not be written to a file. The caller should erase the array (eraseVars) when done with a private key. Returns
+# 1 if there is none. Args: keyFile kind linesRef [algorithm]
+
+_signingKeyLines() {
+    local keyFile="$1" kind="$2" algorithm="${4:-}"
+    local -n _sklLinesRef=$3
     local allowPublic=true slhDsaPrefix="${_slhDsaPublicKeyPrefix}" ed25519Prefix="${_ed25519PublicKeyPrefix}"
     if [[ ${kind} == "${valtPrivateKeySuffix}" ]]; then
         allowPublic=false slhDsaPrefix="${_slhDsaPrivateKeyPrefix}" ed25519Prefix="${_ed25519PrivateKeyPrefix}"
@@ -926,12 +961,13 @@ _extractSigningKey() {
         (( ${#lines[@]} )) && break
     done
     eraseVars plain
-    if (( ${#lines[@]} != 2 )); then
-        eraseVars lines
-        return 1
+    local found=1
+    if (( ${#lines[@]} == 2 )); then
+        _sklLinesRef=("${lines[@]}")
+        found=0
     fi
-    printf '%s\n' "${lines[@]}" > "${resultFile}" || fail
-    eraseVars lines
+    eraseVars lines line
+    return ${found}
 }
 
 # Asks for the passphrase of a key, unless already known (in rayvnTest_ValtKeyPassphrase, which callers make local), so

@@ -29,20 +29,20 @@ signFile() {
     local targetFile="$2"
     local signatureFile="${3:-}"
 
-    # Extract the private key, which says which kind it is
+    # Get the private key, which says which kind it is
 
-    local signingKeyFile; signingKeyToTempFile "${keyFile}" signingKeyFile
-    local algorithm; algorithm="${ minisignAlgorithm "${signingKeyFile}"; }" || fail
+    local -a signingKey=()
+    _signingKeyLines "${keyFile}" key signingKey || fail "no signing key in" path "${keyFile}"
+    local algorithm; algorithm="${ minisignAlgorithm <(printf '%s\n' "${signingKey[@]}"); }" || fail
     assertMinisignSupports "${algorithm}" "Signing with" path "${ tildePath "${keyFile}"; }"
     [[ -n ${signatureFile} ]] || signatureFile="${targetFile}.${ _signatureSuffix "${algorithm}"; }"
 
-    # Sign
+    # Sign, giving minisign the key in a pipe: it is not encrypted, so it must not be written to a file
 
-    minisign -S -s "${signingKeyFile}" -c "valt signature" -m "${targetFile}" -x "${signatureFile}" || fail
-
-    # Remove the extracted signing key file
-
-    rm "${signingKeyFile}" &> /dev/null
+    minisign -S -s <(printf '%s\n' "${signingKey[@]}") -c "valt signature" -m "${targetFile}" -x "${signatureFile}"
+    local result=$?
+    eraseVars signingKey
+    (( result == 0 )) || fail
 }
 
 # ◇ Verify the signature of a file using a valt key. Accepts either a public or private key.
