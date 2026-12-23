@@ -21,6 +21,7 @@ main() {
     testPaperUsesTemplate
     testPaperUsesStyle
     testPaperDocumentData
+    testPaperKeyFileCommands
     testPaperPathWithSpace
     testTypstVersionCheck
     testPaperIncompleteKeyInfo
@@ -218,6 +219,57 @@ testPaperPathWithSpace() {
     assertFile "${dir}/test-key.pdf"
 }
 
+# The commands printed on the paper key must give the printed checksum, for the key file (as decoded from the QR code) and
+# for the one converted from its PEM text, which must then open a file, however a scanning app changes the spaces and
+# line endings
+
+testPaperKeyFileCommands() {
+    local template="${valtHome}/etc/key-doc-template.typ"
+    local convert check; convert="${ grep 'base64 -d' "${template}"; }"
+    check="${ grep 'sha256sum' "${template}" | sort -u; }"
+    assertEqual 1 "${ wc -l <<< "${convert}" | tr -d ' '; }" "one command must convert the PEM text"
+    assertEqual 1 "${ wc -l <<< "${check}" | tr -d ' '; }" "the same command must check either key file"
+    local dir; dir="${ makeTempDir; }"
+    local key; newKeyCopy key
+    echo '#panic("checksum=" + json("data.json").generated.checksum)' > "${dir}/template.typ" || fail
+    local output; output="${ valt paper -k "${completedInfoFile}" -t "${dir}/template.typ" "${key}" 2>&1; }"
+    [[ ${output} =~ checksum=([0-9a-f]{16}) ]] || fail "could not get the printed checksum: ${output}"
+    local checksum="${BASH_REMATCH[1]}"
+
+    cp "${keyFile}" "${dir}/KEY_FILE" || fail
+    assertEqual "${checksum}" "${ cd "${dir}" && bash -c "${check}"; }" "the key file's checksum"
+
+    local pem; pem="${ armorKeyFile "${keyFile}"; }"
+    local body="${pem#*$'\n'}"
+    local first="${pem%%$'\n'*}" last="${pem##*$'\n'}"
+    body="${body%$'\n'*}"
+    local -A forms=(
+        [exact]="${pem}"
+        [crlf]="${pem//$'\n'/$'\r\n'}"
+        [indented]="  ${pem//$'\n'/$' \n  '}"
+        [blankLines]="${pem//$'\n'/$'\n\n'}"
+        [oneBodyLine]="${first}"$'\n'"${body//$'\n'/ }"$'\n'"${last}"
+        [badHeader]="${pem/BEGIN/BEG1N}"
+    )
+    echo 'secret' > "${dir}/file" || fail
+    encrypt "${dir}/file" -R "${pubFile}" -o "${dir}/file.age" || fail
+    local form
+    for form in "${!forms[@]}"; do
+        rm -f "${dir}/KEY_FILE" "${dir}/opened"
+        printf '%s\n' "${forms[${form}]}" > "${dir}/TEXT_FILE" || fail
+        ( cd "${dir}" && bash -c "${convert}" ) || fail "converting must succeed: ${form}"
+        assertEqual "${checksum}" "${ cd "${dir}" && bash -c "${check}"; }" "the checksum of the PEM text: ${form}"
+        output="${ valt decrypt "${dir}/file.age" -i "${dir}/KEY_FILE" -o "${dir}/opened" 2>&1; }"
+        assertEqual 'secret' "${ cat "${dir}/opened"; }" "the converted key must open a file: ${form}: ${output}"
+    done
+
+    local wrong=A # a scanning error: the first character of the body, changed
+    [[ ${body} == A* ]] && wrong=B
+    printf '%s\n' "${first}" "${wrong}${body:1}" "${last}" > "${dir}/TEXT_FILE" || fail
+    ( cd "${dir}" && bash -c "${convert}" ) || fail
+    assertNotEqual "${checksum}" "${ cd "${dir}" && bash -c "${check}"; }" "a wrong character must change it"
+}
+
 # typst 0.15 or later is required, for the variable fonts.
 
 testTypstVersionCheck() {
@@ -367,5 +419,5 @@ testKeysHelp() {
 
 declare -gx USER='alex' # so that the default key name is alex
 declare -gx HOME; HOME="${ mktemp -d; }" # so that the real valt config (e.g. the shared key info file) is never touched
-source rayvn.up 'rayvn/test' 'valt/paper-keys'
+source rayvn.up 'rayvn/test' 'valt/paper-keys' 'valt/encrypt'
 main "$@"

@@ -412,26 +412,33 @@ move it to your computer. Use `qrtool` to convert the image (PNG, JPEG, etc.) to
 + `nix run github:phoggy/valt#qrtool -- decode IMAGE_FILE > KEY_FILE` or
 + `brew install qrtool; qrtool decode IMAGE_FILE > KEY_FILE`
 
-The result should match the checksum shown in the next method.
-
-=== Scan PEM Text
-
-Scan the PEM text and send/save it as a file. If you don't know how, search the web for "scanning text on phone". Verify
-that the result matches the checksum to guard against scanning errors:
+Then check the key file: this should print #raw(generated.checksum)
 
 ```
 sha256sum KEY_FILE | head -c 16
 ```
 
-It should match
+=== Scan PEM Text
 
-#raw(generated.checksum, block: true)
+Scan the PEM text (search the web for "scanning text on phone" if you don't know how) and save it as a file, `TEXT_FILE`
+below, keeping its first and last lines on lines of their own. Then convert it to a key file; other differences in spaces
+and line endings do not matter:
+
+```
+grep -v -e '-----' TEXT_FILE | tr -d '[:space:]' | base64 -d > KEY_FILE
+```
+
+Then check the key file for scanning errors, as above: this should print #raw(generated.checksum)
+
+```
+sha256sum KEY_FILE | head -c 16
+```
 
 === Manual PEM Text Entry
 
 If neither of the first two options works, you can always type it in by hand. Yes, this is _extremely_ tedious, but it
-_can_ be done. Be sure to include the leading and trailing lines, each of which begins and ends with 5 dashes. Use the
-checksum test from the previous method to ensure it was entered correctly!
+_can_ be done. Be sure to include the leading and trailing lines, each of which begins and ends with 5 dashes. Convert it
+to a key file and check it as in the previous method to ensure it was entered correctly!
 
 == Installing Nix <installing-nix>
 
