@@ -24,6 +24,12 @@ main() {
     testBadSourceNames
     testBadSettingChoices
     testOlderExportKept
+    testStoredTimeIsFromName
+    testExportsAcrossZones
+    testStoredEpoch
+    testRenamedAndEmptyExports
+    testExportQuestions
+    testStoreKeepsLastCopies
     testSourceMissingHook
     testSameNameSources
     testBareSourceNames
@@ -216,8 +222,8 @@ testBackupSourcesFromEnv() {
     theBackup "${dir}" > /dev/null
 }
 
-# The newest 2FAS export is encrypted into the store, every export is deleted, and it is backed up and restored still
-# encrypted, with a note naming its password's item, which the thing source finds
+# The newest 2FAS export is encrypted into the store and deleted, an older one is left (with --yes, nothing is asked, so
+# only what is stored is deleted), and it is backed up and restored still encrypted, with a note naming its password's item, which the thing source finds
 
 testBackup2fas() {
     local home; newHome home
@@ -230,10 +236,11 @@ testBackup2fas() {
     assertFile "${stored}"
     assertFile "${stored}.minisig2"
     assertEqual 'newest tokens' "${ decrypt -i "${keyFile}" "${stored}"; }"
-    [[ -z ${ find "${home}/Downloads" -name '*.2fas'; } ]] || fail "every export found must be deleted"
+    assertEqual '2fas-backup-20261001090000.2fas' "${ ls "${home}/Downloads"; }" "only the export stored must be deleted"
     output="${ stripAnsi "${output}"; }"
     assertContains "The new export ~/Downloads/2fas-backup-20261119130716.2fas" "${output}"
     assertContains "2FAS authenticator tokens: the export from 2026-11-19_13.07.16_UTC" "${output}"
+    assertContains "Left the export ~/Downloads/2fas-backup-20261001090000.2fas, since it is not the same" "${output}"
     assertContains $'  • Deleted the export ~/Downloads/2fas-backup-20261119130716.2fas\n\nThings: 3 things ✔\n\n  • Counting' \
         "${output}" "the 2FAS bullets, then a blank line before the next source"
 
@@ -270,7 +277,7 @@ testBackup2fasNoExport() {
     [[ -z ${ find "${dir}" -type f; } ]] || fail "nothing must be written"
 }
 
-# A stored export is backed up again when there is no new one; a new one replaces it
+# A stored export is backed up again when there is no new one, and kept when there is
 
 testBackup2fasKeepsStored() {
     local home; newHome home
@@ -287,8 +294,8 @@ testBackup2fasKeepsStored() {
     echo 'second' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
     valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n three > /dev/null 2>&1 || fail "third backup failed"
     assertFile "${home}/valt-sources/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
-    assertFileDoesNotExist "${first}"
-    assertFileDoesNotExist "${first}.minisig2"
+    assertFile "${first}"
+    assertFile "${first}.minisig2"
 }
 
 # A source whose collect fails fails the backup: every source opened is closed, and no backup is written
@@ -432,8 +439,8 @@ testBadSourceNames() {
     assertContains "notinstalled, which is not installed" "${ stripAnsi "${output}"; }"
 }
 
-# An export older than the stored copy never replaces it, and the stored copy is kept; the older export is deleted
-# (asked first, but --yes answers)
+# An export older than the stored copy never replaces it, and the stored copy is kept; with --yes, the older export is
+# left, and one identical to the stored copy deleted
 
 testOlderExportKept() {
     local home; newHome home
@@ -446,12 +453,161 @@ testOlderExportKept() {
     local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }" || fail "${output}"
     output="${ stripAnsi "${output}"; }"
     assertContains "no newer than the one stored" "${output}"
-    assertContains "Deleted the export ~/Downloads/2fas-backup-20260101090000.2fas" "${output}"
-    [[ ${output%%Backing Up*} == *"Deleted the export"* ]] || fail "deleted right after the question: ${output}"
-    assertFileDoesNotExist "${home}/Downloads/2fas-backup-20260101090000.2fas"
+    assertContains "Left the export ~/Downloads/2fas-backup-20260101090000.2fas" "${output}"
+    assertEqual 'older' "${ cat "${home}/Downloads/2fas-backup-20260101090000.2fas"; }"
     assertFile "${stored}"
     assertEqual 'newer' "${ decrypt -i "${keyFile}" "${stored}"; }"
     assertFileDoesNotExist "${home}/valt-sources/valt/2fas/2fas-2026-01-01_09.00.00_UTC.2fas.age"
+
+    echo 'newer' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n three 2>&1; }" || fail "${output}"
+    assertContains "Deleted the export ~/Downloads/2fas-backup-20261119130716.2fas" "${ stripAnsi "${output}"; }"
+    assertEqual '2fas-backup-20260101090000.2fas' "${ ls "${home}/Downloads"; }"
+}
+
+# The stored copy's time is the one in its name: a copy of the store with new file times must not make a newer export
+# look older
+
+testStoredTimeIsFromName() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'october' > "${home}/Downloads/2fas-backup-20261001090000.2fas"
+    valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n one > /dev/null 2>&1 || fail "first backup failed"
+    touch "${home}/valt-sources/valt/2fas/"* || fail
+    echo 'november' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }" || fail "${output}"
+    assertContains "the export from 2026-11-19_13.07.16_UTC" "${ stripAnsi "${output}"; }"
+    assertEqual 'november' "${ decrypt -i "${keyFile}" "${home}/valt-sources/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"; }"
+}
+
+# Two exports made hours apart, backed up with the computer in different time zones: the later one is newer
+
+testExportsAcrossZones() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'ten' > "${home}/Downloads/2fas-backup-20261119100000.2fas"
+    env HOME="${home}" TZ=America/Los_Angeles valt backup 2fas -y -i "${keyFile}" -o "${dir}" -n one > /dev/null 2>&1 < /dev/null ||
+        fail "first backup failed"
+    echo 'twelve' > "${home}/Downloads/2fas-backup-20261119120000.2fas"
+    local output
+    output="${ env HOME="${home}" TZ=America/New_York valt backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1 < /dev/null; }" ||
+        fail "${output}"
+    assertContains "the export from 2026-11-19_12.00.00_EST" "${ stripAnsi "${output}"; }"
+}
+
+# The time in a name that a browser added to still counts, and an empty export never replaces the stored copy
+
+testRenamedAndEmptyExports() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'november' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n one > /dev/null 2>&1 || fail "first backup failed"
+    echo 'october' > "${home}/Downloads/2fas-backup-20261001090000 (1).2fas"
+    : > "${home}/Downloads/2fas-backup-20261201090000.2fas"
+    local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }" || fail "${output}"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "Ignored an export that is empty" "${output}"
+    assertContains "Left the export ~/Downloads/2fas-backup-20261001090000 (1).2fas" "${output}"
+    assertContains "the export from 2026-11-19_13.07.16_UTC" "${output}"
+}
+
+# On a terminal, what would be deleted is shown and asked about, with 'no' the default for an export no newer than the
+# stored copy; and even after a yes, nothing is deleted if the stored copy is no good
+
+testExportQuestions() {
+    command -v expect > /dev/null || { echo "expect is not installed: skipped"; return 0; }
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local older="${home}/Downloads/2fas-backup-20261001090000.2fas"
+    # lint-skip-start (an expect script)
+    cat > "${dir}/answer.exp" << 'EOF'
+set timeout 30
+set stty_init "rows 40 columns 160"
+set question [lindex $argv 0]
+set keys [subst [lindex $argv 1]]
+spawn -noecho {*}[lrange $argv 2 end]
+expect {
+    -re {\x1b\[6n} {
+        set shown $expect_out(buffer)
+        send "\x1b\[10;1R"
+        if {[string first $question $shown] >= 0} { sleep 1; send $keys }
+        exp_continue
+    }
+    eof { puts "exit=[lindex [wait] 3]" }
+    timeout { puts "TIMED OUT"; exit 9 }
+}
+EOF
+    # lint-skip-end
+    local output
+    echo 'older' > "${older}"
+    echo 'newer' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    output="${ answerValt "${home}" "${dir}" 'delete them all?' '\r'; }"
+    assertContains "There are older ones too" "${output}"
+    assertContains "Deleted the export ~/Downloads/2fas-backup-20261001090000.2fas" "${output}"
+    assertContains 'exit=0' "${output}"
+    assertEqual '' "${ ls "${home}/Downloads"; }"
+
+    echo 'older' > "${older}"
+    output="${ answerValt "${home}" "${dir}" 'Delete it?' '\r'; }"
+    assertContains "Left it as it is" "${output}" "no must be the default"
+    assertContains 'exit=0' "${output}"
+    assertFile "${older}"
+
+    output="${ answerValt "${home}" "${dir}" 'Delete it?' '\x1b\[D\r'; }" # left arrow, to yes
+    assertContains "Deleted the export ~/Downloads/2fas-backup-20261001090000.2fas" "${output}"
+    assertContains 'exit=0' "${output}"
+
+    echo 'older' > "${older}"
+    rm "${home}/valt-sources/valt/2fas/"*.minisig2 || fail
+    output="${ answerValt "${home}" "${dir}" 'Delete it?' '\x1b\[D\r'; }"
+    assertContains "no signature for" "${output}"
+    assertContains 'exit=1' "${output}"
+    assertFile "${older}"
+}
+
+# The store keeps the last 3 copies, with their signatures, and backs up the newest
+
+testStoreKeepsLastCopies() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local day output
+    for day in 11 12 13 14; do
+        echo "day ${day}" > "${home}/Downloads/2fas-backup-202611${day}090000.2fas"
+        output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n "day${day}" 2>&1; }" || fail "${output}"
+    done
+    assertContains "Deleted the older copy ~/valt-sources/valt/2fas/2fas-2026-11-11_09.00.00_UTC.2fas.age" "${ stripAnsi "${output}"; }"
+    assertContains "the export from 2026-11-14_09.00.00_UTC" "${ stripAnsi "${output}"; }"
+    local expected=''
+    for day in 12 13 14; do expected+="2fas-2026-11-${day}_09.00.00_UTC.2fas.age 2fas-2026-11-${day}_09.00.00_UTC.2fas.age.minisig2 "; done
+    assertEqual "${expected}" "${ ls "${home}/valt-sources/valt/2fas" | tr '\n' ' '; }"
+}
+
+# Outputs what a 2fas backup shows on a terminal, with a question answered. Args: home dir question keys
+
+answerValt() {
+    local output
+    output="${ env -u rayvnTest_NonInteractive HOME="$1" TZ=UTC expect "$2/answer.exp" "$3" "$4" \
+        valt backup 2fas -i "${keyFile}" -o "$2" -f 2>&1; }"
+    stripAnsi "${output}"
+}
+
+testStoredEpoch() {
+    require 'valt/snapshot'
+    local dir; dir="${ makeTempDir; }"
+    local -A expected=([UTC]=1795093636 [-0800]=1795122436 [+0530]=1795073836 [-03]=1795104436)
+    local zone file
+    for zone in "${!expected[@]}"; do
+        file="${dir}/2fas-2026-11-19_13.07.16_${zone}.2fas.age"
+        touch "${file}"
+        assertEqual "${expected[${zone}]}" "${ _snapshotStoredEpoch "${file}"; }" "zone ${zone}"
+        assertEqual '2026-11-19_13.07.16' "${ _snapshotStoredStamp "${file}"; }"
+    done
+    file="${dir}/2fas-2026-11-19_13.07.16_PST.2fas.age" # with its file's time kept, that is its time
+    touch "${file}"
+    assertEqual 1795093636 "${ TZ=UTC _snapshotStoredEpoch "${file}"; }" "without it, as if in this zone"
+    TZ=UTC touch -t 202611192107.16 "${file}"
+    assertEqual 1795122436 "${ TZ=UTC _snapshotStoredEpoch "${file}"; }"
+    assertEqual 1795122436 "${ TZ=America/Los_Angeles _snapshotStoredEpoch "${file}"; }"
 }
 
 # Every hook is required: a source lacking one fails, naming it, and is shown as unusable in the list

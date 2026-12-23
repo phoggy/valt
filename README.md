@@ -125,7 +125,7 @@ valt restore backup-TIMESTAMP.valt # restore every source in it
 - **Exports made by hand.** Some data can only be exported from its app. For 2FAS, export a backup with a password
   (Settings → 2FAS Backup → Export), keep the password in your vault, and copy the export to your Downloads folder.
   The next backup offers to take it: it keeps it encrypted to your key in `~/valt-sources/`, deletes it from Downloads,
-  and uses the kept copy in later backups, warning once it is more than 90 days old (`valt config snapshotMaxAge DAYS`
+  and uses the kept copy in later backups (the 2 before it are kept there too, but not backed up), warning once it is more than 90 days old (`valt config snapshotMaxAge DAYS`
   changes that). Export again when you add tokens.
 - **Restoring** puts each source back: a Bitwarden vault into an empty vault, and a 2FAS export, still encrypted, into
   `BACKUP-restored/`. Then it says how to finish, e.g. how to open the export, and where the restored vault keeps its

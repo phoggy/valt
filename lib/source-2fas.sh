@@ -25,7 +25,7 @@ source2FASSettings() {
 }
 
 # ◇ The 2fas source's Find hook (see Snapshot sources in valt/snapshot): the 2FAS exports in your downloads directory
-#   (see downloadsDir), each with the time in its name.
+#   (see downloadsDir), each with the time in its name, also if a browser or Finder added to it, e.g. ' (1)' or ' 2'.
 
 source2FASFind() {
     local file stamp
@@ -33,9 +33,8 @@ source2FASFind() {
     for file in "${downloads}"/2fas-backup-*.2fas; do
         [[ -f ${file} ]] || continue
         stamp="${file##*/2fas-backup-}"
-        stamp="${stamp%.2fas}"
-        if [[ ${stamp} =~ ^[0-9]{14}$ ]]; then
-            printf '%s\t%s\n' "${ compactTimeEpoch "${stamp}"; }" "${file}"
+        if [[ ${stamp} =~ ^([0-9]{14})([^0-9].*)?\.2fas$ ]]; then
+            printf '%s\t%s\n' "${ compactTimeEpoch "${BASH_REMATCH[1]}"; }" "${file}"
         else
             echo "${file}"
         fi

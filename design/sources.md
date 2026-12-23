@@ -185,7 +185,7 @@ valt has no kinds of source, only hooks; but most sources are one of two shapes:
   there. `snapshotOpen` calls back the source's one extra hook, `Find`, which outputs the newest export's path (or
   nothing), so it can use any logic, e.g. checking the file's contents. It asks whether to take a new export, and
   fails, saying how to make one, if there is none to back up; collect then encrypts, signs and verifies a taken one
-  into the store (after the passphrase), and deletes the export and the older copy. It warns about a
+  into the store (after the passphrase), and deletes the export and all but the last 3 copies. It warns about a
   stored export older than 90 days. On restore it is saved still encrypted to the key, with its signature
   checked, and the note says how to open it with `valt decrypt`.
 
@@ -311,8 +311,9 @@ Where step 4's code differs from, or adds to, the design above:
 - **Snapshot functions take no name**: `snapshotOpen "$@"`, not `snapshotOpen 2fas "$@"`: they act on the running
   source, as the helpers do. They are in `valt/snapshot`.
 - **Find's output**: a line per export found, its path; or, when its name holds a better time than its file's (as
-  2FAS's does), that time in epoch seconds, a tab, then its path. Every export found is deleted once the newest is
-  stored; the stored copy's file time is the export's, for its age.
+  2FAS's does), that time in epoch seconds, a tab, then its path. The exports found are deleted once the newest
+  is stored, if you agreed to that; with `--yes`, only those identical to it. The time of the stored copy is the one in
+  its name: its file's time is lost when the store is copied.
 - **More helpers**: `sourceRestoreDir` (a source's directory for restored files, `DIR/PROJECT/NAME`), `sourceKeyFile`,
   `sourceAssumeYes` (`valt backup --yes`, which takes new exports without asking), `sourceName`,
   `sourceProjectInstalled`, `snapshotRestoredFile` (for a note) and `compactTimeEpoch` (for Find).
@@ -353,10 +354,13 @@ Where step 4's code differs from, or adds to, the design above:
   the README's Included section. Kept: `showIncludedFiles`, so that `valt decrypt` and `wardn restore` still show the
   included files of older archives and backups (which extract as ordinary files under `included/`). It can go once
   those are no longer needed.
-- **Older exports**: an export found that is no newer than the stored copy is offered for deletion (yes with
-  `--yes`), rather than only warned about and left in Downloads, and deleted right after the question, in open: the
-  store has the same or newer, so nothing can be lost. A new export taken is deleted only once it is stored, in
-  collect.
+- **Older exports**: an export found that is no newer than the stored copy is offered for deletion, rather than only
+  warned about and left in Downloads, and deleted in collect, which has the key, once the stored copy's signature is
+  verified and it decrypts. With `--yes`, nothing is asked, so it is deleted only if it is identical to the stored
+  copy; else it is left, saying so: a time read wrongly must never lose the only copy of an export. A new export taken
+  is deleted only once it is stored, in collect.
+- **The last 3 copies are kept** in the store, rather than only the newest: with `--yes`, an export made earlier in
+  another time zone can replace the stored one, since its name reads later. Only the newest is backed up.
 - **A header per source**: a backup asks for each source's unknown settings and opens it in turn, under a header of
   its own (its Describe, and its name), so that all its questions and prompts are together; then "Backing Up" heads
   the collect output, with each source's ✔ summary. A restore opens each under its header too, then "Restoring" heads

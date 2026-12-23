@@ -9,17 +9,24 @@
 # ## Snapshot sources
 #
 # Some data can only be exported by hand, e.g. an authenticator app's tokens, exported with a password from its
-# settings and copied to the computer. A snapshot source keeps the newest export encrypted to your key, signed, in a
-# store between backups, `~/valt-sources/PROJECT/NAME/`, which holds only encrypted, signed files:
+# settings and copied to the computer. A snapshot source keeps the newest export (and the 2 before it) encrypted to
+# your key, signed, in a store between backups, `~/valt-sources/PROJECT/NAME/`, which holds only encrypted, signed files:
 #
 # - On backup, snapshotOpen calls the source's one extra hook, `Find`, which outputs a line for each new export it
 #   finds: its path, or, when the export's name holds a better time than its file's, that time (epoch seconds), a tab,
-#   then its path. For the newest one, it asks whether to take it; if that is no newer than the stored copy, it asks
-#   instead whether to delete what it found, and does so then. It fails if there is neither an export taken nor a copy
-#   in the store, saying how to make one (the source gives snapshotOpen that text), and warns about a copy older than
-#   snapshotMaxAge days (a setting, 90 if not set; see 'valt config'). Then, once your key's passphrase has been asked for, snapshotCollect
-#   encrypts a taken export to your key, signs it, checks that it decrypts to the export, deletes every export found and
-#   the older copy in the store, and adds the copy to the backup.
+#   then its path. For the newest one, it asks whether to take it, and delete all it found once it is stored; if that is
+#   no newer than the stored copy, it asks instead whether to delete what it found. With valt backup --yes, neither is
+#   asked: the newest is taken if it is newer, and only exports identical to the stored copy are deleted; any other is
+#   left, saying so. Either way snapshotCollect deletes them, once it has checked that the stored copy is signed by
+#   your key and decrypts. It fails if there is neither an export taken nor a copy in the store, saying how to make
+#   one (the source gives snapshotOpen that text), and warns about a copy older than snapshotMaxAge days (a setting,
+#   90 if not set; see 'valt config'). Then, once your key's passphrase has been asked for, snapshotCollect encrypts a
+#   taken export to your key, signs it, checks that it decrypts to the export, deletes the exports found (see above)
+#   and all but the last 3 copies in the store, and adds the new copy to the backup. The others are only kept in case
+#   the new one is not really newer (its name says when it was made, but not in which time zone), or is no good: to go
+#   back to one, delete those after it, with their signatures.
+# - The stored copy's name holds the time of its export, which is the time used: a file's own time is lost when the store
+#   is copied to another computer, say. Times are compared as written, since those in exports' names have no zone.
 # - On restore, snapshotRestore saves it, still encrypted, into the restore's directory for the source (see
 #   sourceRestoreDir), with its signature checked: the source's note says how to open it, with `valt decrypt`.
 #
@@ -71,7 +78,7 @@ snapshotOpen() {
     [[ -n ${how} ]] && how=$'\n'"${how}" # on lines of its own, uncolored (show colors only the first text)
     [[ -n ${stored} ]] || fail "${name}: there is no export of ${description} to back up yet." nl "${how}" nl \
         "Then run the backup again."
-    local storedEpoch; storedEpoch="${ _snapshotFileEpoch "${stored}"; }"
+    local storedEpoch; storedEpoch="${ _snapshotStoredEpoch "${stored}"; }"
     show "The stored export from" bold "${ _snapshotTimeStamp "${storedEpoch}"; }" \
          dim "(${ _snapshotAge "${storedEpoch}"; })" "will be backed up."
     local days=$(( (EPOCHSECONDS - storedEpoch) / 86400 ))
@@ -112,8 +119,9 @@ snapshotCollect() {
     local signature; signature="${ findSignatureFile "${stored}"; }" || fail "no signature for" path "${stored}"
     verifyFileSignature "${keyFile}" "${stored}" "${signature}" ||
         fail "the signature does not verify for" path "${stored}"
+    [[ -v _snapshotFound[${name}] ]] && _snapshotDeleteExports "${name}" "${stored}" "${keyFile}"
     cp -p "${stored}" "${signature}" "${dir}/" || fail
-    local epoch; epoch="${ _snapshotFileEpoch "${stored}"; }"
+    local epoch; epoch="${ _snapshotStoredEpoch "${stored}"; }"
     local exported; printf -v exported '%(%Y-%m-%dT%H:%M:%S%z)T' "${epoch}"
     sourceEntry file "${stored##*/}"
     sourceEntry exported "${exported}"
@@ -186,7 +194,10 @@ PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/snapshot' PRIV
 _init_valt_snapshot() {
     require 'valt/source' 'valt/keys' 'valt/encrypt' 'valt/decrypt' 'valt/sign' 'rayvn/prompt'
     declare -gr _snapshotStoreDirName='valt-sources'
+    declare -gri _snapshotKeep=3 # copies in the store
+    declare -gr _snapshotStampRegex='-([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}\.[0-9]{2}\.[0-9]{2})_([A-Za-z]+|[+-][0-9]+)\.' # its time and zone
     declare -gA _snapshotTaken=() _snapshotTakenEpoch=() _snapshotFound=() # by source, from Open for Collect
+    declare -gA _snapshotAgreed=() # by source: 1 if you agreed to delete those found, whatever they hold
 }
 
 # Outputs the number of days after which a stored export is old enough to warn about: the snapshotMaxAge setting
@@ -204,9 +215,15 @@ _snapshotStoreDir() {
     echo "${HOME}/${_snapshotStoreDirName}/${ sourceName; }"
 }
 
-# Outputs the running source's stored export, or nothing if there is none.
+# Outputs the running source's stored export, the last if it has several, or nothing if there is none.
 
 _snapshotStored() {
+    _snapshotStoredCopies | tail -n 1
+}
+
+# Outputs the running source's stored exports, a line each, by the time in their names.
+
+_snapshotStoredCopies() {
     local dir; dir="${ _snapshotStoreDir; }"
     local file
     local -a files=()
@@ -214,7 +231,7 @@ _snapshotStored() {
         [[ -f ${file} ]] && files+=("${file}")
     done
     (( ${#files[@]} )) || return 0
-    printf '%s\n' "${files[@]}" | sort | tail -n 1
+    printf '%s\n' "${files[@]}" | sort
 }
 
 # Looks for new exports with the source's Find hook; for the newest, asks whether to take it, and if so remembers it
@@ -237,6 +254,7 @@ _snapshotFindExport() {
             epoch=''
         fi
         [[ -f ${path} ]] || { warn "${ sourceName; }: Find gave something that is not a file:" path "${path}"; continue; }
+        [[ -s ${path} ]] || { warn "Ignored an export that is empty:" path "${path}"; continue; }
         [[ -n ${epoch} ]] || epoch="${ _snapshotFileEpoch "${path}"; }"
         exports+=("${path}")
         (( epoch >= newestEpoch )) && { newest="${path}"; newestEpoch=${epoch}; }
@@ -246,12 +264,13 @@ _snapshotFindExport() {
     local description; description="${ callSourceHook "${ sourceName; }" Describe; }"
     local storeDir; storeDir="${ _snapshotStoreDir; }"
 
-    # An export no newer than the stored copy never replaces it (the copy's file time is its export's)
+    # An export no newer than the stored copy never replaces it
 
     local previous; previous="${ _snapshotStored; }"
     if [[ -n ${previous} ]]; then
-        local previousEpoch; previousEpoch="${ _snapshotFileEpoch "${previous}"; }"
-        if (( newestEpoch <= previousEpoch )); then
+        local newestStamp; newestStamp="${ _snapshotTimeStamp "${newestEpoch}"; }"
+        newestStamp="${newestStamp%_*}" # without its zone, which is only this computer's
+        if [[ ! ${newestStamp} > "${ _snapshotStoredStamp "${previous}"; }" ]]; then
             _snapshotOfferDelete "${name}" "${description}" "${previous}" exports
             return 0
         fi
@@ -261,18 +280,25 @@ _snapshotFindExport() {
         local choice
         show "Found a new export of" bold "${description}" glue ":" path "${newest}" \
              dim "(${ _snapshotAge "${newestEpoch}"; })"
-        confirm "${ show "Encrypt it into" path "${storeDir}" bold "for this and later backups, and delete it?"; }" yes no choice ||
+        local delete='delete it?'
+        if (( ${#exports[@]} > 1 )); then
+            show "There are older ones too, which would not be kept:"
+            for path in "${exports[@]}"; do [[ ${path} == "${newest}" ]] || show "   " path "${path}"; done
+            delete='delete them all?'
+        fi
+        confirm "${ show "Encrypt it into" path "${storeDir}" bold "for this and later backups, and ${delete}"; }" yes no choice ||
             fail "cancelled: no backup was made"
-        (( choice == 0 )) || { show "Left it as it is."; return 0; }
+        (( choice == 0 )) || { show "Left ${ (( ${#exports[@]} > 1 )) && echo 'them as they are' || echo 'it as it is'; }."; return 0; }
+        _snapshotAgreed[${name}]=1
     fi
     _snapshotTaken[${name}]="${newest}"
     _snapshotTakenEpoch[${name}]=${newestEpoch}
     _snapshotFound[${name}]="${ printf '%s\n' "${exports[@]}"; }"
 }
 
-# For exports found that are no newer than the stored copy: shows them and asks whether to delete them (yes, with
-# valt backup --yes), and if so deletes them now: the store has the same or newer, so whatever happens to the backup,
-# nothing is lost. Args: name description stored exportsRef
+# For exports found that are no newer than the stored copy: shows them and asks whether to delete them (not with valt
+# backup --yes). Leaves it to Collect to do so, since only it has the key, to check the stored copy with first.
+# Args: name description stored exportsRef
 
 _snapshotOfferDelete() {
     local name="$1" description="$2" stored="$3"
@@ -286,34 +312,42 @@ _snapshotOfferDelete() {
     done
     if ! sourceAssumeYes; then
         local choice
-        confirm "Delete ${them}?" yes no choice || fail "cancelled: no backup was made"
+        confirm "Delete ${them}?" yes no choice true || fail "cancelled: no backup was made" # true: no is the default
         (( choice == 0 )) || { show "Left ${left}."; return 0; }
+        _snapshotAgreed[${name}]=1
     fi
     _snapshotFound[${name}]="${ printf '%s\n' "${_sodExportsRef[@]}"; }"
-    _snapshotDeleteExports "${name}"
 }
 
-# Deletes the exports Open found and you agreed to delete: no newer than the stored copy (from Open), or once the
-# newest is stored (from Collect). Args: name
+# Deletes the exports Open found: all of them if you agreed to that, else those that are identical to the stored copy,
+# leaving the others. First checks that the stored copy, whose signature must have been verified, decrypts, so that no
+# export is deleted in favor of one that is no use. Args: name stored keyFile
 
 _snapshotDeleteExports() {
-    local name="$1" path
+    local name="$1" stored="$2" keyFile="$3" path
     local -a exports; mapfile -t exports <<< "${_snapshotFound[${name}]}"
+    local dir isRamBacked
+    makeSecureTempDir dir isRamBacked
+    decrypt -i "${keyFile}" -o "${dir}/stored" "${stored}" || fail "could not decrypt" path "${stored}"
     for path in "${exports[@]}"; do
+        if [[ ! -v _snapshotAgreed[${name}] ]] && ! cmp -s "${path}" "${dir}/stored"; then
+            warn "Left the export" path "${path}" glue warning ", since it is not the same as the stored one."
+            continue
+        fi
         rm -f "${path}" || fail "could not delete" path "${path}"
         show "Deleted the export" path "${path}"
     done
+    rm -f "${dir}/stored"
     unset "_snapshotFound[${name}]"
 }
 
 # Encrypts the export its Open took to the key, signs it and checks that it decrypts to the export, into the store;
-# then deletes every export found and the older copy. Args: name
+# then deletes the oldest copies, keeping _snapshotKeep. Args: name
 
 _snapshotStoreExport() {
     local name="$1"
     local newest="${_snapshotTaken[${name}]}" newestEpoch="${_snapshotTakenEpoch[${name}]}"
     local storeDir; storeDir="${ _snapshotStoreDir; }"
-    local previous; previous="${ _snapshotStored; }"
 
     local extension="${newest##*/}"
     [[ ${extension} == *.* ]] && extension=".${extension##*.}" || extension=''
@@ -326,17 +360,18 @@ _snapshotStoreExport() {
 
     [[ -d ${storeDir} ]] || mkdir -p -m 700 "${storeDir}" || fail "could not make" path "${storeDir}"
     encrypt "${newest}" -R "${publicKey}" -o "${output}" || fail "could not encrypt" path "${newest}"
-    touch -t "${ _snapshotTouchTime "${newestEpoch}"; }" "${output}" || fail # the copy's time is the export's, for its age
+    touch -t "${ _snapshotTouchTime "${newestEpoch}"; }" "${output}" || fail # the copy's time is the export's, as in its name
     signFile "${keyFile}" "${output}"
     _snapshotVerify "${newest}" "${output}" "${keyFile}"
     show "Encrypted it as" path "${output}"
 
-    _snapshotDeleteExports "${name}"
-    if [[ -n ${previous} && ${previous} != "${output}" ]]; then
-        rm -f "${previous}"
-        removeSignatureFiles "${previous}"
-        show "Deleted the older copy" path "${previous}"
-    fi
+    local -a copies; mapfile -t copies < <(_snapshotStoredCopies)
+    local i
+    for (( i = 0; i < ${#copies[@]} - _snapshotKeep; i++ )); do
+        rm -f "${copies[i]}" || fail "could not delete" path "${copies[i]}"
+        removeSignatureFiles "${copies[i]}"
+        show "Deleted the older copy" path "${copies[i]}"
+    done
     return 0
 }
 
@@ -356,6 +391,45 @@ _snapshotVerify() {
 
 _snapshotFileEpoch() {
     stat -c %Y "$1" 2> /dev/null || stat -f %m "$1"
+}
+
+# Outputs the time in a stored copy's name (see _snapshotStoreExport), as written, without its zone, e.g.
+# 2026-11-19_13.07.16; or its file's time, if its name has none. Args: file
+
+_snapshotStoredStamp() {
+    local stamp
+    if [[ ${1##*/} =~ ${_snapshotStampRegex} ]]; then
+        stamp="${BASH_REMATCH[1]}"
+    else
+        stamp="${ _snapshotTimeStamp "${ _snapshotFileEpoch "$1"; }"; }"
+        stamp="${stamp%_*}"
+    fi
+    echo "${stamp}"
+}
+
+# Outputs the epoch seconds of the time in a stored copy's name; or its file's time, if its name has none. A zone other
+# than this computer's, UTC or an offset is only an abbreviation (e.g. PST), which date cannot be relied on to know:
+# then the file's time is used if it could be the same time in another zone, else the time is taken as this computer's,
+# which can be hours out. Only for showing it, and its age: see _snapshotStoredStamp to compare. Args: file
+
+_snapshotStoredEpoch() {
+    local fileEpoch; fileEpoch="${ _snapshotFileEpoch "$1"; }"
+    [[ ${1##*/} =~ ${_snapshotStampRegex} ]] || { echo "${fileEpoch}"; return 0; }
+    local stamp="${BASH_REMATCH[1]}" zone="${BASH_REMATCH[2]}"
+    local compact="${stamp//[-_.]/}"
+    if [[ ${zone} == UTC || ${zone} == GMT ]]; then
+        TZ=UTC compactTimeEpoch "${compact}"
+    elif [[ ${zone} =~ ^([+-])([0-9]{2})([0-9]{2})?$ ]]; then
+        local sign="${BASH_REMATCH[1]}" offset=$(( 10#${BASH_REMATCH[2]} * 3600 + 10#${BASH_REMATCH[3]:-0} * 60 ))
+        echo $(( ${ TZ=UTC compactTimeEpoch "${compact}"; } - ${sign}${offset} ))
+    else
+        local epoch; epoch="${ compactTimeEpoch "${compact}"; }"
+        if [[ ${ _snapshotTimeStamp "${epoch}"; } != "${stamp}_${zone}" ]]; then
+            local difference=$(( fileEpoch - epoch ))
+            (( ${difference#-} <= 26 * 3600 && difference % 900 == 0 )) && epoch=${fileEpoch}
+        fi
+        echo "${epoch}"
+    fi
 }
 
 # Outputs the epoch seconds of a time as the manifest records it, e.g. 2026-11-19T13:07:16-0800. Args: time
