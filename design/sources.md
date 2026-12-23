@@ -87,7 +87,7 @@ library function (see Snapshot sources); a hook with nothing to do says so (`:`,
 | `Restore PART` | restore | Puts its data back from PART, reading its manifest entry with `sourceEntryValue`. |
 | `Note PART` | after restore | What to do by hand to finish, shown once everything is restored. None: `:`. |
 | `Lookup KIND VALUE` | after restore | Answers another source's reference (see Lookups), e.g. where vault item VALUE is. None: `return 1`. |
-| `Close MODE` | close | Logout, cleanup. Must be safe to call after a failed or partial open. |
+| `Close MODE [exiting]` | close | Logout, cleanup. Must be safe to call after a failed or partial open. With `exiting`, valt is exiting early, and it must not use a spinner. |
 
 No hook outputs anything for valt to parse: what a hook tells valt, it tells with a helper, so its output (progress,
 the tools it runs, a stray `echo`) goes to the user and can never corrupt the manifest. The exceptions are the hooks

@@ -126,10 +126,11 @@ sourceBitwardenLookup() {
 #
 # · ARGS
 #
-#   mode (string)  backup or restore.
+#   mode (string)      backup or restore.
+#   [exiting] (string) 'exiting' if valt is exiting early, when no spinner can be shown.
 
 sourceBitwardenClose() {
-    logoutFromVault show
+    logoutFromVault "${2:-show}"
 }
 
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/source-bitwarden' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"

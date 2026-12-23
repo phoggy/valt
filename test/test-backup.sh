@@ -14,6 +14,7 @@ main() {
     testBackup2fasNoExport
     testBackup2fasKeepsStored
     testCollectFailureClosesAndWritesNothing
+    testCloseFailureClosesTheRest
     testOpenFailureWritesNothing
     testMissingRequirementStopsBackup
     testReservedEntryKeyFails
@@ -302,8 +303,23 @@ testCollectFailureClosesAndWritesNothing() {
     output="${ stripAnsi "${output}"; }"
     assertContains "source srcproj/thing: could not collect its data" "${output}"
     assertContains 'Things: failed ✘' "${output}"
-    assertEqual $'open backup\ncollect\nclose backup' "${ cat "${log}"; }" "closed after the failure"
+    assertEqual $'open backup\ncollect\nclose backup exiting' "${ cat "${log}"; }" "closed after the failure"
     [[ -z ${ find "${dir}" -type f; } ]] || fail "nothing must be written"
+}
+
+# When exiting early, a source whose Close fails must not keep those opened before it from being closed
+
+testCloseFailureClosesTheRest() {
+    local log; log="${ makeTempFile; }"
+    (
+        firstClose() { echo "first $*" >> "${log}"; }
+        lastClose() { echo "last $*" >> "${log}"; fail "cannot close"; }
+        _sourcePrefixes[first]=first
+        _sourcePrefixes[last]=last
+        declare -ga _backupOpened=(first last)
+        _backupCloseOpened exiting
+    ) > /dev/null 2>&1
+    assertEqual $'last backup exiting\nfirst backup exiting' "${ cat "${log}"; }"
 }
 
 testOpenFailureWritesNothing() {
@@ -314,7 +330,7 @@ testOpenFailureWritesNothing() {
     output="${ THING_LOG="${log}" THING_FAIL=open valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" 2>&1; }" &&
         fail "a failed open must fail the backup"
     assertContains "source srcproj/thing: could not open it" "${ stripAnsi "${output}"; }"
-    assertEqual $'open backup\nclose backup' "${ cat "${log}"; }" "closed, even after a failed open"
+    assertEqual $'open backup\nclose backup exiting' "${ cat "${log}"; }" "closed, even after a failed open"
     [[ -z ${ find "${dir}" -type f; } ]] || fail "nothing must be written"
 }
 

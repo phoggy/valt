@@ -138,7 +138,8 @@ openVault() {
 #
 # · ARGS
 #
-#   [mode] (string)  'show' to show it, or 'force' to log out of any session, even one not opened here.
+#   [mode] (string)  'show' to show it; 'exiting' to show it without a spinner, in an exit handler; or 'force' to log
+#                    out of any session, even one not opened here.
 
 logoutFromVault() {
     local mode="${1:-}"
@@ -147,11 +148,17 @@ logoutFromVault() {
         unset BW_SESSION
     elif (( _vaultLoggedIn )); then
         local spinnerId
-        [[ ${mode} == show ]] && startSpinner spinnerId "Logging out" # bw takes a few seconds to start
+        case ${mode} in # bw takes a few seconds to start
+            show) startSpinner spinnerId "Logging out" ;;
+            exiting) echo -n "Logging out" ;;
+        esac
         bw logout > /dev/null 2>&1
         unset BW_SESSION
         _vaultLoggedIn=0
-        [[ ${mode} == show ]] && stopSpinner spinnerId "${_vaultDoneCheck}"
+        case ${mode} in
+            show) stopSpinner spinnerId "${_vaultDoneCheck}" ;;
+            exiting) echo "${_vaultDoneCheck}" ;;
+        esac
     fi
     return 0
 }

@@ -21,6 +21,7 @@ main() {
     testOpenNamesAccount
     testLookupFindsItemWithAttachments
     testRestoresTwice
+    testInterruptCleansUp
 
     return 0
 }
@@ -56,21 +57,34 @@ makeFakeBw() {
     cat > "${bin}/bw" << 'EOF'
 #!/usr/bin/env bash
 d="${FAKE_BW_DIR:?FAKE_BW_DIR not set}"
+export IN_FAKE_BW=1 # its own use of jq does not matter
 s="${d}/state.json"
 [[ -f ${s} ]] || echo '{"items": [], "folders": []}' > "${s}"
 mkdir -p "${d}/files"
 echo "$*" >> "${d}/log"
+[[ -f /dev/fd/0 ]] && echo "stdin: $*" >> "${d}/in-files" # see testVaultIsNotWrittenToTempFiles
+[[ -f /dev/fd/1 ]] && echo "stdout: $*" >> "${d}/in-files"
 update() { local t; t="$(jq "$@" "${s}")" && printf '%s\n' "${t}" > "${s}"; }
 option() { local want="$1"; shift; while (( $# )); do [[ $1 == "${want}" ]] && { echo "$2"; return; }; shift; done; }
 case "$1 ${2:-}" in
     "--version "*) echo 2026.1.0 ;;
     "status "*) echo "{\"status\": \"unlocked\"${FAKE_BW_EMAIL:+, \"userEmail\": \"${FAKE_BW_EMAIL}\"}}" ;;
     "config server") echo "$3" > "${d}/server" ;;
-    "login "* | "unlock "*) echo 'fake-session' ;;
+    "unlock "*) [[ -n ${FAKE_BW_LOCKED:-} ]] && { echo "fake bw: wrong password" >&2; exit 1; }; echo 'fake-session' ;;
+    "login "*) echo 'fake-session' ;;
     "logout "* | "sync "*) : ;;
-    "list items") jq '.items' "${s}" ;;
-    "export "*) jq '{encrypted: false, folders: .folders, items: [.items[] | del(.attachments)]}' "${s}" ;;
-    "get attachment") cp "${d}/files/$3" "$(option --output "$@")" ;;
+    "list items")
+        if [[ ${3:-} == --trash ]]; then jq '[.items[] | select(.deletedDate != null)]' "${s}"
+        else jq '[.items[] | select(.deletedDate == null)]' "${s}"; fi ;;
+    "export "*) jq '{encrypted: false, folders: .folders, items: [.items[]
+                    | select(.organizationId == null and .deletedDate == null) | del(.attachments)]}' "${s}" ;;
+    "get attachment")
+        if [[ $3 == "${FAKE_BW_FAIL_ID:-}" ]]; then # it fails FAKE_BW_FAIL_TIMES times
+            echo >> "${d}/failed"
+            (( $(wc -l < "${d}/failed") <= FAKE_BW_FAIL_TIMES )) && { echo "fake bw: no network" >&2; exit 1; }
+        fi
+        [[ -n ${FAKE_BW_SLOW:-} ]] && { echo "slow download" >&3; sleep 20; } 3> /dev/tty
+        cp "${d}/files/$3" "$(option --output "$@")" ;;
     "get template") echo '{"type": 1, "name": "", "notes": null, "folderId": null}' ;;
     "import bitwardenjson")
         update --slurpfile v "$3" '.folders += ($v[0].folders // [])
@@ -429,6 +443,45 @@ testRestoresTwice() {
     assertEqual 'logout' "${ tail -n 1 "${second}/log"; }"
     assertFile "${backup%.valt}-restored/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
     assertFile "${backup%.valt}-restored-2/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
+}
+# Ctrl-c, then another, during the attachment downloads: valt must log out, and leave no unencrypted vault behind
+
+testInterruptCleansUp() {
+    command -v expect > /dev/null || { echo "expect is not installed: skipped"; return 0; }
+    local home; newHome home
+    local vault; newFakeVault vault
+    local dir; dir="${ makeTempDir; }"
+    # lint-skip-start (an expect script)
+    cat > "${dir}/interrupt.exp" << 'EOF'
+set timeout 30
+spawn -noecho {*}$argv
+expect {
+    -re {\x1b\[6n} { send "\x1b\[10;1R"; exp_continue }
+    "slow download" {}
+    timeout { puts "TIMED OUT"; exit 9 }
+}
+sleep 0.5
+send "\x03"
+sleep 0.3
+send "\x03"
+expect {
+    -re {\x1b\[6n} { send "\x1b\[10;1R"; exp_continue }
+    eof { puts "exit=[lindex [wait] 3]" }
+    timeout { puts "TIMED OUT"; exit 9 }
+}
+EOF
+    # lint-skip-end
+    local output
+    output="${ env -u rayvnTest_NonInteractive HOME="${home}" FAKE_BW_DIR="${vault}" FAKE_BW_SLOW=1 TZ=UTC \
+        expect "${dir}/interrupt.exp" valt backup bitwarden -i "${keyFile}" -o "${dir}" 2>&1; }"
+    output="${ stripAnsi "${output}"; }"
+    assertContains 'exit=1' "${output}"
+    [[ ${output} != *'must be a positive integer'* ]] || fail "closing must not use a spinner: ${output}"
+    [[ ${output} != *'Broken pipe'* ]] || fail "closing must not use a spinner: ${output}"
+    assertEqual 'logout' "${ tail -n 1 "${vault}/log"; }" "it must log out: ${output}"
+    local file; file="${ gsed -n 's/.*--output \(.*\)/\1/p' "${vault}/log" | head -n 1; }"
+    [[ ${file} == */sources/* ]] || fail "no download was started: ${output}"
+    [[ ! -e ${file%%/sources/*} ]] || fail "the unencrypted vault was left in ${file%%/sources/*}"
 }
 
 source rayvn.up 'rayvn/test' 'rayvn/dependencies' 'valt/keys' 'valt/archive' 'valt/source' 'valt/bitwarden'

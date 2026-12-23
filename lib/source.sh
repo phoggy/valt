@@ -42,7 +42,8 @@
 #     Note PART           Outputs what is left to do by hand, shown once everything is restored (or nothing).
 #     Lookup KIND VALUE   Outputs where something another source's setting names is, e.g. which folder vault item
 #                         VALUE is in (a setting of kind vault-item); or returns 1 if it does not know.
-#     Close MODE          Logs out and cleans up. Must be safe to call after a failed or partial Open.
+#     Close MODE [exiting]  Logs out and cleans up. Must be safe to call after a failed or partial Open. With 'exiting',
+#                         valt is exiting early (e.g. after a ctrl-c, or a failure), and it must not use a spinner.
 #
 # Hooks tell valt things only with these helpers, never with output for valt to parse: sourceRequirement,
 # sourceSetting, sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile
@@ -557,7 +558,7 @@ _backupCreate() {
     # done, whatever happens. Then the passphrase, once, so that it is not asked for when a source cannot be backed up
 
     _backupOpened=()
-    addExitHandler _backupCloseOpened
+    addExitHandler '_backupCloseOpened exiting'
     for source in "${names[@]}"; do
         _sourceHeader "${source}"
         _sourceAskSettings "${source}"
@@ -692,7 +693,7 @@ restoreSourceBackup() {
     done
     _sourceEnsureRequirements names
     _backupOpened=()
-    addExitHandler _backupCloseOpened
+    addExitHandler '_backupCloseOpened exiting'
     for source in "${names[@]}"; do
         _sourceHeader "${source}"
         _backupOpened+=("${source}")
@@ -750,7 +751,8 @@ _init_valt_source() {
     declare -gi _sourceHeldShown=0       # how many sources' held output has been shown, in this backup or restore
     declare -gi _sourceHeldOut _sourceHeldErr _sourceHeldTty # the output fds it replaced, to put back
     declare -gi _sourceHeldActive=0      # whether they are replaced now
-    addExitHandler _sourceReleaseHeld    # before any source is closed (exit handlers run in the order added)
+    addExitHandler --main _sourceRestoreHeld # first (exit handlers run in the order added); --main: these are its own fds
+    addExitHandler _sourceReleaseHeld    # before any source is closed
 }
 
 # Runs a source's Collect or Restore hook with a spinner after "VERB DESCRIPTION" (which sourceProgress adds to),
@@ -832,12 +834,11 @@ _sourceShowHeld() {
     _sourceHeldFile=''
 }
 
-# An exit handler: if a source's hook ended the run while its output was held, puts the output fds back and shows it
-# (with the error that ended the run).
+# An exit handler: if a source's hook ended the run while its output was held, shows it (with the error that ended the
+# run). The output fds have been put back by then, by the handler before it, _sourceRestoreHeld.
 
 _sourceReleaseHeld() {
     [[ -n ${_sourceHeldSource} ]] || return 0
-    _sourceRestoreHeld
     _sourceHeldSpinner='' # rayvn/spinner's exit handler, added before this one, has already stopped it
     (( isInteractive )) && eraseCurrentLine
     _sourceShowHeld 1 "${ callSourceHook "${_sourceHeldSource}" Describe; }" ''
@@ -1057,13 +1058,18 @@ _backupRenameMoved() {
     done
 }
 
-# Closes each source opened (see _backupOpened), in reverse order, once: an exit handler, and called when done.
+# Closes each source opened (see _backupOpened), in reverse order, once: called when done, and, as an exit handler, with
+# 'exiting', which each Close hook is given too. Args: [exiting]
 
 _backupCloseOpened() {
     local mode=backup i
     [[ -n ${_sourceRestoreRoot} ]] && mode=restore
     for (( i = ${#_backupOpened[@]} - 1; i >= 0; i-- )); do
-        callSourceHook "${_backupOpened[i]}" Close "${mode}" || warn "source ${_backupOpened[i]}: could not close it"
+        if [[ ${1:-} == exiting ]]; then # in a subshell, so that one that fails does not keep the rest from closing
+            ( callSourceHook "${_backupOpened[i]}" Close "${mode}" exiting )
+        else
+            callSourceHook "${_backupOpened[i]}" Close "${mode}"
+        fi || warn "source ${_backupOpened[i]}: could not close it"
     done
     _backupOpened=()
 }
