@@ -202,8 +202,8 @@ newSecureArchive() {
         local choice
         warn "Could not create secure RAM backed temp storage."
         show "   On disk temporary files will be deleted on exit, but this is not quite as secure as RAM." nl >&${ttyFd}
-        confirm "Do you want to continue?" no yes choice || bye
-        (( choice == 0 )) && bye
+        confirm "Do you want to continue?" no yes choice || fail "stopped: no archive was made"
+        (( choice == 1 )) || fail "stopped: no archive was made"
     fi
 
     # Since we will do multiple operations that require decrypting the private key, prepare for it once. Shadow with a local

@@ -37,6 +37,7 @@ main() {
     testNoPublicCompanion
     testCustomOutputDir
     testSpacesInNameAndOutputDir
+    testDecliningDiskTempFails
 
     # Extract
     testExtractSecureArchive
@@ -422,6 +423,32 @@ testSpacesInNameAndOutputDir() {
     assertFile "${file}"
     assertFile "${file}.pub"
     assertTrue "the archive must verify" verifySecureArchive "${file}" -i "${keyFile}"
+}
+
+# Not making an archive because the user does not want temp files on disk is a failure, so that, for example,
+# 'valt archive create docs && rm -rf docs' does not delete docs
+
+testDecliningDiskTempFails() {
+    local outputDir; outputDir="${ makeTempDir; }"
+    local answer output script
+    local -x rayvnTest_NoRamTemp=1 rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
+    # lint-skip-start (a script for another shell)
+    script='
+        rayvnTest_ModifiableFunctions=1
+        source rayvn.up valt/archive
+        confirm() { local -n answerRef=$4; [[ ${answer} == canceled ]] && return 1; answerRef=${answer}; }
+        newSecureArchive "$@"'
+    # lint-skip-end
+    for answer in 0 canceled; do
+        output="${ answer="${answer}" bash -c "${script}" bash -C "${testInputDir}" file1.txt \
+            -i "${keyFile}" -R "${pubFile}" -n declined -o "${outputDir}" 2>&1; }"
+        assertNotEqual 0 $? "declining (${answer}) must fail"
+        assertContains 'no archive was made' "${output}"
+        assertEqual '' "${ ls "${outputDir}"; }" "no archive may be made"
+    done
+    output="${ answer=1 bash -c "${script}" bash -C "${testInputDir}" file1.txt -i "${keyFile}" \
+        -R "${pubFile}" -n accepted -o "${outputDir}" 2>&1; }"
+    assertEqual 0 $? "continuing must make the archive: ${output}"
 }
 
 # ─── Extract ─────────────────────────────────────────────────────────────────
