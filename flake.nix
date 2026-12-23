@@ -102,6 +102,7 @@
           pkgs.coreutils
           pkgs.gnutar
           pkgs.xz
+          pkgs.jq
         ];
 
         valt = pkgs.stdenv.mkDerivation {
