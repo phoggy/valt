@@ -21,6 +21,9 @@ main() {
     testOpenNamesAccount
     testLookupFindsItemWithAttachments
     testRestoresTwice
+    testMissingAttachmentFails
+    testDownloadIsRetried
+    testLeftOutItemsAreCounted
     testInterruptCleansUp
 
     return 0
@@ -444,6 +447,55 @@ testRestoresTwice() {
     assertFile "${backup%.valt}-restored/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
     assertFile "${backup%.valt}-restored-2/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
 }
+
+# An attachment that cannot be downloaded fails the backup, saying which, rather than being left out of it
+
+testMissingAttachmentFails() {
+    local home; newHome home
+    local vault; newFakeVault vault
+    local dir; dir="${ makeTempDir; }"
+    local output
+    output="${ runIn "${home}" "${vault}" env FAKE_BW_FAIL_ID=a2 FAKE_BW_FAIL_TIMES=99 \
+        valt backup bitwarden -i "${keyFile}" -o "${dir}" 2>&1; }" && fail "a backup without an attachment must fail"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "could not download the attachment two.key of the item backup keys after 3 tries" "${output}"
+    assertContains "fake bw: no network" "${output}"
+    assertContains "Bitwarden vault: failed" "${output}" "the output held back must be shown"
+    assertEqual 3 "${ grep -c 'get attachment a2' "${vault}/log"; }" "it must be tried 3 times"
+    assertEqual '' "${ ls "${dir}"; }" "no backup must be made"
+    assertEqual 'logout' "${ tail -n 1 "${vault}/log"; }" "it must log out"
+    [[ ${output} != *'must be a positive integer'* ]] || fail "closing must not use a spinner: ${output}"
+}
+
+testDownloadIsRetried() {
+    local home; newHome home
+    local vault; newFakeVault vault
+    local dir; dir="${ makeTempDir; }"
+    local output
+    output="${ runIn "${home}" "${vault}" env FAKE_BW_FAIL_ID=a1 FAKE_BW_FAIL_TIMES=1 \
+        valt backup bitwarden -i "${keyFile}" -o "${dir}" 2>&1; }" || fail "${output}"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "Bitwarden vault: 2 items, 2 attachments" "${output}"
+    [[ ${output} != *'not backed up'* ]] || fail "nothing was left out: ${output}"
+    theBackup "${dir}" > /dev/null
+}
+
+# Items in organizations and in the trash are not in Bitwarden's export: the summary must say so
+
+testLeftOutItemsAreCounted() {
+    local home; newHome home
+    local vault; newFakeVault vault
+    local state; state="${ jq '.items += [{id: "o1", type: 1, name: "shared", organizationId: "org", attachments: []},
+        {id: "o2", type: 1, name: "shared too", organizationId: "org", attachments: [{id: "x", fileName: "x", size: "1"}]},
+        {id: "t1", type: 1, name: "deleted", deletedDate: "2026-01-01T00:00:00Z", attachments: []}]' "${vault}/state.json"; }"
+    printf '%s\n' "${state}" > "${vault}/state.json"
+    local output
+    output="${ runIn "${home}" "${vault}" valt backup bitwarden -i "${keyFile}" -o "${ makeTempDir; }" 2>&1; }" ||
+        fail "${output}"
+    assertContains "Bitwarden vault: 2 items, 2 attachments (not backed up: 2 items in organizations, 1 item in the trash)" \
+        "${ stripAnsi "${output}"; }"
+}
+
 # Ctrl-c, then another, during the attachment downloads: valt must log out, and leave no unencrypted vault behind
 
 testInterruptCleansUp() {

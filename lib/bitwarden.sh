@@ -177,12 +177,13 @@ vaultExportSizeMb() {
 # ◇ Export the unlocked vault into a directory: vault.json (bw's JSON export, unencrypted, so the directory must be in
 #   secure temp storage), and each attachment as attachments/ITEM_ID/FILE_NAME, the layout restoreVault needs. Not
 #   bw's zip export: bw 2026.10.1 (at least) names attachment folders after items rather than their ids, and changes
-#   the file names. Attachments of items in organizations are not exported. Warns if some could not be downloaded.
+#   the file names. Items in organizations or in the trash, and their attachments, are not exported (bw export leaves
+#   them out), but are counted. Fails if an attachment cannot be downloaded, so that no backup is made without it.
 #   Uses the items vaultExportSizeMb listed, if it was called since the last export, rather than listing them again.
 #
 # · USAGE
 #
-#   exportVault [-p FUNCTION] dir itemsCountRef attachmentsCountRef
+#   exportVault [-p FUNCTION] dir itemsCountRef attachmentsCountRef organizationCountRef trashedCountRef
 #
 #   -p FUNCTION                   Instead of a spinner, call FUNCTION with each step, and how far it has got, e.g.
 #                                 "downloading attachments 3 of 12" (as the bitwarden source passes sourceProgress,
@@ -190,6 +191,8 @@ vaultExportSizeMb() {
 #   dir (dir)                     The directory.
 #   itemsCountRef (intRef)        Set to the number of items exported.
 #   attachmentsCountRef (intRef)  Set to the number of attachments exported.
+#   organizationCountRef (intRef) Set to the number of items left out because they are in organizations.
+#   trashedCountRef (intRef)      Set to the number of items left out because they are in the trash.
 
 exportVault() {
     local _vaultProgress='' # seen by the helpers below that show progress
@@ -197,7 +200,9 @@ exportVault() {
     local dir="$1"
     local -n _evItemsRef=$2
     local -n _evAttachmentsRef=$3
-    local _evItems _evSpinnerId _evExpected _evCount=0 # prefixed: plain names could shadow the caller's vars
+    local -n _evOrganizationRef=$4
+    local -n _evTrashedRef=$5
+    local _evItems _evTrash _evSpinnerId _evExpected _evCount=0 # prefixed: plain names could shadow the caller's vars
     if [[ -n ${_vaultListedItems} ]]; then # from vaultExportSizeMb, just before: bw export reads the vault itself
         _evItems="${_vaultListedItems}"
         _vaultListedItems=''
@@ -209,17 +214,21 @@ exportVault() {
     mkdir -p "${dir}/${_vaultAttachmentsDirName}" || fail
     downloadVaultAttachments _evItems "${dir}/${_vaultAttachmentsDirName}" _evCount
     _vaultSpinnerDone _evSpinnerId "${_vaultDoneCheck}"
-    _evExpected="${ jq '[.[] | select(.organizationId == null and .deletedDate == null) | .attachments[]?] | length' <<< "${_evItems}"; }"
-    (( _evCount < _evExpected )) && warn "Only ${_evCount} of ${_evExpected} attachments were exported."
+    _evExpected="${ printf '%s' "${_evItems}" |
+        jq '[.[] | select(.organizationId == null and .deletedDate == null) | .attachments[]?] | length'; }" || fail
+    (( _evCount == _evExpected )) || fail "only ${_evCount} of ${_evExpected} attachments were exported"
+    _evTrash="$(bw list items --trash)" || fail "could not list the items in the vault's trash" # lint-ok (as above)
+    _evTrashedRef="${ printf '%s' "${_evTrash}" | jq 'length'; }" || fail
+    _evOrganizationRef="${ printf '%s' "${_evItems}" |
+        jq '[.[] | select(.organizationId != null and .deletedDate == null)] | length'; }" || fail
     _evItemsRef="${ jq '.items // [] | length' "${dir}/${_vaultFileName}"; }"
     _evAttachmentsRef=${_evCount}
 }
 
 # ◇ Download the attachments of vault items into a directory, as DIR/ITEM_ID/FILE_NAME: the layout that restore
 #   expects, with the original file names. Only items that 'bw export' includes are downloaded: those not in an
-#   organization or in the trash. An attachment that cannot be downloaded is skipped and not counted, so that a count
-#   lower than expected can be warned about. A second attachment with the same name in an item gets a _2 (_3, ...)
-#   suffix before its extension. The vault must be unlocked. Given exportVault's -p, shows how many it has downloaded.
+#   organization or in the trash. Tries each up to 3 times, and fails if it still cannot be downloaded. A second
+#   attachment with the same name in an item gets a _2 (_3, ...) suffix before its extension. The vault must be unlocked. Given exportVault's -p, shows how many it has downloaded.
 #
 # · ARGS
 #
@@ -231,7 +240,7 @@ downloadVaultAttachments() {
     local -n itemsStrRef=$1
     local dir="$2"
     local -n countRef=$3
-    local itemId attachmentId fileName itemDir file ids n=0
+    local itemId attachmentId fileName itemDir file ids error try n=0
     countRef=0
 
     # Ids are safe to read as tab separated values, but file names could hold tabs or newlines, so get each separately
@@ -248,12 +257,15 @@ downloadVaultAttachments() {
         itemDir="${dir}/${itemId}"
         ensureDir "${itemDir}"
         _vaultUniqueAttachmentPath "${itemDir}" "${fileName//\//_}" file
-        if bw get attachment "${attachmentId}" --itemid "${itemId}" --output "${file}" < /dev/null > /dev/null 2>&1 && [[ -f ${file} ]]; then
-            (( countRef++ ))
-        else
-            debug "could not download attachment ${attachmentId} of item ${itemId}"
+        for (( try = 1; ; try++ )); do
+            error="${ bw get attachment "${attachmentId}" --itemid "${itemId}" --output "${file}" < /dev/null 2>&1 > /dev/null; }" &&
+                [[ -f ${file} ]] && break
+            debug "could not download attachment ${attachmentId} of item ${itemId} (try ${try}): ${error}"
             rm -f "${file}"
-        fi
+            (( try < 3 )) || _vaultAttachmentFailed itemsStrRef "${itemId}" "${fileName}" "${error}"
+            sleep 2
+        done
+        (( countRef++ ))
     done
 }
 
@@ -472,6 +484,17 @@ _vaultReleaseDaysAgo() {
     fi
     nowEpoch=${ date -u '+%s'; }
     daysRef=$(( (nowEpoch - releaseEpoch) / 86400 ))
+}
+
+# Fails, saying which attachment could not be downloaded, and why. Args: itemsStrRef itemId fileName error
+
+_vaultAttachmentFailed() {
+    local -n _vafItemsRef=$1
+    local itemId="$2" fileName="$3" error="$4" itemName
+    itemName="${ printf '%s' "${_vafItemsRef}" | jq -r --arg id "${itemId}" '.[] | select(.id == $id) | .name'; }"
+    fail "could not download the attachment" bold literal "${fileName}" error "of the item" bold literal "${itemName}" \
+        error "after 3 tries, so no backup was made${error:+: ${error}}." nl \
+        "If it cannot be downloaded in Bitwarden's web vault either, delete it there, then back up again."
 }
 
 # Sets the named var to the path for an attachment file in an item's directory: DIR/NAME, or if that exists

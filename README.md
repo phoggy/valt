@@ -135,7 +135,7 @@ valt restore backup-TIMESTAMP.valt # restore every source in it
 
 ### Bitwarden
 
-The `bitwarden` source exports your vault, attachments included, with the
+The `bitwarden` source exports your own vault, attachments included, with the
 [Bitwarden CLI](https://bitwarden.com/help/cli/) (`bw`), and restores it into an empty vault. (It was
 [wardn](https://github.com/phoggy/wardn)'s, which is now part of valt: backups made with wardn restore with `valt restore`.)
 
@@ -144,6 +144,10 @@ The `bitwarden` source exports your vault, attachments included, with the
 - **The server** is asked for once, as a setting: choose Bitwarden's US cloud (`https://vault.bitwarden.com`), its EU
   cloud (`https://vault.bitwarden.eu`), or type your own server's address.
   A backup records it, and a restore uses it: set `VALT_BITWARDEN_SERVER` to restore to another.
+- **What is left out:** Bitwarden's export has only your own vault, so items shared through an organization (e.g. a
+  family plan), and those in the trash, are not backed up. The backup's summary says how many there are.
+- **Attachments** are all backed up, or there is no backup: if one still cannot be downloaded after a few tries, the
+  backup stops, and says which.
 - **Logging in** asks for your credentials, which are never stored. With a
   [personal API key](https://bitwarden.com/help/personal-api-key/), only your master password is asked for. Set it in
   your environment, with your account's email address, which the key does not include:

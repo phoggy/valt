@@ -76,12 +76,17 @@ sourceBitwardenSize() {
 #   dir (dir)  Where to put its data.
 
 sourceBitwardenCollect() {
-    local dir="$1" items attachments
-    exportVault -p sourceProgress "${dir}" items attachments # valt shows the spinner
+    local dir="$1" items attachments organizationItems trashedItems
+    exportVault -p sourceProgress "${dir}" items attachments organizationItems trashedItems # valt shows the spinner
     sourceEntry -n items "${items}"
     sourceEntry -n attachments "${attachments}"
     sourceEntry server "${ _bitwardenServer backup; }"
-    sourceSummary "${ plural "${items}" item; }, ${ plural "${attachments}" attachment; }"
+    local summary; summary="${ plural "${items}" item; }, ${ plural "${attachments}" attachment; }"
+    local -a omitted=()
+    (( organizationItems )) && omitted+=("${ plural "${organizationItems}" item; } in organizations")
+    (( trashedItems )) && omitted+=("${ plural "${trashedItems}" item; } in the trash")
+    (( ${#omitted[@]} )) && summary+=" (not backed up: ${omitted[0]}${omitted[1]:+, ${omitted[1]}})"
+    sourceSummary "${summary}"
 }
 
 # ◇ The bitwarden source's Restore hook: imports the vault's items and folders, and uploads its attachments, showing
