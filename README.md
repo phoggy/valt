@@ -405,7 +405,7 @@ valt keeps unencrypted data, such as the files going into an archive, the data a
 passphrase, only in RAM-backed temporary storage, so that nothing it deletes can be recovered from the disk:
 
 - **Linux:** `/dev/shm` is used automatically: nothing to configure.
-- **macOS 10.15+:** a RAM disk is created each time one is needed, which takes a second or two. To skip that, set up a
+- **macOS 10.15+:** a RAM disk is created each time one is needed, which takes about half a second. To skip that, set up a
   tmpfs mount once, with `rayvn-tmp` (installed with valt):
 
 ```bash
