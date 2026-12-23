@@ -21,6 +21,7 @@ main() {
     testPaperUsesTemplate
     testPaperUsesStyle
     testPaperDocumentData
+    testPaperPathWithSpace
     testTypstVersionCheck
     testPaperIncompleteKeyInfo
     testRemindUsesKeysOwnInfo
@@ -206,6 +207,15 @@ testPaperUsesStyle() {
     output="${ valt paper -k "${completedInfoFile}" -c "${style}" "${key}" 2>&1; }"
     assertEqual 0 $? "a valid style must succeed: ${output}"
     assertFile "${ _paperKeyFile "${key}"; }"
+}
+
+testPaperPathWithSpace() {
+    local dir="${testDir}/My Keys"
+    mkdir "${dir}" || fail
+    cp "${keyFile}" "${dir}/test.key" || fail
+    local output; output="${ valt paper -k "${completedInfoFile}" "${dir}/test.key" 2>&1; }"
+    assertEqual 0 $? "paper must succeed for a key in a directory with a space in its name: ${output}"
+    assertFile "${dir}/test-key.pdf"
 }
 
 # typst 0.15 or later is required, for the variable fonts.

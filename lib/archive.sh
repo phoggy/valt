@@ -265,9 +265,9 @@ newSecureArchive() {
 
     # Create the archive files
 
-    _tarCreate 1 -C "${workDir}" "${_archiveFiles[@]}" > ${archiveFile} || fail
+    _tarCreate 1 -C "${workDir}" "${_archiveFiles[@]}" > "${archiveFile}" || fail
     if (( createPublic )); then
-        _tarCreate 1 -C "${workDir}" "${_archivePubFiles[@]}" > ${archivePubFile} || fail
+        _tarCreate 1 -C "${workDir}" "${_archivePubFiles[@]}" > "${archivePubFile}" || fail
     fi
 
     # Finally, return the archive file name via stdout

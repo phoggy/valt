@@ -286,9 +286,9 @@ verifyValtKeys() {
 #   keyFile (string)  Path to a valt .pub or .key file.
 
 keyType() {
-    local keyFile="$1" _decl mayBeKey=0
+    local keyFile="$1" line mayBeKey=0
     assertFile "$1"
-    while read line; do
+    while read -r line; do
         if (( ${#line} )); then # Ignore blank lines
             if [[ ${line} == "${_ageEncryptedBegin}" || ${line} == "${_agePemBegin}" ]]; then
                 mayBeKey=1 # This could be any encrypted file, so at least check the next line
@@ -306,7 +306,7 @@ keyType() {
                 fail "not a valt key file:" path "${keyFile}"
             fi
         fi
-    done < <( cat ${keyFile} )
+    done < "${keyFile}"
 }
 
 # ◇ Extracts the public encryption key from a valt key file and writes it to standard output.

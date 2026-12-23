@@ -35,6 +35,7 @@ main() {
     testNoMacMetadata
     testNoPublicCompanion
     testCustomOutputDir
+    testSpacesInNameAndOutputDir
 
     # Extract
     testExtractSecureArchive
@@ -394,6 +395,17 @@ testCustomOutputDir() {
         -n outdir-test -o "${outputDir}"; }"
     assertContains "${outputDir}" "${file}"
     assertFile "${file}"
+}
+
+testSpacesInNameAndOutputDir() {
+    local outputDir; outputDir="${ makeTempDir; }/My Backups"
+    mkdir "${outputDir}" || fail
+    local file; file="${ newSecureArchive -C "${testInputDir}" file1.txt -i "${keyFile}" -R "${pubFile}" -n 'tax 2026' \
+        -o "${outputDir}"; }" || fail "a space in the name or output directory must work"
+    assertContains "${outputDir}/tax 2026-" "${file}"
+    assertFile "${file}"
+    assertFile "${file}.pub"
+    assertTrue "the archive must verify" verifySecureArchive "${file}" -i "${keyFile}"
 }
 
 # ─── Extract ─────────────────────────────────────────────────────────────────

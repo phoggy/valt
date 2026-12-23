@@ -69,6 +69,12 @@ testKeyType() {
     assertEqual 'pub' "${t}"
     t="${ keyType "${keyFile}"; }"
     assertEqual 'key' "${t}"
+
+    local dir="${testKeyDir}/USB DISK"
+    mkdir "${dir}" || fail
+    cp "${keyFile}" "${dir}/alex.key" && cp "${pubFile}" "${dir}/alex.pub" || fail
+    assertEqual 'key' "${ keyType "${dir}/alex.key"; }" "a space in the path must not matter"
+    assertEqual 'pub' "${ keyType "${dir}/alex.pub"; }" "a space in the path must not matter"
 }
 
 testRecipientFromPub() {

@@ -490,7 +490,7 @@ _newPaperKey() {
     local ownerPW; ownerPW="${ phraze; }"
     local userPW=''
 
-    qpdf ${outputFile} \
+    qpdf "${outputFile}" \
       --encrypt "${userPW}" "${ownerPW}" 256 --modify=none -- \
       --replace-input  || fail
 }
