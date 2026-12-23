@@ -248,15 +248,19 @@ _askAboutPaperKey() {
         _askPaperKeyQuestion "${pdfFile}" new "${reminder}" || return 0
         _writePaperKeyState "${pdfFile}" printed 0
         state=printed
+        echo
     fi
     if [[ ${state} == printed ]]; then
-        reminder="Have you written your passphrase on the last page of the copies, or added notes saying where to find it?"
+        echo "Write your passphrase, or where to find it, on the last page of each copy."
+        reminder="Have you noted your passphrase?"
         _askPaperKeyQuestion "${pdfFile}" printed "${reminder}" || return 0
         _writePaperKeyState "${pdfFile}" noted 0
         state=noted
+        echo
     fi
     if [[ ${state} == noted ]]; then
-        reminder="Have you stored your paper key copies somewhere secure, e.g. a safe deposit box, fire safe and/or with people you trust?"
+        echo "Keep the copies in a safe deposit box, a safe or with people you trust."
+        reminder="Are your copies stored somewhere secure?"
         _askPaperKeyQuestion "${pdfFile}" noted "${reminder}" || return 0
         _writePaperKeyState "${pdfFile}" stored 0
         show nl "Great. Your paper keys are now ready if ever needed."
@@ -284,7 +288,8 @@ _askAboutKeyBackup() {
     require 'rayvn/prompt'
     local path; path="${ tildePath "${keyFile}"; }"
     showHeader -u 5 "Key Backup Reminder 📅" "${ show "File" path "${path}"; }"
-    local reminder="Have you backed up your private key file, e.g. in a password manager, on a USB drive or in cloud storage?"
+    echo "Keep a copy in e.g. a password manager, on a USB drive or in cloud storage."
+    local reminder="Have you backed up your key file?"
     _askPaperKeyQuestion "${keyFile}" "${state}" "${reminder}" \
         "OK, no more questions about backing up this key. Replacing it will ask again." || return 0
     _writePaperKeyState "${keyFile}" backedUp 0
@@ -294,7 +299,7 @@ _askAboutKeyBackup() {
 # Asks a yes / remind me / stop asking question about the paper key (or, for its backup, the key file), in its current
 # state. Succeeds on yes; otherwise records the reminder date (asking for the number of days) or that the user stopped
 # the questions, saying so (with the optional fourth arg, if stopped), and fails. No answer (a timeout, or ESC) means
-# remind tomorrow.
+# remind tomorrow. Keep the question short, so that with its hint it fits on a line: show any advice above it.
 
 _askPaperKeyQuestion() {
     local pdfFile="$1" state="$2" question="$3"
@@ -341,7 +346,7 @@ _askReminderDays() {
     local -n _ardDaysRef=$1
     local input
     while true; do
-        request "Remind you in how many days? (default 7, enter 0 for the next time)" input false || { _ardDaysRef=1; return 0; }
+        request "In how many days? (default 7, 0 for the next time)" input false || { _ardDaysRef=1; return 0; }
         [[ -z ${input} ]] && input=7
         if [[ ${input} =~ ^[0-9]+$ ]]; then
             _ardDaysRef=$(( 10#${input} )) # 10#: so that e.g. 07 is not read as octal
