@@ -20,6 +20,7 @@ main() {
     testDecryptExtractsArchive
     testDecryptArchiveKeepsExistingFiles
     testDecryptShowsIncludedNotes
+    testPassphraseAskedWhenRedirected
 
     return 0
 }
@@ -208,6 +209,35 @@ testDecryptShowsIncludedNotes() {
     assertContains 'The archive includes these files' "${output}"
     assertContains 'tokens.age' "${output}"
     assertContains 'Import these tokens in the app.' "${output}"
+}
+
+# The key's passphrase is asked for at the terminal when the output, or the input, is redirected, and is not shown
+
+testPassphraseAskedWhenRedirected() {
+    command -v expect > /dev/null || { echo "expect is not installed: skipped"; return 0; }
+    local dir; dir="${ makeTempDir; }"
+    local phrase='valt-test-passphrase-12345' pubKey privateKey
+    ( rayvnTest_ValtKeyPassphrase="${phrase}"; skipKeyPassphraseAdvice=1; newValtKeys 'ask' "${dir}" pubKey privateKey ) \
+        > /dev/null 2>&1 || fail "could not make a key"
+    echo 'some plaintext' > "${dir}/plain.txt"
+    encrypt "${dir}/plain.txt" -R "${dir}/ask.pub" -o "${dir}/plain.age" || fail
+    echo 'not the passphrase' > "${dir}/list"
+    # lint-skip-start (an expect script)
+    cat > "${dir}/ask.exp" << 'EOF'
+set timeout 30
+lassign $argv dir phrase
+cd $dir
+spawn -noecho env -u rayvnTest_NonInteractive -u rayvnTest_ValtKeyPassphrase bash -c "stty rows 40 cols 120; valt decrypt plain.age -i ask.key -o - < list > out"
+expect {
+    -ex "\033\[6n" { send "\033\[10;1R"; sleep 0.5; send "$phrase\r"; exp_continue }
+    eof
+}
+EOF
+    # lint-skip-end
+    local output; output="${ expect "${dir}/ask.exp" "${dir}" "${phrase}" 2>&1; }"
+    assertEqual 'some plaintext' "${ cat "${dir}/out"; }" "${output}"
+    assertContains 'Enter passphrase for' "${ stripAnsi "${output}"; }"
+    [[ ${output} != *"${phrase}"* ]] || fail "the passphrase typed must not be shown: ${output}"
 }
 
 source rayvn.up 'rayvn/test' 'valt/keys' 'valt/archive'

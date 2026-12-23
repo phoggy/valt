@@ -69,9 +69,9 @@ readConfirmedPassword() {
     local _timeout="${5:-}"
     local _confirmPrompt; _confirmPrompt="${ padString "Confirm" ${#_rcpPrompt} before; }"
     readPassword "${_rcpPrompt}" _p1 "${_testUseCase}" "${_testThreatLevel}" "${_timeout}" || return 1
-    [[ ${_p1} == '' ]] && fail "cancelled" > ${terminal}
+    [[ ${_p1} == '' ]] && fail "cancelled"
     readPassword "${_confirmPrompt}" _p2 '' '' "${_timeout}" || fail
-    [[ ${_p1} == "${_p2}" ]] || fail "entries do not match" > ${terminal}
+    [[ ${_p1} == "${_p2}" ]] || fail "entries do not match"
     _resultVarRef="${_p1}"
 }
 
@@ -101,63 +101,7 @@ readConfirmedPassword() {
 #   1  password is unsafe: too weak, or found in a known breach
 
 readPassword() {
-    local _result _count=0 _mask _key
-    # Not named _prompt: rayvn/prompt assigns that name (unscoped), which would replace ours through dynamic scoping
-
-    local _rpPrompt; _rpPrompt="${ show bold "$1: "; }"
-    local -n _resultVarRef="$2"
-    local _testUseCase="${3:-}"
-    local _testThreatLevel="${4:-}"
-    local _timeout="${5:-}"
-    local -i _cancelled=0
-    local -i _visible=1
-    local -i _show=1
-    local _resultCode=0
-    _resultVarRef=''
-    (( skipReadPasswordStrength )) && _testUseCase=''
-    [[ -v passwordVisibility ]] || declare -gx passwordVisibility='none'
-
-    case ${passwordVisibility} in
-        none) _visible=0; _show=0; _rpPrompt="$1" ;;
-        hide) _show=0 ;;
-        show) _show=1 ;;
-        *) fail "unknown visibility mode: ${passwordVisibility}"
-    esac
-
-    if (( ! _visible )); then
-        secureRequest "${_rpPrompt}" _result true "${_timeout}" < "${terminal}" || return $?
-        [[ -z ${_testUseCase} ]] && cursorUpToColumn 1 $(( _promptCol + ${#_promptPlainHint} + 3 ))  # back to the prompt line
-    else
-        _readPassword
-        [[ -n ${_testUseCase} ]] && echo > ${terminal} # end the prompt line, so the report starts below it
-    fi
-    [[ ${_result} == '' ]] && _cancelled=1
-
-    # Check result if requested and not canceled
-
-    if (( ! _cancelled )) && [[ -n ${_testUseCase} ]]; then
-        local -a _strengthReport=()
-        local _strengthScore
-        passwordStrength _result "${_testUseCase}" "${_testThreatLevel}" _strengthScore _strengthReport; _resultCode=$?
-        # Show the summary after the prompt on its line if it fits, otherwise on the next line, indented. Write to the
-        # terminal like the prompt itself, never stdout: callers may redirect stdout (e.g. to a key file)
-
-        _showStrengthSummary "${_strengthReport[0]}"
-        if (( _resultCode == 1 )); then
-            local _line
-            for _line in "${_strengthReport[@]:1}"; do
-                echo "${_line:+    }${_line}" > ${terminal}
-            done
-        fi
-        (( _resultCode == 2 )) && _resultCode=0 # strong enough; the summary warns that breaches were not checked
-    else
-        echo > ${terminal} # complete the line
-    fi
-
-    # Return the result if not canceled and either unchecked or safe to use
-
-    (( _resultCode == 0 )) && _resultVarRef="${_result}"
-    return ${_resultCode}
+    withTerminal _readPasswordAtTerminal "$@" # even when output is redirected, e.g. 'valt decrypt FILE -o - > out'
 }
 
 # ◇ Evaluates password strength and breach status, populating a formatted report array: element 0 is a summary, and
@@ -278,6 +222,68 @@ _init_valt_password() {
     require 'rayvn/prompt' 'valt/pwned'
 }
 
+# As readPassword, with the terminal functions, and ttyFd, using the terminal.
+
+_readPasswordAtTerminal() {
+    local _result _count=0 _mask _key
+    # Not named _prompt: rayvn/prompt assigns that name (unscoped), which would replace ours through dynamic scoping
+
+    local _rpPrompt; _rpPrompt="${ show bold "$1: "; }"
+    local -n _resultVarRef="$2"
+    local _testUseCase="${3:-}"
+    local _testThreatLevel="${4:-}"
+    local _timeout="${5:-}"
+    local -i _cancelled=0
+    local -i _visible=1
+    local -i _show=1
+    local _resultCode=0
+    _resultVarRef=''
+    (( skipReadPasswordStrength )) && _testUseCase=''
+    [[ -v passwordVisibility ]] || declare -gx passwordVisibility='none'
+
+    case ${passwordVisibility} in
+        none) _visible=0; _show=0; _rpPrompt="$1" ;;
+        hide) _show=0 ;;
+        show) _show=1 ;;
+        *) fail "unknown visibility mode: ${passwordVisibility}"
+    esac
+
+    if (( ! _visible )); then
+        secureRequest "${_rpPrompt}" _result true "${_timeout}" || return $?
+        [[ -z ${_testUseCase} ]] && cursorUpToColumn 1 $(( _promptCol + ${#_promptPlainHint} + 3 ))  # back to the prompt line
+    else
+        _readPassword
+        [[ -n ${_testUseCase} ]] && echo >&${ttyFd} # end the prompt line, so the report starts below it
+    fi
+    [[ ${_result} == '' ]] && _cancelled=1
+
+    # Check result if requested and not canceled
+
+    if (( ! _cancelled )) && [[ -n ${_testUseCase} ]]; then
+        local -a _strengthReport=()
+        local _strengthScore
+        passwordStrength _result "${_testUseCase}" "${_testThreatLevel}" _strengthScore _strengthReport; _resultCode=$?
+        # Show the summary after the prompt on its line if it fits, otherwise on the next line, indented. Write to the
+        # terminal like the prompt itself, never stdout: callers may redirect stdout (e.g. to a key file)
+
+        _showStrengthSummary "${_strengthReport[0]}"
+        if (( _resultCode == 1 )); then
+            local _line
+            for _line in "${_strengthReport[@]:1}"; do
+                echo "${_line:+    }${_line}" >&${ttyFd}
+            done
+        fi
+        (( _resultCode == 2 )) && _resultCode=0 # strong enough; the summary warns that breaches were not checked
+    else
+        echo >&${ttyFd} # complete the line
+    fi
+
+    # Return the result if not canceled and either unchecked or safe to use
+
+    (( _resultCode == 0 )) && _resultVarRef="${_result}"
+    return ${_resultCode}
+}
+
 # Show a strength summary on the line of the hidden prompt just entered, after its '[hidden]' hint, if it fits;
 # otherwise on the next line, indented. Uses readPassword's _visible and the position rayvn/prompt recorded for the
 # hint (_promptCol, _promptPlainHint); on success the prompt leaves the cursor at the start of the next line.
@@ -292,18 +298,18 @@ _showStrengthSummary() {
         debug "strength summary: promptCol=${_promptCol} hint=${_promptPlainHint} summaryCol=${summaryCol} cols=${cols} length=${#visibleSummary}"
         if (( cols > 0 && summaryCol + 3 + ${#visibleSummary} <= cols )); then
             cursorUpToColumn 1 ${summaryCol}
-            echo "⮕  ${summary}" > ${terminal}
+            echo "⮕  ${summary}" >&${ttyFd}
             return 0
         fi
     fi
-    echo "    ⮕  ${summary}" > ${terminal}
+    echo "    ⮕  ${summary}" >&${ttyFd}
 }
 
 _readPassword() {
-    echo -n "${_rpPrompt}" > ${terminal}
+    echo -n "${_rpPrompt}" >&${ttyFd}
     while :; do
-        (( _visible )) && echo -n "${_mask}" > ${terminal}
-        IFS= read -s -n 1 -t ${_timeout:-30} _key < ${terminal}
+        (( _visible )) && echo -n "${_mask}" >&${ttyFd}
+        IFS= read -s -n 1 -t ${_timeout:-30} _key <&${ttyFd}
 
         if (( $? >= 128  )); then                # timeout
             _cancelled=true
@@ -331,7 +337,7 @@ _readPassword() {
     # Mask password if we did not do so above
 
     if (( _show )); then
-        repeat $'\b' ${_count} > ${terminal}
-        repeat '*' ${_count}  > ${terminal}
+        repeat $'\b' ${_count} >&${ttyFd}
+        repeat '*' ${_count}  >&${ttyFd}
     fi
 }
