@@ -25,6 +25,7 @@ main() {
     testPrivateReadmeStructure
     testPrivateReadmeNoNotes
     testPrivateReadmeWithNotes
+    testReadmeKeepsSpecialCharacters
 
     # Options
     testForceOverwrite
@@ -303,6 +304,21 @@ testPrivateReadmeWithNotes() {
     tar xJf "${innerDir}/decrypted.tar.xz" -C "${innerDir}" || fail
     assertInFile '▋ Notes' "${innerDir}/${_archiveReadMeName}"
     assertInFile 'private note here' "${innerDir}/${_archiveReadMeName}"
+}
+
+# An '&' or a backslash in the notes or the archive's name is kept (unquoted, bash would replace an '&' in the
+# replacement of ${var//pattern/replacement} with what was matched, and drop a backslash)
+
+testReadmeKeepsSpecialCharacters() {
+    local outputDir; outputDir="${ makeTempDir; }"
+    local file; file="${ newSecureArchive -C "${testInputDir}" file1.txt -i "${keyFile}" -R "${pubFile}" -n 'R&D' \
+        -o "${outputDir}" -u 'Deeds & wills: AT&T folder, C:\Users\alex'; }"
+    local extractDir; extractDir="${ makeTempDir; }"
+    tar xJf "${file}" -C "${extractDir}" || fail
+    local readme; readFile "${extractDir}/${_archiveReadMeName}" readme
+    assertContains 'Deeds & wills: AT&T folder, C:\Users\alex' "${readme}"
+    assertContains "decrypt ${ baseName "${file}"; } -i <private-key-file>" "${readme}"
+    [[ ${readme} != *'${'* ]] || fail "no placeholder may be left in the README"
 }
 
 # ─── Options ─────────────────────────────────────────────────────────────────

@@ -719,10 +719,10 @@ _renderArchiveReadMe() {
     while [[ ${template} =~ \$\{([A-Z_]+):([0-9]+)\} ]]; do
         match="${BASH_REMATCH[0]}"
         printf -v padded "%-${BASH_REMATCH[2]}s" "${values[${BASH_REMATCH[1]}]}"
-        template="${template//"${match}"/${padded}}"
+        template="${template//"${match}"/"${padded}"}"
     done
     for key in "${!values[@]}"; do
-        template="${template//\$\{${key}\}/${values[${key}]}}"
+        template="${template//\$\{${key}\}/"${values[${key}]}"}" # quoted, so that an & is kept
     done
 
     printf '%s\n' "${template}" > "${outputFile}"

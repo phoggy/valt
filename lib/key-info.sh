@@ -51,17 +51,20 @@ newKeyInfoPage() {
     local _nkipPageFile="${dir}/key-info.html" # prefixed: a caller may name its var pageFile
     local html; readFile "${_keyInfoPageFile}" html || fail
     local json; json="${ _pageKeyInfoJson "${keyInfoFile}"; }" || fail
-    json="${json//<\//<\\/}" # so that a value cannot end the script element
-    html="${html/'<script id="key-info-data" type="application/json">{}</script>'/<script id=\"key-info-data\" type=\"application/json\">${json}</script>}"
+    local lessThan='\u003c' # so that a value cannot end the script element, or start a comment in it
+    json="${json//</"${lessThan}"}"
+    local jsonScript="<script id=\"key-info-data\" type=\"application/json\">${json}</script>"
+    html="${html/'<script id="key-info-data" type="application/json">{}</script>'/"${jsonScript}"}"
 
     local id encryptionKey macKey
     id="${ printf '%06d' $(( 16#${ _randomHex 4; } % 1000000 )); }" || fail
     encryptionKey="${ _randomHex 32; }" || fail
     macKey="${ _randomHex 32; }" || fail
-    local keysJson="{\"id\":\"${id}\",\"encryptionKey\":\"${encryptionKey}\",\"macKey\":\"${macKey}\",\"started\":${EPOCHSECONDS},\"expires\":${expires}}" # (a literal } would end the substitution)
+    local keysJson="{\"id\":\"${id}\",\"encryptionKey\":\"${encryptionKey}\",\"macKey\":\"${macKey}\",\"started\":${EPOCHSECONDS},\"expires\":${expires}}"
+    local keysScript="<script id=\"key-info-keys\" type=\"application/json\">${keysJson}</script>"
     _copyGuide "${dir}/guide.html" # linked to
     html="${html//GUIDE_URL/guide.html}"
-    html="${html/'<script id="key-info-keys" type="application/json">{}</script>'/<script id=\"key-info-keys\" type=\"application/json\">${keysJson}</script>}"
+    html="${html/'<script id="key-info-keys" type="application/json">{}</script>'/"${keysScript}"}"
 
     local fontsPlaceholder='<style id="key-info-fonts"></style>'
     {

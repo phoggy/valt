@@ -9,6 +9,7 @@ main() {
     testPageHasCurrentValues
     testPageForMissingFileIsEmpty
     testPageCannotEndItsScript
+    testPageKeepsSpecialCharacters
     testProblems
     testMigrateLegacyKeyInfo
     testMigrateLeavesOutSamples
@@ -190,6 +191,18 @@ testPageCannotEndItsScript() {
     assertEqual 4 "${ grep -c '^@font-face .*;base64,[A-Za-z0-9+/=]*) format(' "${page}"; }" \
         "the page must embed the paper key's fonts"
     assertEqual '</script><script>alert(1)</script>' "${ pageData "${page}" | jq -r '.author'; }"
+}
+
+# Unquoted, bash would replace an '&' in the replacement of ${var/pattern/replacement} with what was matched, and drop
+# backslashes, leaving JSON that the page cannot parse
+
+testPageKeepsSpecialCharacters() {
+    local page keys info="${testDir}/special.json"
+    local author='Pat & Sam </script> \1' note='AT&T papers: C:\\Backups\new & "quoted"'
+    jq -n --arg author "${author}" --arg note "${note}" '{author: $author, notes: [$note]}' > "${info}" || fail
+    newKeyInfoPage "${info}" "${testDir}" page keys $(( EPOCHSECONDS + 3600 ))
+    assertEqual "${author}" "${ pageData "${page}" | jq -r '.author'; }"
+    assertEqual "${note}" "${ pageData "${page}" | jq -r '.notes[0]'; }"
 }
 
 testProblems() {
