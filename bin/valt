@@ -231,7 +231,7 @@ declare -gA cliSpec=(
     #   FILE        The encrypted file (.age) or secure archive (.valt).
     #   --identity  The private key file (default: the default key; see 'valt default-key').
     #   --output    For a file, the output file ('-' for standard output; default: FILE without .age). For an archive, the existing directory to extract into (default: the current directory).
-    #   --force     Overwrite an existing output file.
+    #   --force     Overwrite an existing output file or, for an archive, files that already exist in the directory.
     #   --extract   For an archive made by another program that says how to restore it, extract its files instead of restoring it.
     #
     # If a signature file (FILE.minisig2, or FILE.minisig from a key made by valt 0.5 or earlier) is
@@ -318,8 +318,9 @@ declare -gA cliSpec=(
     #   ARCHIVE       The secure archive (.valt).
     #   --identity    Your private key file (default: the default key; see 'valt default-key').
     #   --output-dir  The existing directory to extract into (default: the current directory).
+    #   --force       Overwrite files that already exist in the directory.
     #   --extract     For an archive made by another program that says how to restore it, extract its files instead of restoring it.
-    ['archive extract']='archiveExtract(file --identity|-i:file --output-dir|-o:dir --extract --help|-h)'
+    ['archive extract']='archiveExtract(file --identity|-i:file --output-dir|-o:dir --force|-f --extract --help|-h)'
 
     # Generate random passphrases. Passphrases are made of words chosen at random from a list of
     # 17,576, so they are much easier to remember than random passwords of similar strength. Use
@@ -551,11 +552,13 @@ parseArchiveExtractArgs() {
         case "$1" in
             --extract) _opts+=(['extract']="1"); shift ;;
             --extract=*) fail "--extract does not accept a value" ;;
+            --force | -f) _opts+=(['force']="1"); shift ;;
+            --force=*) fail "--force does not accept a value" ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
+            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--output-dir|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
             --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
-            --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
+            --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--output-dir|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
             --output-dir=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output-dir"; assertDirectory "${_value}"; _opts+=(['output-dir']="${_value}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
@@ -573,13 +576,14 @@ archiveExtractCmdUsage() {
     echo
     show bold "Verify and extract a secure archive (.valt). Same as 'valt decrypt ARCHIVE'."
     echo
-    show "Usage:" bold blue "valt archive extract" "ARCHIVE [--extract] [-i IDENTITY] [-o OUTPUT-DIR]"
+    show "Usage:" bold blue "valt archive extract" "ARCHIVE [--extract] [-f] [-i IDENTITY] [-o OUTPUT-DIR]"
     echo
     showOption "ARCHIVE" "The secure archive (.valt)." 33
     showOption "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 33
     showOption "" "default-key')." 33
     showOption "-o, --output-dir OUTPUT-DIR" "The existing directory to extract into (default: the current" 33
     showOption "" "directory)." 33
+    showOption "-f, --force" "Overwrite files that already exist in the directory." 33
     showOption "--extract" "For an archive made by another program that says how to restore it," 33
     showOption "" "extract its files instead of restoring it." 33
     showOption "-h, --help" "Print this help message." 33
@@ -777,7 +781,8 @@ decryptCmdUsage() {
     showOption "-o, --output OUTPUT" "For a file, the output file ('-' for standard output; default: FILE" 29
     showOption "" "without .age). For an archive, the existing directory to extract into" 29
     showOption "" "(default: the current directory)." 29
-    showOption "-f, --force" "Overwrite an existing output file." 29
+    showOption "-f, --force" "Overwrite an existing output file or, for an archive, files that" 29
+    showOption "" "already exist in the directory." 29
     showOption "--extract" "For an archive made by another program that says how to restore it," 29
     showOption "" "extract its files instead of restoring it." 29
     showOption "-h, --help" "Print this help message." 29
@@ -1718,7 +1723,7 @@ decryptCmd() {
     assertFile "${keyFile}" "private key file"
 
     if [[ ${file} == *.valt ]]; then
-        extractArchive "${file}" "${keyFile}" "${_opts['output']:-${PWD}}"
+        extractArchive "${file}" "${keyFile}" "${_opts['output']:-${PWD}}" ${_opts['force']}
     else
         decryptFile "${file}" "${keyFile}"
     fi
@@ -1823,7 +1828,7 @@ archiveExtractCmd() {
     setupIfNeeded
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
-    extractArchive "${_args[0]}" "${keyFile}" "${_opts['output-dir']:-${PWD}}"
+    extractArchive "${_args[0]}" "${keyFile}" "${_opts['output-dir']:-${PWD}}" ${_opts['force']}
 }
 
 backupCmd() {
@@ -2440,14 +2445,17 @@ verifySignatureIfPresent() {
     fi
 }
 
-# Verifies and extracts a secure archive into destDir.
+# Verifies and extracts a secure archive into destDir, replacing existing files only if force is 1.
 
 extractArchive() {
-    local file="$1" keyFile="$2" destDir="$3"
+    local file="$1" keyFile="$2" destDir="$3" force="$4"
+    local -a forceArgs=()
+    (( force )) && forceArgs=(--force)
     require 'valt/archive'
     show "Verifying and extracting secure archive" path "${file}"
     declare -g _manifestArchiveFile="${file}" _manifestKeyFile="${keyFile}" _manifestExtract=0
-    extractSecureArchive "${file}" -i "${keyFile}" -o "${destDir}" --manifest-handler handleArchiveManifest || fail
+    extractSecureArchive "${file}" -i "${keyFile}" -o "${destDir}" --manifest-handler handleArchiveManifest \
+                         "${forceArgs[@]}" || fail
     if (( _manifestExtract )); then
         show "Extracted to" path "${destDir}"
         local includedDir="${destDir}/${_archiveIncludedDirName}"

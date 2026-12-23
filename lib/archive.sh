@@ -333,26 +333,29 @@ verifySecureArchive() {
 }
 
 # ◇ Verify and extract the contents of a secure archive into a directory.
-#   Checks both the outer and inner signatures before decrypting and extracting the payload.
+#   Checks both the outer and inner signatures before decrypting and extracting the payload. Files get the permissions
+#   they were archived with; directories that already exist keep theirs. If anything to be extracted already exists, fails before extracting, unless --force.
 #
 # · USAGE
 #
-#   extractSecureArchive -i PATH [-o DIR] [--manifest-handler FN] ARCHIVE
+#   extractSecureArchive -i PATH [-o DIR] [-f] [--manifest-handler FN] ARCHIVE
 #
 #   ARCHIVE (file)               The secure archive file to extract.
 #   -i, --identity PATH (file)   The valt key file used to decrypt and verify signatures.
 #   -o, --output-dir DIR (dir)   Directory to extract contents into (default: ${PWD}).
+#   -f, --force                  Replace files that already exist in the output directory.
 #   --manifest-handler FN        A function to call with the path of the archive's verified manifest, if it has one
 #                                (see Manifests below), before extracting: extracting goes ahead only if it succeeds.
 
 extractSecureArchive() {
-    local archiveFile keyFile destDir="${PWD}" manifestHandler=''
+    local archiveFile keyFile destDir="${PWD}" manifestHandler='' force=0
 
     while (( $# )); do
         case "$1" in
             -i | --identity) shift; _assertValtKey "$1"; keyFile="$1" ;;
             --manifest-handler) shift; manifestHandler="$1" ;;
             -o | --output-dir) shift; assertDirectory "$1"; destDir="$1" ;;
+            -f | --force) force=1 ;;
             *) [[ -z ${archiveFile} ]] || invalidArgs "unexpected argument: $1"
                assertFile "$1"; archiveFile="$1" ;;
         esac
@@ -396,7 +399,7 @@ extractSecureArchive() {
 
     # Extract payload to destination
 
-    tar xJf "${innerDir}/${_archivePayloadName}" -C "${destDir}" || fail
+    _extractPayload "${innerDir}/${_archivePayloadName}" "${destDir}" ${force}
 }
 
 # ◇ Extracts the public portion of a secure archive, writing ARCHIVE.pub (e.g. NAME.valt.pub) alongside it. It holds
@@ -810,6 +813,89 @@ _assertArchiveRecipient() {
             fail "${recipient} is not a public key"
         fi
     fi
+}
+
+# Extracts the payload into the directory. Unless force is 1, first fails, listing the first few, if that would replace
+# anything. Existing directories are fine, since their other files are kept, but not a link where the archive has a
+# directory: tar may replace it. Args: payloadFile destDir force
+
+_extractPayload() {
+    local payloadFile="$1" destDir="$2" force=$3
+    local names; names="${ tar tJf "${payloadFile}"; }" || fail "could not list the archive's files"
+    local -A checkedDirs=() existingModes=()
+    local -a existing=()
+    local listed name path parent
+    while IFS= read -r listed; do
+        [[ -n ${listed} ]] || continue
+        _tarListedName "${listed}" name
+        path="${destDir}/${name%/}"
+        if [[ ${name} == */ && -d ${path} && ! -L ${path} ]]; then
+            existingModes["${path}"]="${ _fileMode "${path}"; }" || fail "could not get the permissions of" path "${path}"
+        elif [[ -L ${path} || -e ${path} ]]; then
+            [[ -v checkedDirs["${name%/}"] ]] || existing+=("${listed}")
+            checkedDirs["${name%/}"]=1
+            continue
+        fi
+
+        # The archive need not list the directories its files are in
+
+        parent="${name%/}"
+        listed="${listed%/}"
+        while [[ ${parent} == */* ]]; do
+            parent="${parent%/*}"
+            listed="${listed%/*}"
+            [[ -n ${parent} && ! -v checkedDirs["${parent}"] ]] || break
+            checkedDirs["${parent}"]=1
+            path="${destDir}/${parent}"
+            [[ -L ${path} || ( -e ${path} && ! -d ${path} ) ]] && existing+=("${listed}/")
+        done
+    done <<< "${names}"
+
+    if (( ${#existing[@]} && ! force )); then
+        local -a list=()
+        for name in "${existing[@]:0:5}"; do
+            list+=(nl literal "    ${name}")
+        done
+        (( ${#existing[@]} > 5 )) && list+=(nl "    and $(( ${#existing[@]} - 5 )) more")
+        fail "nothing was extracted, use --force to overwrite what already exists in" path "${destDir}" glue error ":" \
+             "${list[@]}"
+    fi
+
+    # Use the archived permissions (-p) rather than those that rayvn's umask would leave, except for directories that
+    # already exist, perhaps destDir itself: opening a private one would expose the other files in it
+
+    local status=0
+    tar xpJf "${payloadFile}" -C "${destDir}" || status=1
+    for path in "${!existingModes[@]}"; do
+        chmod "${existingModes["${path}"]}" "${path}" || status=1
+    done
+    (( status == 0 )) || fail "could not extract all of the archive's files to" path "${destDir}"
+}
+
+# Sets the named var to the file name that a line of tar's list stands for: tar lists backslashes and control characters
+# as escapes (\\, \n, \001, and GNU tar's \? for DEL). Args: listed resultRef
+
+_tarListedName() {
+    local _tlnName="$1"
+    local -n _tlnResultRef=$2
+    if [[ ${_tlnName} == *\\* ]]; then
+        local _tlnMark=$'\x01' _tlnDigit # stands for \\ meanwhile: a listed name has no control characters
+        _tlnName="${_tlnName//'\\'/"${_tlnMark}"}"
+        for _tlnDigit in 0 1 2 3; do
+            _tlnName="${_tlnName//"\\${_tlnDigit}"/"\\0${_tlnDigit}"}" # %b takes \0NNN: it would read \0015 as one character
+        done
+        _tlnName="${_tlnName//'\?'/"\\0177"}"
+        _tlnName="${_tlnName//"${_tlnMark}"/'\\'}"
+        printf -v _tlnName '%b_' "${_tlnName}" # the _ keeps a last newline
+        _tlnName="${_tlnName%_}"
+    fi
+    _tlnResultRef="${_tlnName}"
+}
+
+# Outputs a file's permissions, in octal (GNU stat, else macOS's). Args: path
+
+_fileMode() {
+    stat -c %a "$1" 2> /dev/null || stat -f %Mp%Lp "$1"
 }
 
 # Create an xz compressed tar archive (writing to stdout unless -f is in args), without macOS metadata (extended

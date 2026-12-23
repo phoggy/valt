@@ -18,6 +18,7 @@ main() {
 
     # Archives
     testDecryptExtractsArchive
+    testDecryptArchiveKeepsExistingFiles
     testDecryptShowsIncludedNotes
 
     return 0
@@ -166,6 +167,27 @@ testDecryptExtractsArchive() {
     assertEqual 0 $? "archive decrypt must succeed: ${output}"
     assertContains "secure archive" "${output}"
     assertEqual 'archived content' "${ cat "${destDir}/file1.txt"; }"
+}
+
+# Decrypting or extracting an archive over existing files needs --force, as decrypting a single file does
+
+testDecryptArchiveKeepsExistingFiles() {
+    local dir; dir="${ makeTempDir; }"
+    echo 'version 1' > "${dir}/notes.txt" || fail
+    local archive; archive="${ newSecureArchive -C "${dir}" notes.txt -i "${keyFile}" -R "${pubFile}" -n test -o "${dir}"; }"
+    local command output
+    for command in 'decrypt -o' 'archive extract -o'; do
+        echo 'version 2' > "${dir}/notes.txt" || fail
+        output="${ valt ${command} "${dir}" -i "${keyFile}" "${archive}" 2>&1; }"
+        assertNotEqual 0 $? "valt ${command% -o} must not replace a file"
+        output="${ stripAnsi "${output}"; }"
+        assertContains 'use --force to overwrite' "${output}"
+        assertContains 'notes.txt' "${output}"
+        assertEqual 'version 2' "${ cat "${dir}/notes.txt"; }"
+        output="${ valt ${command} "${dir}" -i "${keyFile}" --force "${archive}" 2>&1; }"
+        assertEqual 0 $? "valt ${command% -o} --force must succeed: ${output}"
+        assertEqual 'version 1' "${ cat "${dir}/notes.txt"; }"
+    done
 }
 
 # Extracting an archive that includes files (as valt 0.3.6 made them, under included/) shows them, with their notes

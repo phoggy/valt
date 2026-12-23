@@ -44,6 +44,10 @@ main() {
     testExtractKeepsFileNames
     testExtractSecureArchiveCustomOutputDir
     testExtractSecureArchiveFailsOnTamperedOuter
+    testExtractKeepsExistingFiles
+    testExtractFindsExistingOddNames
+    testExtractKeepsPermissions
+    testExtractKeepsExistingDirPermissions
 
     # Manifests
     testManifestInsideEncryptionAndSigned
@@ -499,6 +503,116 @@ testExtractSecureArchiveFailsOnTamperedOuter() {
     ( extractSecureArchive "${tamperedArchive}" -i "${keyFile}" -o "${outputDir}" ) 2> /dev/null \
         && fail "must fail when encrypted archive is tampered"
     return 0
+}
+
+# Nothing is extracted if it would replace anything, unless --force is given; other files in the directory do not matter
+
+testExtractKeepsExistingFiles() {
+    local destDir; destDir="${ makeTempDir; }"
+    mkdir "${destDir}/subdir" || fail
+    echo 'other work' > "${destDir}/subdir/other.txt" || fail
+    echo 'newer work' > "${destDir}/subdir/file3.txt" || fail
+    local output; output="${ ( extractSecureArchive "${archiveFile}" -i "${keyFile}" -o "${destDir}" ) 2>&1; }"
+    assertNotEqual 0 $? "extracting over an existing file must fail"
+    output="${ stripAnsi "${output}"; }"
+    assertContains 'use --force to overwrite' "${output}"
+    assertContains 'subdir/file3.txt' "${output}"
+    assertEqual 'newer work' "${ cat "${destDir}/subdir/file3.txt"; }" "the existing file must be kept"
+    assertFileDoesNotExist "${destDir}/file1.txt"
+
+    extractSecureArchive "${archiveFile}" -i "${keyFile}" -o "${destDir}" --force > /dev/null || fail "--force must extract"
+    assertEqual 'nested content' "${ cat "${destDir}/subdir/file3.txt"; }"
+    assertEqual 'other work' "${ cat "${destDir}/subdir/other.txt"; }"
+    assertFile "${destDir}/file1.txt"
+
+    # A file where the archive has a directory, and a link where it has a file, would be replaced too
+
+    destDir="${ makeTempDir; }"
+    echo 'a file' > "${destDir}/subdir" || fail
+    assertFalse "a file must not be replaced by a directory" \
+        eval '( extractSecureArchive "${archiveFile}" -i "${keyFile}" -o "${destDir}" ) 2> /dev/null'
+    assertEqual 'a file' "${ cat "${destDir}/subdir"; }"
+    output="${ ( extractSecureArchive "${archiveFile}" -i "${keyFile}" -o "${destDir}" ) 2>&1; }"
+    assertEqual 1 "${ grep -c 'subdir' <<< "${output}"; }" "it must be listed once: ${output}"
+    rm "${destDir}/subdir" || fail
+    ln -s missing "${destDir}/file1.txt" || fail
+    assertFalse "a dangling link must not be replaced" \
+        eval '( extractSecureArchive "${archiveFile}" -i "${keyFile}" -o "${destDir}" ) 2> /dev/null'
+    [[ -L ${destDir}/file1.txt ]] || fail "the link must be kept"
+}
+
+# tar lists some characters in names as escapes, and an archive need not list the directories of its files
+
+testExtractFindsExistingOddNames() {
+    local inputDir; inputDir="${ makeTempDir; }"
+    local names=($'new\nline' $'tab\there' 'back\slash' $'x\0015' $'del\x7f' 'ñandú – café 🔥.txt' "it's \"quoted\"" 'star*[a]') name
+    mkdir "${inputDir}/dir" || fail
+    echo 'nested' > "${inputDir}/dir/nested.txt" || fail
+    for name in "${names[@]}"; do
+        echo 'archived' > "${inputDir}/${name}" || fail
+    done
+    local archive; archive="${ newSecureArchive -C "${inputDir}" dir/nested.txt "${names[@]}" -i "${keyFile}" -R "${pubFile}" \
+        -n odd -o "${ makeTempDir; }"; }" || fail "could not make the archive"
+    local destDir
+    for name in "${names[@]}" dir; do
+        destDir="${ makeTempDir; }"
+        echo 'existing' > "${destDir}/${name}" || fail
+        assertFalse "an existing file must stop the extraction: ${name@Q}" \
+            eval '( extractSecureArchive "${archive}" -i "${keyFile}" -o "${destDir}" ) > /dev/null 2>&1'
+        assertEqual 'existing' "${ cat "${destDir}/${name}"; }" "the existing file must be kept: ${name@Q}"
+    done
+    destDir="${ makeTempDir; }"
+    extractSecureArchive "${archive}" -i "${keyFile}" -o "${destDir}" > /dev/null || fail "extracting to an empty directory failed"
+    assertEqual 'archived' "${ cat "${destDir}/${names[0]}"; }"
+}
+
+# rayvn's umask (0077) must not take the group's and others' permissions from the files extracted
+
+testExtractKeepsPermissions() {
+    local inputDir; inputDir="${ makeTempDir; }"
+    local -A modes=([plain]=644 [script]=755 [shared]=664 [private]=600 [readonly]=444 [dir]=775) # [dir] is a directory
+    local name
+    mkdir "${inputDir}/dir" || fail
+    for name in "${!modes[@]}"; do
+        [[ ${name} == dir ]] || echo "${name}" > "${inputDir}/${name}" || fail
+        chmod "${modes[${name}]}" "${inputDir}/${name}" || fail
+    done
+    local archive; archive="${ newSecureArchive -C "${inputDir}" "${!modes[@]}" -i "${keyFile}" -R "${pubFile}" -n modes \
+        -o "${ makeTempDir; }"; }" || fail "could not make the archive"
+    local destDir; destDir="${ makeTempDir; }"
+    extractSecureArchive "${archive}" -i "${keyFile}" -o "${destDir}" > /dev/null || fail "extract failed"
+    for name in "${!modes[@]}"; do
+        assertMode "${modes[${name}]}" "${destDir}/${name}"
+    done
+}
+
+assertMode() {
+    local mode; mode="${ _fileMode "$2"; }"
+    assertEqual "$1" "${mode#0}" "permissions of $2" # macOS gives four digits
+}
+
+# Directories that already exist keep their permissions, including the output directory, for which an archive made with
+# '-C DIR .' has an entry: opening them would expose their other files
+
+testExtractKeepsExistingDirPermissions() {
+    local inputDir; inputDir="${ makeTempDir; }"
+    mkdir "${inputDir}/docs" "${inputDir}/readonly" "${inputDir}/new" || fail
+    echo 'archived' > "${inputDir}/docs/file" || fail
+    chmod 755 "${inputDir}" "${inputDir}/docs" "${inputDir}/new" && chmod 555 "${inputDir}/readonly" || fail
+    local archive; archive="${ newSecureArchive -C "${inputDir}" . -i "${keyFile}" -R "${pubFile}" -n dirs \
+        -o "${ makeTempDir; }"; }" || fail "could not make the archive"
+    local destDir; destDir="${ makeTempDir; }"
+    mkdir "${destDir}/docs" "${destDir}/readonly" || fail
+    chmod 700 "${destDir}" "${destDir}/docs" && chmod 750 "${destDir}/readonly" || fail
+    local force
+    for force in '' --force; do
+        extractSecureArchive "${archive}" -i "${keyFile}" -o "${destDir}" ${force} > /dev/null || fail "extract failed"
+        assertEqual 'archived' "${ cat "${destDir}/docs/file"; }"
+        assertMode 700 "${destDir}"
+        assertMode 700 "${destDir}/docs"
+        assertMode 750 "${destDir}/readonly"
+        assertMode 755 "${destDir}/new"
+    done
 }
 
 # ─── Validation ──────────────────────────────────────────────────────────────

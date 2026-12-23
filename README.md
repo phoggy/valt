@@ -53,7 +53,7 @@ valt can be installed with [Homebrew](https://brew.sh) or [Nix](https://nixos.or
 | `valt decrypt FILE` | Decrypt a file, or verify and extract a [secure archive](https://rayvn.ink/valt/api/valt-archive#secure-archives). |
 | `valt archive create INPUT...` | Create a signed, encrypted archive of files and directories. |
 | `valt archive verify ARCHIVE` | Verify both signatures of a secure archive without extracting it. |
-| `valt archive extract ARCHIVE` | Verify and extract a secure archive. |
+| `valt archive extract ARCHIVE` | Verify and extract a secure archive. Existing files are replaced only with `--force`. |
 | `valt backup [SOURCE...]` | Back up one or more sources, e.g. a Bitwarden vault and 2FAS tokens, into one secure archive (see [Backups](#backups)). |
 | `valt restore BACKUP [SOURCE...]` | Restore a backup made with `valt backup`: every source in it, or those named. |
 | `valt sources` | List the backup sources, with what each backs up. |
