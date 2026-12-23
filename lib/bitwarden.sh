@@ -168,9 +168,10 @@ logoutFromVault() {
 #   each bw command takes a few seconds to start.
 
 vaultExportSizeMb() {
-    local items; items="${ bw list items; }" || fail "could not list the vault's items"
-    _vaultListedItems="${items}" # in this shell: ${ } does not fork
-    local attachmentBytes; attachmentBytes="${ jq '[.[] | .attachments[]? | .size | tonumber] | add // 0' <<< "${items}"; }"
+    local items; items="$(bw list items)" || fail "could not list the vault's items" # lint-ok (see _init_valt_bitwarden)
+    _vaultListedItems="${items}" # in this shell: ${ }, which valt calls this with, does not fork
+    local attachmentBytes
+    attachmentBytes="${ printf '%s' "${items}" | jq '[.[] | .attachments[]? | .size | tonumber] | add // 0'; }"
     echo $(( ( ${#items} * 2 + attachmentBytes ) / 1048576 * 2 + 16 ))
 }
 
@@ -207,7 +208,7 @@ exportVault() {
         _evItems="${_vaultListedItems}"
         _vaultListedItems=''
     else
-        _evItems="${ bw list items; }" || fail "could not list the vault's items"
+        _evItems="$(bw list items)" || fail "could not list the vault's items" # lint-ok (see _init_valt_bitwarden)
     fi
     _vaultSpinner _evSpinnerId "Exporting vault"
     bw export --raw --format json > "${dir}/${_vaultFileName}" || fail "could not export the vault"
@@ -279,11 +280,12 @@ assertVaultEmpty() {
     local serverUrl="$1"
     local spinnerId
     startSpinner spinnerId "Checking vault"
-    local vault; vault=${ bw export --raw --format json; } || fail "could not export the vault to check it"
-    [[ ${ jq '.collections != null' <<< "${vault}"; } == true ]] && fail "Cannot restore to an Organization vault (yet)."
+    local vault
+    vault="$(bw export --raw --format json)" || fail "could not export the vault to check it" # lint-ok (as above)
+    [[ ${ printf '%s' "${vault}" | jq '.collections != null'; } == true ]] && fail "Cannot restore to an Organization vault (yet)."
     local items folders
-    items="${ jq '.items // [] | length' <<< "${vault}"; }"
-    folders="${ jq '.folders // [] | length' <<< "${vault}"; }"
+    items="${ printf '%s' "${vault}" | jq '.items // [] | length'; }"
+    folders="${ printf '%s' "${vault}" | jq '.folders // [] | length'; }"
     if (( items || folders )); then
         stopSpinner spinnerId ": ${ show red "vault must be empty before restoring to it." ;}"
         echo
@@ -332,36 +334,35 @@ restoreVault() {
     local -n _rvItemsRef=$3
     local -n _rvFoldersRef=$4
     local -n _rvAttachmentsRef=$5
-    local _rvOldVault _rvNewVault _rvItems _rvFolders _rvAttachments=0 _rvSpinnerId # prefixed: see exportVault
+    local _rvNewVault _rvItems _rvFolders _rvAttachments=0 _rvSpinnerId # prefixed: see exportVault
     local -a _rvAttachmentItemIds=()
     local -A _rvIdMap=()
 
     local attachmentsDir="${dir}/${_vaultAttachmentsDirName}"
+    local vaultFile="${dir}/${_vaultFileName}" importFile="${dir}/${_vaultImportFileName}"
     _vaultSpinner _rvSpinnerId "Preparing import"
-    readFile "${dir}/${_vaultFileName}" _rvOldVault
-    _rvItems="${ jq '.items // [] | length' <<< "${_rvOldVault}"; }"
-    _rvFolders="${ jq '.folders // [] | length' <<< "${_rvOldVault}"; }"
+    _rvItems="${ jq '.items // [] | length' "${vaultFile}"; }"
+    _rvFolders="${ jq '.folders // [] | length' "${vaultFile}"; }"
     if [[ -d ${attachmentsDir} ]]; then
         _rvAttachments="${ find "${attachmentsDir}" -type f | wc -l | gawk '{print $1}'; }"
         mapfile -t _rvAttachmentItemIds < <(find "${attachmentsDir}" -mindepth 1 -maxdepth 1 -type d -exec basename {} \;)
     fi
 
-    _vaultPrefixNamesWithIndex _rvOldVault _rvAttachmentItemIds
+    _vaultPrefixNamesWithIndex "${vaultFile}" "${importFile}" _rvAttachmentItemIds
 
     _vaultNextSpinner _rvSpinnerId "${_vaultDoneCheck}" "Importing ${ plural "${_rvItems}" item; }"
-    echo "${_rvOldVault}" > "${dir}/${_vaultImportFileName}" || fail
-    bw import bitwardenjson "${dir}/${_vaultImportFileName}" > /dev/null || fail "could not import the vault"
-    _rvNewVault="${ bw export --format json --raw; }" || fail "could not export the imported vault"
+    bw import bitwardenjson "${importFile}" > /dev/null || fail "could not import the vault"
+    _rvNewVault="$(bw export --format json --raw)" || fail "could not export the imported vault" # lint-ok (see _init_valt_bitwarden)
     _vaultSpinnerDone _rvSpinnerId "${_vaultDoneCheck}"
 
     local imported
-    imported="${ jq '.items // [] | length' <<< "${_rvNewVault}"; }"
+    imported="${ printf '%s' "${_rvNewVault}" | jq '.items // [] | length'; }"
     (( imported == _rvItems )) || warn "${imported} of the ${_rvItems} items in the backup were imported."
-    imported="${ jq '.folders // [] | length' <<< "${_rvNewVault}"; }"
+    imported="${ printf '%s' "${_rvNewVault}" | jq '.folders // [] | length'; }"
     (( imported == _rvFolders )) || warn "${imported} of the ${_rvFolders} folders in the backup were imported."
 
     (( ${#_rvAttachmentItemIds[@]} )) &&
-        _vaultRestoreAttachmentItems _rvOldVault _rvNewVault _rvAttachmentItemIds _rvIdMap
+        _vaultRestoreAttachmentItems "${vaultFile}" _rvNewVault _rvAttachmentItemIds _rvIdMap
     local uploaded=0
     (( _rvAttachments > 0 )) && _vaultUploadAttachments "${attachmentsDir}" _rvIdMap "${_rvAttachments}" uploaded
 
@@ -421,6 +422,10 @@ vaultEmail() {
 
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/bitwarden' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
 
+# The vault, unencrypted, must never be written outside secure temp storage. So what holds it, or an item of it, is
+# captured with $( ), not ${ }, and piped to jq, not given it as a here-string: $( ) uses a pipe, while bash 5.3 keeps
+# what ${ } captures in a file in TMPDIR (on macOS, where that is on disk), and here-strings of 64 KB or more too.
+
 _init_valt_bitwarden() {
     require 'rayvn/spinner'
     declare -gr _vaultFileName='vault.json'
@@ -455,14 +460,15 @@ _vaultUnlock() {
     if [[ -n ${VALT_BITWARDEN_DEV_PASSWORD:-} ]]; then
         debug "dev password ${command}"
         [[ ${command} == login ]] && stopSpinner spinnerId ". Credentials required..."
-        BW_SESSION="${ assertCommand --error "Failed to ${command} vault" bw "${command}" --raw --passwordenv VALT_BITWARDEN_DEV_PASSWORD; }"
+        local -a unlock=(bw "${command}" --raw --passwordenv VALT_BITWARDEN_DEV_PASSWORD)
+        BW_SESSION="$(assertCommand --error "Failed to ${command} vault" "${unlock[@]}")" || fail # lint-ok (a secret: see _init_valt_bitwarden)
         [[ ${command} == unlock ]] && stopSpinner spinnerId "${_vaultDoneCheck}"
     else
         stopSpinner spinnerId ". Credentials required..."
         debug "credentials ${command}"
         local try
         for try in 1 2 3; do
-            BW_SESSION="${ bw "${command}" --raw; }" && break
+            BW_SESSION="$(bw "${command}" --raw)" && break # lint-ok (a secret: see _init_valt_bitwarden)
         done
     fi
 }
@@ -577,18 +583,27 @@ _vaultEncode() {
     base64 | tr -d '\n'
 }
 
+# Writes the file to import: the vault, with the names of the items with the given ids prefixed with their index (see
+# restoreVault). Args: vaultFile importFile idsRef
+
 _vaultPrefixNamesWithIndex() {
-    local -n _vpVaultRef=$1
-    local -n _vpIdsRef=$2
-    (( ${#_vpIdsRef[@]} )) || return 0
+    local _vpVaultFile="$1" _vpImportFile="$2"
+    local -n _vpIdsRef=$3
+    if (( ! ${#_vpIdsRef[@]} )); then
+        cp "${_vpVaultFile}" "${_vpImportFile}" || fail
+        return 0
+    fi
     local _vpIds; _vpIds="${ printf '%s\n' "${_vpIdsRef[@]}" | jq -R . | jq -sc .; }" || fail
-    _vpVaultRef="${ jq --argjson ids "${_vpIds}" \
+    jq --argjson ids "${_vpIds}" \
         '.items |= [range(length) as $i | .[$i] | if (.id | IN($ids[])) then .name = "<valt-\($i)> " + .name else . end]' \
-        <<< "${_vpVaultRef}"; }" || fail
+        "${_vpVaultFile}" > "${_vpImportFile}" || fail
 }
 
+# Gives the restored items with attachments their names back, and sets the named map to their new ids, by their ids in
+# the backup. Args: vaultFile newVaultRef idsRef idMapRef
+
 _vaultRestoreAttachmentItems() {
-    local -n _vrOldVaultRef=$1
+    local _vrVaultFile="$1"
     local -n _vrNewVaultRef=$2
     local -n _vrIdsRef=$3
     local -n _vrIdMapRef=$4
@@ -597,21 +612,21 @@ _vaultRestoreAttachmentItems() {
     for _vrOldId in "${_vrIdsRef[@]}"; do
         (( _vrCount++ ))
         _vaultShowProgress "Preparing items for attachments" ${_vrCount} ${_vrTotal}
-        _vrIndex="${ jq -r --arg id "${_vrOldId}" '.items | map(.id) | index($id) // empty' <<< "${_vrOldVaultRef}"; }"
+        _vrIndex="${ jq -r --arg id "${_vrOldId}" '.items | map(.id) | index($id) // empty' "${_vrVaultFile}"; }"
         if [[ -z ${_vrIndex} ]]; then
             _vaultPauseProgress
             warn "Attachments in the backup for item ${_vrOldId} are skipped: the item is not in the backup."
             continue
         fi
-        _vrNewItem="${ jq -c --arg index "${_vrIndex}" '.items[] | select(.name | startswith("<valt-" + $index + "> "))' \
-            <<< "${_vrNewVaultRef}"; }"
-        _vrNewId="${ jq -r '.id' <<< "${_vrNewItem}"; }"
+        _vrNewItem="$(printf '%s' "${_vrNewVaultRef}" | # lint-ok (see _init_valt_bitwarden)
+            jq -c --arg index "${_vrIndex}" '.items[] | select(.name | startswith("<valt-" + $index + "> "))')"
+        _vrNewId="${ printf '%s' "${_vrNewItem}" | jq -r '.id'; }"
         [[ -n ${_vrNewId} ]] || fail "could not find the restored item for ${_vrOldId}"
         _vrIdMapRef["${_vrOldId}"]="${_vrNewId}"
 
-        _vrIndexedName="${ jq -r '.name' <<< "${_vrNewItem}"; }"
+        _vrIndexedName="${ printf '%s' "${_vrNewItem}" | jq -r '.name'; }"
         _vrName="${_vrIndexedName#\<valt-${_vrIndex}\> }"
-        jq -c --arg name "${_vrName}" '.name=$name' <<< "${_vrNewItem}" | _vaultEncode | bw edit item "${_vrNewId}" > /dev/null ||
+        printf '%s' "${_vrNewItem}" | jq -c --arg name "${_vrName}" '.name=$name' | _vaultEncode | bw edit item "${_vrNewId}" > /dev/null ||
             fail "could not update item ${_vrNewId}"
     done
     _vaultEndProgress "Prepared ${ plural ${_vrTotal} item; } for attachments${_vaultDoneCheck}"
@@ -677,8 +692,8 @@ _vaultRememberFolders() {
         else
             _vaultItemFolders[${name}]="${folder}"
         fi
-    done < <(jq -j '(.folders // [] | map({(.id): .name}) | add // {}) as $f
-                    | .items[]? | (.name | sub("^<valt-[0-9]+> "; "")), "\u0000", ($f[.folderId // ""] // ""), "\u0000"' \
-                 <<< "$1") # NUL separated, as is (not @tsv, which would escape backslashes); without the prefix that
-                           # items with attachments still have in this export (see _vaultPrefixNamesWithIndex)
+    done < <(printf '%s' "$1" | jq -j '(.folders // [] | map({(.id): .name}) | add // {}) as $f
+                    | .items[]? | (.name | sub("^<valt-[0-9]+> "; "")), "\u0000", ($f[.folderId // ""] // ""), "\u0000"')
+    # NUL separated, as is (not @tsv, which would escape backslashes); without the prefix that items with attachments
+    # still have in this export (see _vaultPrefixNamesWithIndex)
 }

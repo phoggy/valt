@@ -24,7 +24,9 @@ main() {
     testMissingAttachmentFails
     testDownloadIsRetried
     testLeftOutItemsAreCounted
+    testVaultIsNotWrittenToTempFiles
     testInterruptCleansUp
+    testFailedUnlockCleansUp
 
     return 0
 }
@@ -496,6 +498,60 @@ testLeftOutItemsAreCounted() {
         "${ stripAnsi "${output}"; }"
 }
 
+# The unencrypted vault must reach no file but those in secure temp storage. Bash keeps a here-string of 64 KB or more,
+# and all that ${ } captures, in a file in TMPDIR, so jq (a stand-in) and bw must never be given one that holds a
+# password as stdin or stdout. The files in secure temp storage, which have names, are allowed.
+
+testVaultIsNotWrittenToTempFiles() {
+    local home; newHome home
+    local vault; newFakeVault vault
+    local state; state="${ jq '.items += [range(400) | {id: "n\(.)", type: 2, name: "Login \(.)", folderId: null,
+        attachments: [], login: {password: "made-up-secret-\(.)"}, notes: ("x" * 200)}]' "${vault}/state.json"; }"
+    printf '%s\n' "${state}" > "${vault}/state.json"
+    (( ${#state} > 65536 )) || fail "the vault must be larger than a pipe's buffer"
+
+    local bin; bin="${ makeTempDir; }"
+    local realJq; realJq="${ type -P jq; }"
+    # lint-skip-start (a script)
+    cat > "${bin}/jq" << EOF
+#!/usr/bin/env bash
+unnamed() { [[ -f /dev/fd/\$1 && \$(stat -L -c %h /dev/fd/\$1 2> /dev/null || stat -L -f %l /dev/fd/\$1) == 0 ]]; }
+if [[ -z \${IN_FAKE_BW:-} ]]; then
+    exec 9>&1 # within \$( ), 1 is its pipe
+    unnamed 0 && { head -c 200000 > "\${FAKE_BW_DIR}/stdin"; exec < "\${FAKE_BW_DIR}/stdin"
+                   grep -q made-up-secret "\${FAKE_BW_DIR}/stdin" && echo "jq stdin: \$*" >> "\${FAKE_BW_DIR}/in-files"; }
+    if unnamed 9; then
+        "${realJq}" "\$@" > "\${FAKE_BW_DIR}/stdout"; status=\$?
+        grep -q made-up-secret "\${FAKE_BW_DIR}/stdout" && echo "jq stdout: \$*" >> "\${FAKE_BW_DIR}/in-files"
+        cat "\${FAKE_BW_DIR}/stdout"; exit \${status}
+    fi
+fi
+exec "${realJq}" "\$@"
+EOF
+    # lint-skip-end
+    chmod +x "${bin}/jq" || fail
+    local dir; dir="${ makeTempDir; }"
+    local output
+    output="${ runIn "${home}" "${vault}" env PATH="${bin}:${PATH}" valt backup bitwarden -i "${keyFile}" -o "${dir}" 2>&1; }" ||
+        fail "${output}"
+    assertNoVaultInFiles "${vault}"
+    local target; newFakeVault target empty
+    mkdir "${dir}/out" || fail
+    output="${ runIn "${home}" "${target}" env PATH="${bin}:${PATH}" \
+        valt restore "${ theBackup "${dir}"; }" -i "${keyFile}" -o "${dir}/out" 2>&1; }" || fail "${output}"
+    assertNoVaultInFiles "${target}"
+    assertRestored "${target}"
+}
+
+# Fails if the stand-in jq was given the vault in an unnamed file, or bw one for a command that outputs it (or the
+# session key). bw's export during a backup goes to a file in secure temp storage. Args: vault
+
+assertNoVaultInFiles() {
+    [[ -f $1/in-files ]] || return 0
+    local found; found="${ grep -E '^jq|^stdout: (list items|login|unlock|export --format)' "$1/in-files"; }"
+    [[ -z ${found} ]] || fail "the vault must not be in a temp file: ${found}"
+}
+
 # Ctrl-c, then another, during the attachment downloads: valt must log out, and leave no unencrypted vault behind
 
 testInterruptCleansUp() {
@@ -534,6 +590,34 @@ EOF
     local file; file="${ gsed -n 's/.*--output \(.*\)/\1/p' "${vault}/log" | head -n 1; }"
     [[ ${file} == */sources/* ]] || fail "no download was started: ${output}"
     [[ ! -e ${file%%/sources/*} ]] || fail "the unencrypted vault was left in ${file%%/sources/*}"
+}
+
+# A failed unlock, on a terminal (where there is a spinner), must log out and clean up
+
+testFailedUnlockCleansUp() {
+    command -v expect > /dev/null || { echo "expect is not installed: skipped"; return 0; }
+    local home; newHome home
+    local vault; newFakeVault vault
+    local dir; dir="${ makeTempDir; }"
+    # lint-skip-start (an expect script)
+    cat > "${dir}/unlock.exp" << 'EOF'
+set timeout 30
+spawn -noecho {*}$argv
+expect {
+    -re {\x1b\[6n} { send "\x1b\[10;1R"; exp_continue }
+    eof { puts "exit=[wait]" }
+    timeout { puts "TIMED OUT"; exit 9 }
+}
+EOF
+    # lint-skip-end
+    local output
+    output="${ env -u rayvnTest_NonInteractive HOME="${home}" FAKE_BW_DIR="${vault}" FAKE_BW_LOCKED=1 \
+        BW_CLIENTID=user.fake BW_CLIENTSECRET=fake VALT_BITWARDEN_EMAIL=alex@example.com \
+        expect "${dir}/unlock.exp" valt backup bitwarden -i "${keyFile}" -o "${dir}" 2>&1; }"
+    output="${ stripAnsi "${output}"; }"
+    assertContains 'wrong password' "${output}"
+    [[ ${output} =~ exit=[0-9]+\ [^\ ]+\ 0\ 1 ]] || fail "it must exit with status 1: ${output}"
+    assertEqual 'logout' "${ tail -n 1 "${vault}/log"; }" "it must log out"
 }
 
 source rayvn.up 'rayvn/test' 'rayvn/dependencies' 'valt/keys' 'valt/archive' 'valt/source' 'valt/bitwarden'
