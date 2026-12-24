@@ -112,7 +112,7 @@
 
         valt = pkgs.stdenv.mkDerivation {
           pname = "valt";
-          version = "0.8.0";
+          version = "0.9.0";
           src = self;
 
           nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -180,7 +180,7 @@ EOF
         # Minimal recovery package with just decryption deps
         valtRecover = pkgs.stdenv.mkDerivation {
           pname = "valt-recover";
-          version = "0.8.0";
+          version = "0.9.0";
           src = self;
 
           nativeBuildInputs = [ pkgs.makeWrapper ];
