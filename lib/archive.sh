@@ -841,11 +841,11 @@ _archiveCommandAvailable() {
 }
 
 _checkOutputConflict() {
-    local _force="$1"; shift
+    local force="$1"; shift
     while (( $# )); do
         if [[ -e "$1" ]]; then
             [[ -d "$1" ]] && fail "$1 already exists and is a directory"
-            (( _force )) || fail "$1 already exists, use --force to overwrite"
+            (( force )) || fail "$1 already exists, use --force to overwrite"
         fi
         shift
     done

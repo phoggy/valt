@@ -432,16 +432,16 @@ parseCommand() {
         -v) projectVersion valt; exit 0 ;;
         --version) projectVersion valt true; exit 0 ;;
     esac
-    local -a _parseCommandArgs=() # not args: the command handlers run inside parseCommand
+    local -a parseCommandArgs_=() # not args: the command handlers run inside parseCommand
     while (( $# )); do # the debug options, anywhere before a '--'
         case "$1" in
-            --) _parseCommandArgs+=("$@"); break ;;
+            --) parseCommandArgs_+=("$@"); break ;;
             --debug-tty) (( $# > 1 )) || usage "missing value for --debug-tty"; setDebug "$1" "$2"; shift 2 ;;
             --debug*) setDebug "$1"; shift ;;
-            *) _parseCommandArgs+=("$1"); shift ;;
+            *) parseCommandArgs_+=("$1"); shift ;;
         esac
     done
-    set -- "${_parseCommandArgs[@]}"
+    set -- "${parseCommandArgs_[@]}"
     (( $# )) || usage
     case "$1 ${2:-}" in
         "archive create") shift 2; parseArchiveCreateArgs "$@"; (( _opts['help'] )) && archiveCreateCmdUsage || archiveCreateCmd ;;
@@ -495,9 +495,9 @@ archiveCmdUsage() {
 parseArchiveCreateArgs() {
     declare -g _optListRecipient=()
     declare -g _optListRecipientFile=()
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=archiveCreateCmdUsage
-    local _value
+    local value_
     while (( $# > 0 )); do
         case "$1" in
             --force | -f) _opts+=(['force']="1"); shift ;;
@@ -505,29 +505,29 @@ parseArchiveCreateArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--user-text|--output-dir|--recipient|--identity|--recipient-file|-u|-r|-z|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-mac-metadata|--no-self|--force)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
-            --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
+            --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
             --name | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--user-text|--output-dir|--recipient|--identity|--recipient-file|-u|-r|-z|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-mac-metadata|--no-self|--force)$ ) ]] && fail "missing value for --name"; _opts+=(['name']="$2"); shift 2 ;;
-            --name=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --name"; _opts+=(['name']="${_value}"); shift ;;
+            --name=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --name"; _opts+=(['name']="${value_}"); shift ;;
             --no-mac-metadata) _opts+=(['no-mac-metadata']="1"); shift ;;
             --no-mac-metadata=*) fail "--no-mac-metadata does not accept a value" ;;
             --no-self) _opts+=(['no-self']="1"); shift ;;
             --no-self=*) fail "--no-self does not accept a value" ;;
             --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--user-text|--output-dir|--recipient|--identity|--recipient-file|-u|-r|-z|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-mac-metadata|--no-self|--force)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
-            --output-dir=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output-dir"; assertDirectory "${_value}"; _opts+=(['output-dir']="${_value}"); shift ;;
+            --output-dir=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output-dir"; assertDirectory "${value_}"; _opts+=(['output-dir']="${value_}"); shift ;;
             --recipient | -r) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--user-text|--output-dir|--recipient|--identity|--recipient-file|-u|-r|-z|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-mac-metadata|--no-self|--force)$ ) ]] && fail "missing value for --recipient"; _optListRecipient+=("$2"); _opts+=(['recipient']="1"); shift 2 ;;
-            --recipient=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --recipient"; _optListRecipient+=("${_value}"); _opts+=(['recipient']="1"); shift ;;
+            --recipient=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --recipient"; _optListRecipient+=("${value_}"); _opts+=(['recipient']="1"); shift ;;
             --recipient-file | -R) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--user-text|--output-dir|--recipient|--identity|--recipient-file|-u|-r|-z|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-mac-metadata|--no-self|--force)$ ) ]] && fail "missing value for --recipient-file"; assertFile "$2"; _optListRecipientFile+=("$2"); _opts+=(['recipient-file']="1"); shift 2 ;;
-            --recipient-file=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --recipient-file"; assertFile "${_value}"; _optListRecipientFile+=("${_value}"); _opts+=(['recipient-file']="1"); shift ;;
+            --recipient-file=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --recipient-file"; assertFile "${value_}"; _optListRecipientFile+=("${value_}"); _opts+=(['recipient-file']="1"); shift ;;
             --user-text | -u) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--user-text|--output-dir|--recipient|--identity|--recipient-file|-u|-r|-z|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-mac-metadata|--no-self|--force)$ ) ]] && fail "missing value for --user-text"; _opts+=(['user-text']="$2"); shift 2 ;;
-            --user-text=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --user-text"; _opts+=(['user-text']="${_value}"); shift ;;
+            --user-text=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --user-text"; _opts+=(['user-text']="${value_}"); shift ;;
             --zone | -z) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--user-text|--output-dir|--recipient|--identity|--recipient-file|-u|-r|-z|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-mac-metadata|--no-self|--force)$ ) ]] && fail "missing value for --zone"; _opts+=(['zone']="$2"); shift 2 ;;
-            --zone=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --zone"; _opts+=(['zone']="${_value}"); shift ;;
+            --zone=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --zone"; _opts+=(['zone']="${value_}"); shift ;;
             --) shift; _args+=("$@"); break ;;
             --?*) fail "unknown option: $1" ;;
             *) _args+=("$1"); shift ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 archiveCreateCmdUsage() {
@@ -576,9 +576,9 @@ archiveCreateCmdUsage() {
 }
 
 parseArchiveExtractArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=archiveExtractCmdUsage
-    local _argIndex=0 _value
+    local argIndex_=0 value_
     while (( $# > 0 )); do
         case "$1" in
             --extract) _opts+=(['extract']="1"); shift ;;
@@ -588,20 +588,20 @@ parseArchiveExtractArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--output-dir|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
-            --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
+            --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
             --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--output-dir|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
-            --output-dir=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output-dir"; assertDirectory "${_value}"; _opts+=(['output-dir']="${_value}"); shift ;;
+            --output-dir=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output-dir"; assertDirectory "${value_}"; _opts+=(['output-dir']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
-                    (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
-                    _args+=("$1"); (( _argIndex++ )); shift
+                    (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"
+                    _args+=("$1"); (( argIndex_++ )); shift
                 done ;;
             -[!0-9]*) fail "unknown option: $1" ;;
-            *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
+            *) (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( argIndex_++ )); shift ;;
         esac
     done
-    (( _opts['help'] || _argIndex >= 1 )) || { local -a _missingArgs=("ARCHIVE"); _missingArgs=("${_missingArgs[@]:${_argIndex}}"); (( ${#_missingArgs[@]} == 1 )) && fail "missing required argument: ${_missingArgs[0]}" || fail "missing required arguments: ${_missingArgs[*]}"; }
-    declare -g _failHandler="${_prevFailHandler}"
+    (( _opts['help'] || argIndex_ >= 1 )) || { local -a missingArgs_=("ARCHIVE"); missingArgs_=("${missingArgs_[@]:${argIndex_}}"); (( ${#missingArgs_[@]} == 1 )) && fail "missing required argument: ${missingArgs_[0]}" || fail "missing required arguments: ${missingArgs_[*]}"; }
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 archiveExtractCmdUsage() {
@@ -624,26 +624,26 @@ archiveExtractCmdUsage() {
 }
 
 parseArchiveVerifyArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=archiveVerifyCmdUsage
-    local _argIndex=0 _value
+    local argIndex_=0 value_
     while (( $# > 0 )); do
         case "$1" in
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--identity|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
-            --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
+            --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
-                    (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
-                    _args+=("$1"); (( _argIndex++ )); shift
+                    (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"
+                    _args+=("$1"); (( argIndex_++ )); shift
                 done ;;
             -[!0-9]*) fail "unknown option: $1" ;;
-            *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
+            *) (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( argIndex_++ )); shift ;;
         esac
     done
-    (( _opts['help'] || _argIndex >= 1 )) || { local -a _missingArgs=("ARCHIVE"); _missingArgs=("${_missingArgs[@]:${_argIndex}}"); (( ${#_missingArgs[@]} == 1 )) && fail "missing required argument: ${_missingArgs[0]}" || fail "missing required arguments: ${_missingArgs[*]}"; }
-    declare -g _failHandler="${_prevFailHandler}"
+    (( _opts['help'] || argIndex_ >= 1 )) || { local -a missingArgs_=("ARCHIVE"); missingArgs_=("${missingArgs_[@]:${argIndex_}}"); (( ${#missingArgs_[@]} == 1 )) && fail "missing required argument: ${missingArgs_[0]}" || fail "missing required arguments: ${missingArgs_[*]}"; }
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 archiveVerifyCmdUsage() {
@@ -664,9 +664,9 @@ archiveVerifyCmdUsage() {
 parseBackupArgs() {
     declare -g _optListRecipient=()
     declare -g _optListRecipientFile=()
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=backupCmdUsage
-    local _value
+    local value_
     while (( $# > 0 )); do
         case "$1" in
             --force | -f) _opts+=(['force']="1"); shift ;;
@@ -674,27 +674,27 @@ parseBackupArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
-            --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
+            --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
             --name | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --name"; _opts+=(['name']="$2"); shift 2 ;;
-            --name=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --name"; _opts+=(['name']="${_value}"); shift ;;
+            --name=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --name"; _opts+=(['name']="${value_}"); shift ;;
             --no-self) _opts+=(['no-self']="1"); shift ;;
             --no-self=*) fail "--no-self does not accept a value" ;;
             --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
-            --output-dir=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output-dir"; assertDirectory "${_value}"; _opts+=(['output-dir']="${_value}"); shift ;;
+            --output-dir=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output-dir"; assertDirectory "${value_}"; _opts+=(['output-dir']="${value_}"); shift ;;
             --recipient | -r) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --recipient"; _optListRecipient+=("$2"); _opts+=(['recipient']="1"); shift 2 ;;
-            --recipient=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --recipient"; _optListRecipient+=("${_value}"); _opts+=(['recipient']="1"); shift ;;
+            --recipient=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --recipient"; _optListRecipient+=("${value_}"); _opts+=(['recipient']="1"); shift ;;
             --recipient-file | -R) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --recipient-file"; assertFile "$2"; _optListRecipientFile+=("$2"); _opts+=(['recipient-file']="1"); shift 2 ;;
-            --recipient-file=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --recipient-file"; assertFile "${_value}"; _optListRecipientFile+=("${_value}"); _opts+=(['recipient-file']="1"); shift ;;
+            --recipient-file=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --recipient-file"; assertFile "${value_}"; _optListRecipientFile+=("${value_}"); _opts+=(['recipient-file']="1"); shift ;;
             --yes | -y) _opts+=(['yes']="1"); shift ;;
             --yes=*) fail "--yes does not accept a value" ;;
             --zone | -z) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --zone"; _opts+=(['zone']="$2"); shift 2 ;;
-            --zone=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --zone"; _opts+=(['zone']="${_value}"); shift ;;
+            --zone=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --zone"; _opts+=(['zone']="${value_}"); shift ;;
             --) shift; _args+=("$@"); break ;;
             -[!0-9]*) fail "unknown option: $1" ;;
             *) _args+=("$1"); shift ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 backupCmdUsage() {
@@ -736,7 +736,7 @@ backupCmdUsage() {
 }
 
 parseConfigArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=configCmdUsage
     while (( $# > 0 )); do
         case "$1" in
@@ -753,7 +753,7 @@ parseConfigArgs() {
             *) _args+=("$1"); shift ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 configCmdUsage() {
@@ -776,9 +776,9 @@ configCmdUsage() {
 }
 
 parseDecryptArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=decryptCmdUsage
-    local _argIndex=0 _value
+    local argIndex_=0 value_
     while (( $# > 0 )); do
         case "$1" in
             --extract) _opts+=(['extract']="1"); shift ;;
@@ -788,20 +788,20 @@ parseDecryptArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output|--extract|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
-            --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
+            --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
             --output | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output|--extract|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --output"; _opts+=(['output']="$2"); shift 2 ;;
-            --output=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output"; _opts+=(['output']="${_value}"); shift ;;
+            --output=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output"; _opts+=(['output']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
-                    (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
-                    _args+=("$1"); (( _argIndex++ )); shift
+                    (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"
+                    _args+=("$1"); (( argIndex_++ )); shift
                 done ;;
             -[!0-9]*) fail "unknown option: $1" ;;
-            *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
+            *) (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( argIndex_++ )); shift ;;
         esac
     done
-    (( _opts['help'] || _argIndex >= 1 )) || { local -a _missingArgs=("FILE"); _missingArgs=("${_missingArgs[@]:${_argIndex}}"); (( ${#_missingArgs[@]} == 1 )) && fail "missing required argument: ${_missingArgs[0]}" || fail "missing required arguments: ${_missingArgs[*]}"; }
-    declare -g _failHandler="${_prevFailHandler}"
+    (( _opts['help'] || argIndex_ >= 1 )) || { local -a missingArgs_=("FILE"); missingArgs_=("${missingArgs_[@]:${argIndex_}}"); (( ${#missingArgs_[@]} == 1 )) && fail "missing required argument: ${missingArgs_[0]}" || fail "missing required arguments: ${missingArgs_[*]}"; }
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 decryptCmdUsage() {
@@ -834,9 +834,9 @@ decryptCmdUsage() {
 }
 
 parseDefaultKeyArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=defaultKeyCmdUsage
-    local _argIndex=0
+    local argIndex_=0
     while (( $# > 0 )); do
         case "$1" in
             --clear) _opts+=(['clear']="1"); shift ;;
@@ -845,14 +845,14 @@ parseDefaultKeyArgs() {
             --help=*) fail "--help does not accept a value" ;;
             --) shift
                 while (( $# > 0 )); do
-                    (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
-                    _args+=("$1"); (( _argIndex++ )); shift
+                    (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"
+                    _args+=("$1"); (( argIndex_++ )); shift
                 done ;;
             -[!0-9]*) fail "unknown option: $1" ;;
-            *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
+            *) (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( argIndex_++ )); shift ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 defaultKeyCmdUsage() {
@@ -875,9 +875,9 @@ defaultKeyCmdUsage() {
 parseEncryptArgs() {
     declare -g _optListRecipient=()
     declare -g _optListRecipientFile=()
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=encryptCmdUsage
-    local _argIndex=0 _value
+    local argIndex_=0 value_
     while (( $# > 0 )); do
         case "$1" in
             --armor | -a) _opts+=(['armor']="1"); shift ;;
@@ -889,30 +889,30 @@ parseEncryptArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--armor|--output|--recipient|--identity|--recipient-file|-r|-f|-a|-o|-h|-i|-R|--no-sign|--help|--delete|--no-self|--force|--verify)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
-            --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
+            --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
             --no-self) _opts+=(['no-self']="1"); shift ;;
             --no-self=*) fail "--no-self does not accept a value" ;;
             --no-sign) _opts+=(['no-sign']="1"); shift ;;
             --no-sign=*) fail "--no-sign does not accept a value" ;;
             --output | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--armor|--output|--recipient|--identity|--recipient-file|-r|-f|-a|-o|-h|-i|-R|--no-sign|--help|--delete|--no-self|--force|--verify)$ ) ]] && fail "missing value for --output"; _opts+=(['output']="$2"); shift 2 ;;
-            --output=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output"; _opts+=(['output']="${_value}"); shift ;;
+            --output=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output"; _opts+=(['output']="${value_}"); shift ;;
             --recipient | -r) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--armor|--output|--recipient|--identity|--recipient-file|-r|-f|-a|-o|-h|-i|-R|--no-sign|--help|--delete|--no-self|--force|--verify)$ ) ]] && fail "missing value for --recipient"; _optListRecipient+=("$2"); _opts+=(['recipient']="1"); shift 2 ;;
-            --recipient=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --recipient"; _optListRecipient+=("${_value}"); _opts+=(['recipient']="1"); shift ;;
+            --recipient=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --recipient"; _optListRecipient+=("${value_}"); _opts+=(['recipient']="1"); shift ;;
             --recipient-file | -R) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--armor|--output|--recipient|--identity|--recipient-file|-r|-f|-a|-o|-h|-i|-R|--no-sign|--help|--delete|--no-self|--force|--verify)$ ) ]] && fail "missing value for --recipient-file"; assertFile "$2"; _optListRecipientFile+=("$2"); _opts+=(['recipient-file']="1"); shift 2 ;;
-            --recipient-file=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --recipient-file"; assertFile "${_value}"; _optListRecipientFile+=("${_value}"); _opts+=(['recipient-file']="1"); shift ;;
+            --recipient-file=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --recipient-file"; assertFile "${value_}"; _optListRecipientFile+=("${value_}"); _opts+=(['recipient-file']="1"); shift ;;
             --verify) _opts+=(['verify']="1"); shift ;;
             --verify=*) fail "--verify does not accept a value" ;;
             --) shift
                 while (( $# > 0 )); do
-                    (( _argIndex == 0 )) || unknownArg "$1"
-                    _args+=("$1"); (( _argIndex++ )); shift
+                    (( argIndex_ == 0 )) || unknownArg "$1"
+                    _args+=("$1"); (( argIndex_++ )); shift
                 done ;;
             -[!0-9]*) fail "unknown option: $1" ;;
-            *) (( _argIndex == 0 )) || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
+            *) (( argIndex_ == 0 )) || unknownArg "$1"; _args+=("$1"); (( argIndex_++ )); shift ;;
         esac
     done
-    (( _opts['help'] || _argIndex >= 1 )) || { local -a _missingArgs=("FILE"); _missingArgs=("${_missingArgs[@]:${_argIndex}}"); (( ${#_missingArgs[@]} == 1 )) && fail "missing required argument: ${_missingArgs[0]}" || fail "missing required arguments: ${_missingArgs[*]}"; }
-    declare -g _failHandler="${_prevFailHandler}"
+    (( _opts['help'] || argIndex_ >= 1 )) || { local -a missingArgs_=("FILE"); missingArgs_=("${missingArgs_[@]:${argIndex_}}"); (( ${#missingArgs_[@]} == 1 )) && fail "missing required argument: ${missingArgs_[0]}" || fail "missing required arguments: ${missingArgs_[*]}"; }
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 encryptCmdUsage() {
@@ -948,7 +948,7 @@ encryptCmdUsage() {
 }
 
 parseGuideArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=guideCmdUsage
     while (( $# > 0 )); do
         case "$1" in
@@ -959,7 +959,7 @@ parseGuideArgs() {
             *) unknownArg "$1" ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 guideCmdUsage() {
@@ -977,35 +977,35 @@ guideCmdUsage() {
 
 parseKeyInfoArgs() {
     _opts+=(['timeout']="60")
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=keyInfoCmdUsage
-    local _argIndex=0 _value
+    local argIndex_=0 value_
     while (( $# > 0 )); do
         case "$1" in
             --downloads | -d) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--own|--edit|-t|-d|-e|-n|-k|-h|--key-info|--downloads|--name|--timeout|--help)$ ) ]] && fail "missing value for --downloads"; assertDirectory "$2"; _opts+=(['downloads']="$2"); shift 2 ;;
-            --downloads=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --downloads"; assertDirectory "${_value}"; _opts+=(['downloads']="${_value}"); shift ;;
+            --downloads=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --downloads"; assertDirectory "${value_}"; _opts+=(['downloads']="${value_}"); shift ;;
             --edit | -e) _opts+=(['edit']="1"); shift ;;
             --edit=*) fail "--edit does not accept a value" ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --key-info | -k) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--own|--edit|-t|-d|-e|-n|-k|-h|--key-info|--downloads|--name|--timeout|--help)$ ) ]] && fail "missing value for --key-info"; _opts+=(['key-info']="$2"); shift 2 ;;
-            --key-info=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --key-info"; _opts+=(['key-info']="${_value}"); shift ;;
+            --key-info=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --key-info"; _opts+=(['key-info']="${value_}"); shift ;;
             --name | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--own|--edit|-t|-d|-e|-n|-k|-h|--key-info|--downloads|--name|--timeout|--help)$ ) ]] && fail "missing value for --name"; _opts+=(['name']="$2"); shift 2 ;;
-            --name=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --name"; _opts+=(['name']="${_value}"); shift ;;
+            --name=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --name"; _opts+=(['name']="${value_}"); shift ;;
             --own) _opts+=(['own']="1"); shift ;;
             --own=*) fail "--own does not accept a value" ;;
             --timeout | -t) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--own|--edit|-t|-d|-e|-n|-k|-h|--key-info|--downloads|--name|--timeout|--help)$ ) ]] && fail "missing value for --timeout"; assertPositiveInt "$2"; _opts+=(['timeout']="$2"); shift 2 ;;
-            --timeout=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --timeout"; assertPositiveInt "${_value}"; _opts+=(['timeout']="${_value}"); shift ;;
+            --timeout=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --timeout"; assertPositiveInt "${value_}"; _opts+=(['timeout']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
-                    (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
-                    _args+=("$1"); (( _argIndex++ )); shift
+                    (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"
+                    _args+=("$1"); (( argIndex_++ )); shift
                 done ;;
             -[!0-9]*) fail "unknown option: $1" ;;
-            *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
+            *) (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( argIndex_++ )); shift ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 keyInfoCmdUsage() {
@@ -1051,9 +1051,9 @@ keyInfoCmdUsage() {
 }
 
 parseKeysArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=keysCmdUsage
-    local _value _mutex
+    local value_ mutex_
     while (( $# > 0 )); do
         case "$1" in
             --allow-weak-passphrase) _opts+=(['allow-weak-passphrase']="1"); shift ;;
@@ -1065,9 +1065,9 @@ parseKeysArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --key-info | -k) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--update-signing|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --key-info"; assertFile "$2"; _opts+=(['key-info']="$2"); shift 2 ;;
-            --key-info=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --key-info"; assertFile "${_value}"; _opts+=(['key-info']="${_value}"); shift ;;
+            --key-info=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --key-info"; assertFile "${value_}"; _opts+=(['key-info']="${value_}"); shift ;;
             --name | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--update-signing|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --name"; _opts+=(['name']="$2"); shift 2 ;;
-            --name=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --name"; _opts+=(['name']="${_value}"); shift ;;
+            --name=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --name"; _opts+=(['name']="${value_}"); shift ;;
             --no-advice) _opts+=(['no-advice']="1"); shift ;;
             --no-advice=*) fail "--no-advice does not accept a value" ;;
             --no-default) _opts+=(['no-default']="1"); shift ;;
@@ -1077,13 +1077,13 @@ parseKeysArgs() {
             --no-verify) _opts+=(['no-verify']="1"); shift ;;
             --no-verify=*) fail "--no-verify does not accept a value" ;;
             --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--update-signing|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
-            --output-dir=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output-dir"; assertDirectory "${_value}"; _opts+=(['output-dir']="${_value}"); shift ;;
+            --output-dir=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output-dir"; assertDirectory "${value_}"; _opts+=(['output-dir']="${value_}"); shift ;;
             --quick | -q) _opts+=(['quick']="1"); shift ;;
             --quick=*) fail "--quick does not accept a value" ;;
             --style | -c) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--update-signing|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --style"; assertFile "$2"; _opts+=(['style']="$2"); shift 2 ;;
-            --style=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --style"; assertFile "${_value}"; _opts+=(['style']="${_value}"); shift ;;
+            --style=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --style"; assertFile "${value_}"; _opts+=(['style']="${value_}"); shift ;;
             --template | -t) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--no-default|--style|--allow-weak-passphrase|--update-signing|--output-dir|--no-verify|--template|--default|-t|-q|-f|-d|-c|-n|-o|-k|-h|--no-advice|--key-info|--name|--help|--no-pdf|--force|--quick)$ ) ]] && fail "missing value for --template"; assertFile "$2"; _opts+=(['template']="$2"); shift 2 ;;
-            --template=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --template"; assertFile "${_value}"; _opts+=(['template']="${_value}"); shift ;;
+            --template=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --template"; assertFile "${value_}"; _opts+=(['template']="${value_}"); shift ;;
             --update-signing) _opts+=(['update-signing']="1"); shift ;;
             --update-signing=*) fail "--update-signing does not accept a value" ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
@@ -1091,11 +1091,11 @@ parseKeysArgs() {
             *) unknownArg "$1" ;;
         esac
     done
-    _mutex=0
-    [[ -v _opts['default'] ]] && (( _mutex++ ))
-    [[ -v _opts['no-default'] ]] && (( _mutex++ ))
-    (( _opts['help'] || _mutex <= 1 )) || fail "at most one of --default | --no-default may be specified"
-    declare -g _failHandler="${_prevFailHandler}"
+    mutex_=0
+    [[ -v _opts['default'] ]] && (( mutex_++ ))
+    [[ -v _opts['no-default'] ]] && (( mutex_++ ))
+    (( _opts['help'] || mutex_ <= 1 )) || fail "at most one of --default | --no-default may be specified"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 keysCmdUsage() {
@@ -1171,31 +1171,31 @@ keysCmdUsage() {
 }
 
 parsePaperArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=paperCmdUsage
-    local _argIndex=0 _value
+    local argIndex_=0 value_
     while (( $# > 0 )); do
         case "$1" in
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --key-info | -k) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--style|--template|-t|-c|-n|-k|-h|--key-info|--name|--help)$ ) ]] && fail "missing value for --key-info"; assertFile "$2"; _opts+=(['key-info']="$2"); shift 2 ;;
-            --key-info=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --key-info"; assertFile "${_value}"; _opts+=(['key-info']="${_value}"); shift ;;
+            --key-info=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --key-info"; assertFile "${value_}"; _opts+=(['key-info']="${value_}"); shift ;;
             --name | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--style|--template|-t|-c|-n|-k|-h|--key-info|--name|--help)$ ) ]] && fail "missing value for --name"; _opts+=(['name']="$2"); shift 2 ;;
-            --name=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --name"; _opts+=(['name']="${_value}"); shift ;;
+            --name=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --name"; _opts+=(['name']="${value_}"); shift ;;
             --style | -c) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--style|--template|-t|-c|-n|-k|-h|--key-info|--name|--help)$ ) ]] && fail "missing value for --style"; assertFile "$2"; _opts+=(['style']="$2"); shift 2 ;;
-            --style=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --style"; assertFile "${_value}"; _opts+=(['style']="${_value}"); shift ;;
+            --style=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --style"; assertFile "${value_}"; _opts+=(['style']="${value_}"); shift ;;
             --template | -t) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--style|--template|-t|-c|-n|-k|-h|--key-info|--name|--help)$ ) ]] && fail "missing value for --template"; assertFile "$2"; _opts+=(['template']="$2"); shift 2 ;;
-            --template=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --template"; assertFile "${_value}"; _opts+=(['template']="${_value}"); shift ;;
+            --template=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --template"; assertFile "${value_}"; _opts+=(['template']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
-                    (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
-                    _args+=("$1"); (( _argIndex++ )); shift
+                    (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"
+                    _args+=("$1"); (( argIndex_++ )); shift
                 done ;;
             -[!0-9]*) fail "unknown option: $1" ;;
-            *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
+            *) (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( argIndex_++ )); shift ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 paperCmdUsage() {
@@ -1226,9 +1226,9 @@ paperCmdUsage() {
 
 parsePassCheckArgs() {
     _opts+=(['threat-level']="professional" ['use-case']="account")
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=passCheckCmdUsage
-    local _value
+    local value_
     while (( $# > 0 )); do
         case "$1" in
             --breach-only | -b) _opts+=(['breach-only']="1"); shift ;;
@@ -1236,15 +1236,15 @@ parsePassCheckArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --threat-level | -t) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--breach-only|--threat-level|--use-case|-t|-u|-b|-h|--help)$ ) ]] && fail "missing value for --threat-level"; [[ "$2" != *'|'* && "|casual|motivated|professional|nation-state|" == *"|$2|"* ]] || fail "$2 must be one of: casual|motivated|professional|nation-state"; _opts+=(['threat-level']="$2"); shift 2 ;;
-            --threat-level=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --threat-level"; [[ "${_value}" != *'|'* && "|casual|motivated|professional|nation-state|" == *"|${_value}|"* ]] || fail "${_value} must be one of: casual|motivated|professional|nation-state"; _opts+=(['threat-level']="${_value}"); shift ;;
+            --threat-level=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --threat-level"; [[ "${value_}" != *'|'* && "|casual|motivated|professional|nation-state|" == *"|${value_}|"* ]] || fail "${value_} must be one of: casual|motivated|professional|nation-state"; _opts+=(['threat-level']="${value_}"); shift ;;
             --use-case | -u) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--breach-only|--threat-level|--use-case|-t|-u|-b|-h|--help)$ ) ]] && fail "missing value for --use-case"; [[ "$2" != *'|'* && "|account|file|" == *"|$2|"* ]] || fail "$2 must be one of: account|file"; _opts+=(['use-case']="$2"); shift 2 ;;
-            --use-case=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --use-case"; [[ "${_value}" != *'|'* && "|account|file|" == *"|${_value}|"* ]] || fail "${_value} must be one of: account|file"; _opts+=(['use-case']="${_value}"); shift ;;
+            --use-case=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --use-case"; [[ "${value_}" != *'|'* && "|account|file|" == *"|${value_}|"* ]] || fail "${value_} must be one of: account|file"; _opts+=(['use-case']="${value_}"); shift ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
             -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 passCheckCmdUsage() {
@@ -1278,25 +1278,25 @@ passCheckCmdUsage() {
 
 parsePassphraseArgs() {
     _opts+=(['count']="1" ['words']="5")
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=passphraseCmdUsage
-    local _value
+    local value_
     while (( $# > 0 )); do
         case "$1" in
             --count | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--count|-w|-s|-n|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --count"; assertPositiveInt "$2"; _opts+=(['count']="$2"); shift 2 ;;
-            --count=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --count"; assertPositiveInt "${_value}"; _opts+=(['count']="${_value}"); shift ;;
+            --count=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --count"; assertPositiveInt "${value_}"; _opts+=(['count']="${value_}"); shift ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --separator | -s) [[ $# == 1 || ( "$2" == -* && "$2" =~ ^(--count|-w|-s|-n|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --separator"; _opts+=(['separator']="$2"); shift 2 ;;
-            --separator=*) _value="${1#*=}"; _opts+=(['separator']="${_value}"); shift ;;
+            --separator=*) value_="${1#*=}"; _opts+=(['separator']="${value_}"); shift ;;
             --words | -w) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--count|-w|-s|-n|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --words"; assertPositiveInt "$2"; _opts+=(['words']="$2"); shift 2 ;;
-            --words=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --words"; assertPositiveInt "${_value}"; _opts+=(['words']="${_value}"); shift ;;
+            --words=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --words"; assertPositiveInt "${value_}"; _opts+=(['words']="${value_}"); shift ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
             -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 passphraseCmdUsage() {
@@ -1317,25 +1317,25 @@ passphraseCmdUsage() {
 
 parsePasswordArgs() {
     _opts+=(['count']="1" ['max']="32" ['min']="24")
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=passwordCmdUsage
-    local _value
+    local value_
     while (( $# > 0 )); do
         case "$1" in
             --count | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--min|--count|-n|-h|--help|--max)$ ) ]] && fail "missing value for --count"; assertPositiveInt "$2"; _opts+=(['count']="$2"); shift 2 ;;
-            --count=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --count"; assertPositiveInt "${_value}"; _opts+=(['count']="${_value}"); shift ;;
+            --count=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --count"; assertPositiveInt "${value_}"; _opts+=(['count']="${value_}"); shift ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --max) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--min|--count|-n|-h|--help|--max)$ ) ]] && fail "missing value for --max"; assertPositiveInt "$2"; _opts+=(['max']="$2"); shift 2 ;;
-            --max=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --max"; assertPositiveInt "${_value}"; _opts+=(['max']="${_value}"); shift ;;
+            --max=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --max"; assertPositiveInt "${value_}"; _opts+=(['max']="${value_}"); shift ;;
             --min) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--min|--count|-n|-h|--help|--max)$ ) ]] && fail "missing value for --min"; assertPositiveInt "$2"; _opts+=(['min']="$2"); shift 2 ;;
-            --min=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --min"; assertPositiveInt "${_value}"; _opts+=(['min']="${_value}"); shift ;;
+            --min=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --min"; assertPositiveInt "${value_}"; _opts+=(['min']="${value_}"); shift ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
             -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 passwordCmdUsage() {
@@ -1354,9 +1354,9 @@ passwordCmdUsage() {
 }
 
 parsePublicKeyArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=publicKeyCmdUsage
-    local _argIndex=0 _value
+    local argIndex_=0 value_
     while (( $# > 0 )); do
         case "$1" in
             --force | -f) _opts+=(['force']="1"); shift ;;
@@ -1364,17 +1364,17 @@ parsePublicKeyArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --output | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output|-f|-o|-h|--help|--force)$ ) ]] && fail "missing value for --output"; _opts+=(['output']="$2"); shift 2 ;;
-            --output=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output"; _opts+=(['output']="${_value}"); shift ;;
+            --output=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output"; _opts+=(['output']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
-                    (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
-                    _args+=("$1"); (( _argIndex++ )); shift
+                    (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"
+                    _args+=("$1"); (( argIndex_++ )); shift
                 done ;;
             -[!0-9]*) fail "unknown option: $1" ;;
-            *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
+            *) (( argIndex_ == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( argIndex_++ )); shift ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 publicKeyCmdUsage() {
@@ -1395,28 +1395,28 @@ publicKeyCmdUsage() {
 }
 
 parseRestoreArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=restoreCmdUsage
-    local _argIndex=0 _value
+    local argIndex_=0 value_
     while (( $# > 0 )); do
         case "$1" in
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
-            --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
+            --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
             --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
-            --output-dir=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --output-dir"; assertDirectory "${_value}"; _opts+=(['output-dir']="${_value}"); shift ;;
+            --output-dir=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output-dir"; assertDirectory "${value_}"; _opts+=(['output-dir']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
-                    (( _argIndex == 0 )) && assertFile "$1"
-                    _args+=("$1"); (( _argIndex++ )); shift
+                    (( argIndex_ == 0 )) && assertFile "$1"
+                    _args+=("$1"); (( argIndex_++ )); shift
                 done ;;
             -[!0-9]*) fail "unknown option: $1" ;;
-            *) (( _argIndex == 0 )) && assertFile "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
+            *) (( argIndex_ == 0 )) && assertFile "$1"; _args+=("$1"); (( argIndex_++ )); shift ;;
         esac
     done
-    (( _opts['help'] || _argIndex >= 1 )) || { local -a _missingArgs=("ARCHIVE"); _missingArgs=("${_missingArgs[@]:${_argIndex}}"); (( ${#_missingArgs[@]} == 1 )) && fail "missing required argument: ${_missingArgs[0]}" || fail "missing required arguments: ${_missingArgs[*]}"; }
-    declare -g _failHandler="${_prevFailHandler}"
+    (( _opts['help'] || argIndex_ >= 1 )) || { local -a missingArgs_=("ARCHIVE"); missingArgs_=("${missingArgs_[@]:${argIndex_}}"); (( ${#missingArgs_[@]} == 1 )) && fail "missing required argument: ${missingArgs_[0]}" || fail "missing required arguments: ${missingArgs_[*]}"; }
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 restoreCmdUsage() {
@@ -1439,7 +1439,7 @@ restoreCmdUsage() {
 }
 
 parseSetupArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=setupCmdUsage
     while (( $# > 0 )); do
         case "$1" in
@@ -1450,7 +1450,7 @@ parseSetupArgs() {
             *) unknownArg "$1" ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 setupCmdUsage() {
@@ -1469,7 +1469,7 @@ setupCmdUsage() {
 }
 
 parseSourcesArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=sourcesCmdUsage
     while (( $# > 0 )); do
         case "$1" in
@@ -1480,7 +1480,7 @@ parseSourcesArgs() {
             *) _args+=("$1"); shift ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 sourcesCmdUsage() {
@@ -1497,21 +1497,21 @@ sourcesCmdUsage() {
 }
 
 parseVerifyArgs() {
-    local _prevFailHandler="${_failHandler}"
+    local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=verifyCmdUsage
-    local _value
+    local value_
     while (( $# > 0 )); do
         case "$1" in
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--identity|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
-            --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
+            --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
             --) shift; _args+=("$@"); break ;;
             -[!0-9]*) fail "unknown option: $1" ;;
             *) _args+=("$1"); shift ;;
         esac
     done
-    declare -g _failHandler="${_prevFailHandler}"
+    declare -g _failHandler="${prevFailHandler_}"
 }
 
 verifyCmdUsage() {

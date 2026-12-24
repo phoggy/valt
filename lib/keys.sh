@@ -1008,30 +1008,30 @@ _signingKeyLines() {
 # again if it is wrong, up to 3 times, rather than failing later at the first typo.
 
 _prepareKey() {
-    local _key="$1"
+    local keyFile="$1"
     [[ -n ${rayvnTest_ValtKeyPassphrase} ]] && return 0
-    local _path; _path="${ tildePath "${_key}"; }"
-    local _prompt; _prompt="${ show "Enter passphrase for" path "${_path}"; }"
-    local -i _attempt _passFd
-    local _error
-    for (( _attempt = 1; _attempt <= 3; _attempt++ )); do
-        readPassword "${_prompt}" rayvnTest_ValtKeyPassphrase || fail
+    local shownPath; shownPath="${ tildePath "${keyFile}"; }"
+    local prompt; prompt="${ show "Enter passphrase for" path "${shownPath}"; }"
+    local -i attempt passFd
+    local message
+    for (( attempt = 1; attempt <= 3; attempt++ )); do
+        readPassword "${prompt}" rayvnTest_ValtKeyPassphrase || fail
         cursorUpOneAndEraseLine
         [[ -n ${rayvnTest_ValtKeyPassphrase} ]] || fail "cancelled"
 
         # age itself, not _age: that fails on a wrong passphrase, writing to the terminal, where this cannot see it
 
-        exec {_passFd}< <(printf '%s' "${rayvnTest_ValtKeyPassphrase}")
-        if _error="${ AGE_PASSPHRASE_FD="${_passFd}" _runAge --decrypt -j batchpass < "${_key}" 2>&1 > /dev/null; }"; then
-            exec {_passFd}<&-
+        exec {passFd}< <(printf '%s' "${rayvnTest_ValtKeyPassphrase}")
+        if message="${ AGE_PASSPHRASE_FD="${passFd}" _runAge --decrypt -j batchpass < "${keyFile}" 2>&1 > /dev/null; }"; then
+            exec {passFd}<&-
             return 0
         fi
-        exec {_passFd}<&-
-        [[ ${_error} == *"incorrect passphrase"* ]] || fail "could not unlock" path "${_path}" glue ":" "${_error}"
+        exec {passFd}<&-
+        [[ ${message} == *"incorrect passphrase"* ]] || fail "could not unlock" path "${shownPath}" glue ":" "${message}"
         rayvnTest_ValtKeyPassphrase=''
-        (( _attempt < 3 )) && show warning "Incorrect passphrase; try again."
+        (( attempt < 3 )) && show warning "Incorrect passphrase; try again."
     done
-    fail "incorrect passphrase for" path "${_path}"
+    fail "incorrect passphrase for" path "${shownPath}"
 }
 
 _assertValtKey() {
@@ -1043,20 +1043,20 @@ _assertValtKey() {
 _addRecipientFromKey() {
     assertFile "$1"
     local keyFile="$1"
-    local -n _argsArrayRef="$2"
-    local -n _hasRecipientRef="$3"
+    local -n argsArrayRef_="$2"
+    local -n hasRecipientRef_="$3"
     local recipient; recipient="${ recipient "${keyFile}"; }"
-    _hasRecipientValue "${recipient}" "${_argsArrayRef[@]}" || _argsArrayRef+=( '-r' "${recipient}" )
-    _hasRecipientRef=1
+    _hasRecipientValue "${recipient}" "${argsArrayRef_[@]}" || argsArrayRef_+=( '-r' "${recipient}" )
+    hasRecipientRef_=1
 }
 
 _addRecipient() {
     [[ ${1:0:3} == 'age' ]] || fail "not a recipient: $1"
     local recipient; recipient="$1"
-    local -n _argsArrayRef="$2"
-    local -n _hasRecipientRef="$3"
-    _hasRecipientValue "${recipient}" "${_argsArrayRef[@]}" || _argsArrayRef+=( '-r' "${recipient}" )
-    _hasRecipientRef=1
+    local -n argsArrayRef_="$2"
+    local -n hasRecipientRef_="$3"
+    _hasRecipientValue "${recipient}" "${argsArrayRef_[@]}" || argsArrayRef_+=( '-r' "${recipient}" )
+    hasRecipientRef_=1
 }
 
 # Succeeds if recipient is already in the args (as '-r RECIPIENT'), so that it is not added twice: age warns about

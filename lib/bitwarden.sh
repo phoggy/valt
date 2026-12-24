@@ -96,8 +96,8 @@ checkBitwardenCli() {
 openVault() {
     local serverUrl="$1"
     if (( ! _vaultUsingParentSession )); then
-        local spinnerId vault='vault' _url
-        _url="${ show url "${serverUrl}"; }"
+        local spinnerId vault='vault' shownUrl
+        shownUrl="${ show url "${serverUrl}"; }"
         if [[ -n ${BW_CLIENTID:-} ]]; then
             if [[ -z ${VALT_BITWARDEN_EMAIL:-} && -n ${WARDN_CLIENT_EMAIL:-} ]]; then
                 warn "WARDN_CLIENT_EMAIL is now VALT_BITWARDEN_EMAIL: set that instead"
@@ -107,13 +107,13 @@ openVault() {
                 fail "BW_CLIENTID is set, so VALT_BITWARDEN_EMAIL must be set to the email address for the account"
             vault="${ show "vault" bold literal "${VALT_BITWARDEN_EMAIL}"; }"
         fi
-        startSpinner spinnerId "Unlocking ${vault} at ${_url}"
+        startSpinner spinnerId "Unlocking ${vault} at ${shownUrl}"
         logoutFromVault force # just in case there is an active session
         _vaultLoggedIn=1 # from here on, so that a failed or partial login is logged out of too
         declare -gx BW_SESSION
-        local _error
-        _error="${ bw config server "${serverUrl}" 2>&1 > /dev/null; }" || # else it would use the server set before
-            fail "could not set the Bitwarden server to" url "${serverUrl}" glue error "${_error:+: ${_error}}"
+        local message
+        message="${ bw config server "${serverUrl}" 2>&1 > /dev/null; }" || # else it would use the server set before
+            fail "could not set the Bitwarden server to" url "${serverUrl}" glue error "${message:+: ${message}}"
         if [[ -n ${BW_CLIENTID:-} ]]; then
             debug "login with api key"
             bw login --apikey > /dev/null || fail "login with api key failed"

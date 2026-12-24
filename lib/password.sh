@@ -240,73 +240,72 @@ _strengthReportJson() {
 # As readPassword, with the terminal functions, and ttyFd, using the terminal.
 
 _readPasswordAtTerminal() {
-    local _result _count=0 _mask _key
-    # Not named _prompt: rayvn/prompt assigns that name (unscoped), which would replace ours through dynamic scoping
+    local result_ count_=0 mask_ key_
 
-    local _rpPrompt; _rpPrompt="${ show bold "$1: "; }"
-    local -n _resultVarRef="$2"
-    local _testUseCase="${3:-}"
-    local _testThreatLevel="${4:-}"
-    local _timeout="${5:-}"
-    local -i _cancelled=0
-    local -i _visible=1
-    local -i _show=1
-    local _resultCode=0
-    _resultVarRef=''
-    (( skipReadPasswordStrength )) && _testUseCase=''
+    local prompt_; prompt_="${ show bold "$1: "; }"
+    local -n resultRef_="$2"
+    local testUseCase_="${3:-}"
+    local testThreatLevel_="${4:-}"
+    local timeout_="${5:-}"
+    local -i cancelled_=0
+    local -i visible_=1
+    local -i show_=1
+    local resultCode_=0
+    resultRef_=''
+    (( skipReadPasswordStrength )) && testUseCase_=''
     [[ -v passwordVisibility ]] || declare -gx passwordVisibility='none'
 
     case ${passwordVisibility} in
-        none) _visible=0; _show=0; _rpPrompt="$1" ;;
-        hide) _show=0 ;;
-        show) _show=1 ;;
+        none) visible_=0; show_=0; prompt_="$1" ;;
+        hide) show_=0 ;;
+        show) show_=1 ;;
         *) fail "unknown visibility mode: ${passwordVisibility}"
     esac
 
-    if (( ! _visible )); then
-        secureRequest "${_rpPrompt}" _result true "${_timeout}" || return $?
-        [[ -z ${_testUseCase} ]] && cursorUpToColumn 1 $(( _promptCol + ${#_promptPlainHint} + 3 ))  # back to the prompt line
+    if (( ! visible_ )); then
+        secureRequest "${prompt_}" result_ true "${timeout_}" || return $?
+        [[ -z ${testUseCase_} ]] && cursorUpToColumn 1 $(( _promptCol + ${#_promptPlainHint} + 3 ))  # back to the prompt line
     else
         _readPassword
-        (( _cancelled )) && _result='' # not what was typed so far
-        [[ -n ${_testUseCase} ]] && echo >&${ttyFd} # end the prompt line, so the report starts below it
+        (( cancelled_ )) && result_='' # not what was typed so far
+        [[ -n ${testUseCase_} ]] && echo >&${ttyFd} # end the prompt line, so the report starts below it
     fi
-    [[ ${_result} == '' ]] && _cancelled=1
+    [[ ${result_} == '' ]] && cancelled_=1
 
     # Check result if requested and not canceled
 
-    if (( ! _cancelled )) && [[ -n ${_testUseCase} ]]; then
-        local -a _strengthReport=()
-        local _strengthScore
-        passwordStrength _result "${_testUseCase}" "${_testThreatLevel}" _strengthScore _strengthReport; _resultCode=$?
+    if (( ! cancelled_ )) && [[ -n ${testUseCase_} ]]; then
+        local -a strengthReport_=()
+        local strengthScore_
+        passwordStrength result_ "${testUseCase_}" "${testThreatLevel_}" strengthScore_ strengthReport_; resultCode_=$?
         # Show the summary after the prompt on its line if it fits, otherwise on the next line, indented. Write to the
         # terminal like the prompt itself, never stdout: callers may redirect stdout (e.g. to a key file)
 
-        _showStrengthSummary "${_strengthReport[0]}"
-        if (( _resultCode == 1 )); then
-            local _line
-            for _line in "${_strengthReport[@]:1}"; do
-                echo "${_line:+    }${_line}" >&${ttyFd}
+        _showStrengthSummary "${strengthReport_[0]}"
+        if (( resultCode_ == 1 )); then
+            local line_
+            for line_ in "${strengthReport_[@]:1}"; do
+                echo "${line_:+    }${line_}" >&${ttyFd}
             done
         fi
-        (( _resultCode == 2 )) && _resultCode=0 # strong enough; the summary warns that breaches were not checked
+        (( resultCode_ == 2 )) && resultCode_=0 # strong enough; the summary warns that breaches were not checked
     else
         echo >&${ttyFd} # complete the line
     fi
 
     # Return the result if not canceled and either unchecked or safe to use
 
-    (( _resultCode == 0 )) && _resultVarRef="${_result}"
-    return ${_resultCode}
+    (( resultCode_ == 0 )) && resultRef_="${result_}"
+    return ${resultCode_}
 }
 
 # Show a strength summary on the line of the hidden prompt just entered, after its '[hidden]' hint, if it fits;
-# otherwise on the next line, indented. Uses readPassword's _visible and the position rayvn/prompt recorded for the
+# otherwise on the next line, indented. Uses readPassword's visible_ and the position rayvn/prompt recorded for the
 # hint (_promptCol, _promptPlainHint); on success the prompt leaves the cursor at the start of the next line.
 
 _showStrengthSummary() {
     local summary="$1"
-    if (( ! _visible )) && [[ -n ${_promptCol:-} ]]; then
+    if (( ! visible_ )) && [[ -n ${_promptCol:-} ]]; then
         local rows=0 cols=0
         terminalSize rows cols 2> /dev/null || cols=0
         local visibleSummary; visibleSummary="${ stripAnsi "${summary}"; }"
@@ -322,38 +321,38 @@ _showStrengthSummary() {
 }
 
 _readPassword() {
-    echo -n "${_rpPrompt}" >&${ttyFd}
+    echo -n "${prompt_}" >&${ttyFd}
     while :; do
-        (( _visible )) && echo -n "${_mask}" >&${ttyFd}
-        IFS= read -s -n 1 -t ${_timeout:-30} _key <&${ttyFd}
+        (( visible_ )) && echo -n "${mask_}" >&${ttyFd}
+        IFS= read -s -n 1 -t ${timeout_:-30} key_ <&${ttyFd}
 
         if (( $? >= 128  )); then                # timeout
-            _cancelled=1
+            cancelled_=1
             break
-        elif [[ ${_key} =~ [[:print:]] ]]; then  # valid character
-            _count=$(( _count+1 ))
-            (( _show )) && _mask=${_key} || _mask='*'
-            _result+=${_key}
-        elif [[ ${_key} == $'\177' ]]; then      # backspace
-            if (( ${_count} > 0 )); then
-                _count=$(( _count-1 ))
-                _mask=$'\b \b'
-                _result="${_result%?}"
+        elif [[ ${key_} =~ [[:print:]] ]]; then  # valid character
+            count_=$(( count_+1 ))
+            (( show_ )) && mask_=${key_} || mask_='*'
+            result_+=${key_}
+        elif [[ ${key_} == $'\177' ]]; then      # backspace
+            if (( ${count_} > 0 )); then
+                count_=$(( count_-1 ))
+                mask_=$'\b \b'
+                result_="${result_%?}"
             else
-                _mask=''
+                mask_=''
             fi
-        elif [[ ${_key} == $'\e' ]] ; then       # ESC
-            _cancelled=1
+        elif [[ ${key_} == $'\e' ]] ; then       # ESC
+            cancelled_=1
             break
-        elif [[ ${_key} == '' ]] ; then          # enter
+        elif [[ ${key_} == '' ]] ; then          # enter
             break
         fi
     done
 
     # Mask password if we did not do so above
 
-    if (( _show )); then
-        repeat $'\b' ${_count} >&${ttyFd}
-        repeat '*' ${_count}  >&${ttyFd}
+    if (( show_ )); then
+        repeat $'\b' ${count_} >&${ttyFd}
+        repeat '*' ${count_}  >&${ttyFd}
     fi
 }
