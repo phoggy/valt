@@ -14,17 +14,17 @@
 #
 # - On backup, snapshotOpen calls the source's one extra hook, `Find`, which outputs a line for each new export it
 #   finds: its path, or, when the export's name holds a better time than its file's, that time (epoch seconds), a tab,
-#   then its path. For the newest one, it asks whether to take it, and delete all it found once it is stored; if that is
-#   no newer than the stored copy, it asks instead whether to delete what it found. With valt backup --yes, neither is
-#   asked: the newest is taken if it is newer, and only exports identical to the stored copy are deleted; any other is
-#   left, saying so. Either way snapshotCollect deletes them, once it has checked that the stored copy is signed by
-#   your key and decrypts. It fails if there is neither an export taken nor a copy in the store, saying how to make
-#   one (the source gives snapshotOpen that text), and warns about a copy older than snapshotMaxAge days (a setting,
-#   90 if not set; see 'valt config'). Then, once your key's passphrase has been asked for, snapshotCollect encrypts a
-#   taken export to your key, signs it, checks that it decrypts to the export, deletes the exports found (see above)
-#   and all but the last 3 copies in the store, and adds the new copy to the backup. The others are only kept in case
-#   the new one is not really newer (its name says when it was made, but not in which time zone), or is no good: to go
-#   back to one, delete those after it, with their signatures.
+#   then its path; it returns 1 if it cannot look, which fails the backup. For the newest one, it asks whether to take
+#   it, and delete all it found once it is stored; if that is no newer than the stored copy, it asks instead whether to
+#   delete what it found. With valt backup --yes, neither is asked: the newest is taken if it is newer, and only exports
+#   identical to the stored copy are deleted; any other is left, saying so. Either way snapshotCollect deletes them,
+#   once it has checked that the stored copy is signed by your key and decrypts. It fails if there is neither an export
+#   taken nor a copy in the store, saying how to make one (the source gives snapshotOpen that text), and warns about a
+#   copy older than snapshotMaxAge days (a setting, 90 if not set; see 'valt config'). Then, once your key's passphrase
+#   has been asked for, snapshotCollect encrypts a taken export to your key, signs it, checks that it decrypts to the
+#   export, deletes the exports found (see above) and all but the last 3 copies in the store, and adds the new copy to
+#   the backup. The others are only kept in case the new one is not really newer (its name says when it was made, but
+#   not in which time zone), or is no good: to go back to one, delete those after it, with their signatures.
 # - The stored copy's name holds the time of its export, which is the time used: a file's own time is lost when the store
 #   is copied to another computer, say. Times are compared as written, since those in exports' names have no zone.
 # - On restore, snapshotRestore saves it, still encrypted, into the restore's directory for the source (see
@@ -255,7 +255,8 @@ _snapshotStoredCopies() {
 _snapshotFindExport() {
     local name="$1"
     local -a found=()
-    mapfile -t found < <(callSourceHook "${name}" Find)
+    local lines; lines="${ callSourceHook "${name}" Find; }" || fail "${name}: could not look for a new export"
+    mapfile -t found <<< "${lines}"
     local line epoch path newest='' newestEpoch=0
     local -a exports=()
     for line in "${found[@]}"; do

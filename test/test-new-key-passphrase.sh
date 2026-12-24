@@ -17,6 +17,7 @@ main() {
     testWeakPassphraseIsRejected
     testMismatchAsksAgain
     testEmptyEntryCancels
+    testEmptyConfirmCancels
     testCancelledQuestionExits
     testAllowWeakSkipsStrengthCheck
     testAdviceShownOnlyAtFirst
@@ -156,6 +157,13 @@ testMismatchAsksAgain() {
     readNewKeyPassphrase output 1 0 "0:${strong}" "0:something else" "0:${strong}" "0:${strong}"
     assertContains "do not match" "${output}"
     assertContains "|${strong}" "${output}"
+}
+
+testEmptyConfirmCancels() {
+    local output
+    readNewKeyPassphrase output 1 0 "0:${strong}" "0:" "0:${strong}" "0:${strong}"
+    assertContains "BYE: Cancelled; no key was created." "${output}"
+    [[ ${output} != *"do not match"* ]] || fail "cancelling is not a mismatch: ${output}"
 }
 
 testEmptyEntryCancels() {

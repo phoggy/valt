@@ -2631,7 +2631,7 @@ openPaperKey() {
 # preselects no, so that a quick test key does not replace the default by accident.
 
 offerDefaultKey() {
-    local keyFile; keyFile="${ cd "${ dirname "$1"; }" && pwd -P; }/${ basename "$1"; }"
+    local keyFile; setFileVar keyFile "$1" "key file"
     local makeDefault=$2
     isDefaultValtKey "${keyFile}" && return 0
     local defaultKey; defaultKey="${ defaultValtKeyFile; }"

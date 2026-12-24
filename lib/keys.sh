@@ -1119,6 +1119,7 @@ _readNewKeyPassphrase() {
         esac
         [[ -n ${_rnkpFirst} ]] || bye "Cancelled; no key was created."
         readPassword "${confirmPrompt}" _rnkpSecond '' '' "${timeout}" || bye "Cancelled; no key was created."
+        [[ -n ${_rnkpSecond} ]] || bye "Cancelled; no key was created."
         if [[ ${_rnkpFirst} != "${_rnkpSecond}" ]]; then
             show nl "The two entries do not match; enter it again." nl
             continue

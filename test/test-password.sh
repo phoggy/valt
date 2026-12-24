@@ -8,6 +8,9 @@ main() {
     testReadPasswordChecksStrengthForUseCase
     testReadPasswordCallersUseCurrentSignature
     testReadConfirmedPasswordReturnsOnWeak
+    testVisibleEntryCancelled
+    testVisibleEntryTimesOut
+    testVisibleConfirmCancelled
     testGeneratePassphrase
     testGeneratePassword
 
@@ -71,6 +74,43 @@ testReadConfirmedPasswordReturnsOnWeak() {
 testReadPasswordCallersUseCurrentSignature() {
     local callers; callers="${ grep -rnE 'readPassword "[^"]*" [a-zA-Z_]+ [0-9$]' "${valtHome}/bin" "${valtHome}/lib"; }"
     assertEqual '' "${callers}" "readPassword callers must pass a use case (or nothing) as the third argument"
+}
+
+# ESC while entering a visible password must cancel it, not enter what was typed so far
+
+testVisibleEntryCancelled() {
+    local visibility typed entered
+    for visibility in hide show; do
+        for typed in $'abc\e' $'abc\n'; do
+            local passwordVisibility="${visibility}" password='before'
+            entered="${ makeTempFile; }"
+            printf '%s' "${typed}" > "${entered}"
+            eval "_readPasswordAtTerminal 'Enter password' password ${ttyFd}< '${entered}'" 2> /dev/null # what it shows is lost
+            if [[ ${typed} == *$'\e' ]]; then
+                assertEqual '' "${password}" "ESC must cancel (${visibility})"
+            else
+                assertEqual 'abc' "${password}" "enter must accept (${visibility})"
+            fi
+        done
+    done
+}
+
+testVisibleEntryTimesOut() {
+    local passwordVisibility='hide' password='before'
+    eval "_readPasswordAtTerminal 'Enter password' password '' '' 1 ${ttyFd}< <(printf abc; sleep 3)" 2> /dev/null
+    assertEqual '' "${password}" "a timeout must cancel"
+}
+
+testVisibleConfirmCancelled() {
+    local passwordVisibility='hide' password='' entered output
+    entered="${ makeTempFile; }"
+    printf 'abc\nab\e' > "${entered}"
+    output="${ (
+        withTerminal() { "$@"; } # so that the entries come from the file
+        eval "readConfirmedPassword 'Enter password' password ${ttyFd}< '${entered}'"
+    ) 2>&1; }" && fail "it must fail"
+    assertContains "cancelled" "${output}"
+    [[ ${output} != *"do not match"* ]] || fail "cancelling is not a mismatch: ${output}"
 }
 
 testGeneratePassphrase() {

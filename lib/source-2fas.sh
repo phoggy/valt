@@ -26,15 +26,24 @@ source2FASSettings() {
 
 # ◇ The 2fas source's Find hook (see Snapshot sources in valt/snapshot): the 2FAS exports in your downloads directory
 #   (see downloadsDir), each with the time in its name, also if a browser or Finder added to it, e.g. ' (1)' or ' 2'.
+#   Fails if that directory cannot be read, since a new export in it would be missed.
 
 source2FASFind() {
-    local file stamp
+    local file stamp epoch
     local downloads; downloads="${ downloadsDir; }"
+    if [[ -d ${downloads} ]] && ! ls "${downloads}" &> /dev/null; then
+        local hint=''
+        [[ ${OSTYPE} == darwin* ]] &&
+            hint=" Allow your terminal to, in System Settings → Privacy & Security → Files & Folders."
+        error "could not look for a new 2FAS export in" path "${downloads}" glue error ", which cannot be read.${hint}"
+        return 1
+    fi
     for file in "${downloads}"/2fas-backup-*.2fas; do
         [[ -f ${file} ]] || continue
         stamp="${file##*/2fas-backup-}"
-        if [[ ${stamp} =~ ^([0-9]{14})([^0-9].*)?\.2fas$ ]]; then
-            printf '%s\t%s\n' "${ compactTimeEpoch "${BASH_REMATCH[1]}"; }" "${file}"
+        if [[ ${stamp} =~ ^([0-9]{14})([^0-9].*)?\.2fas$ ]] &&
+           epoch="${ ( compactTimeEpoch "${BASH_REMATCH[1]}" ) 2> /dev/null; }"; then # else not a time
+            printf '%s\t%s\n' "${epoch}" "${file}"
         else
             echo "${file}"
         fi

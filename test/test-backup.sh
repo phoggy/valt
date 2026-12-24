@@ -16,6 +16,8 @@ main() {
     testBackup2fasWithAnotherKey
     testBackup2fasDamagedCopy
     testBadOptionsOpenNothing
+    testUnreadableDownloadsFails
+    testExportNameIsNotATime
     testCollectFailureClosesAndWritesNothing
     testCloseFailureClosesTheRest
     testOpenFailureWritesNothing
@@ -299,6 +301,8 @@ testBackup2fasKeepsStored() {
     assertFile "${home}/valt-sources/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
     assertFile "${first}"
     assertFile "${first}.minisig2"
+}
+
 # A stored export made with another key fails the backup when it is opened, saying what to do; a new export gets past it
 
 testBackup2fasWithAnotherKey() {
@@ -361,6 +365,37 @@ testBadOptionsOpenNothing() {
     assertEqual '' "${ ls -A "${dir}" "${readOnly}" | grep valt; }" "nothing must be written"
 }
 
+# If Downloads cannot be read, a new export in it would be missed; if there is none, there is no new export
+
+testUnreadableDownloadsFails() {
+    (( EUID )) || { echo "root can read anything: skipped"; return 0; }
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'first' > "${home}/Downloads/2fas-backup-20261001090000.2fas"
+    valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n one > /dev/null 2>&1 || fail "first backup failed"
+    echo 'second' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    chmod 000 "${home}/Downloads" || fail
+    local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }"
+    local status=$?
+    chmod 700 "${home}/Downloads" || fail
+    assertNotEqual 0 ${status} "it must fail: ${output}"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "could not look for a new 2FAS export in ~/Downloads, which cannot be read." "${output}"
+    assertContains "valt/2fas: could not look for a new export" "${output}"
+
+    rm -r "${home}/Downloads" || fail
+    output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }" || fail "${output}"
+}
+
+# An export whose name has digits that are no time is found by its file's time, and does not hide others
+
+testExportNameIsNotATime() {
+    local home; newHome home
+    echo 'odd' > "${home}/Downloads/2fas-backup-20269999999999.2fas"
+    echo 'good' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    local found; found="${ HOME="${home}"; loadSource valt/2fas; callSourceHook valt/2fas Find; }" || fail
+    assertContains "Downloads/2fas-backup-20269999999999.2fas" "${found}"
+    assertContains $'\t'"${home}/Downloads/2fas-backup-20261119130716.2fas" "${found}"
 }
 
 # A source whose collect fails fails the backup: every source opened is closed, and no backup is written

@@ -18,6 +18,7 @@ main() {
     testPaperGeneratesPdf
     testPaperReplacesPdf
     testPaperRelativePaths
+    testKeysRelativePaths
     testPaperUsesTemplate
     testPaperUsesStyle
     testPaperDocumentData
@@ -182,6 +183,20 @@ testPaperRelativePaths() {
     local output; output="${ cd "${ dirName "${key}"; }" && valt paper -k relative.json "${ baseName "${key}"; }" 2>&1; }"
     assertEqual 0 $? "paper with relative paths must succeed: ${output}"
     assertFile "${ _paperKeyFile "${key}"; }"
+}
+
+# Making the new key the default must not change where relative paths are looked for
+
+testKeysRelativePaths() {
+    local home; home="${ makeTempDir; }"
+    local dir; dir="${ makeTempDir; }"
+    cp "${completedInfoFile}" "${dir}/relative.json" || fail
+    mkdir "${dir}/keys" || fail
+    local output; output="${ cd "${dir}" && HOME="${home}" valt keys -n new -o keys -q -d -k relative.json 2>&1; }"
+    assertEqual 0 $? "keys with relative paths must succeed: ${output}"
+    assertContains "Default key set to" "${output}"
+    assertFile "${dir}/keys/new-key.pdf"
+    assertInFile "/keys/new.key" "${home}/.config/valt/valt.conf"
 }
 
 testPaperUsesTemplate() {

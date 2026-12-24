@@ -71,6 +71,7 @@ readConfirmedPassword() {
     readPassword "${_rcpPrompt}" _p1 "${_testUseCase}" "${_testThreatLevel}" "${_timeout}" || return 1
     [[ ${_p1} == '' ]] && fail "cancelled"
     readPassword "${_confirmPrompt}" _p2 '' '' "${_timeout}" || fail
+    [[ -n ${_p2} ]] || fail "cancelled"
     [[ ${_p1} == "${_p2}" ]] || fail "entries do not match"
     _resultVarRef="${_p1}"
 }
@@ -259,6 +260,7 @@ _readPasswordAtTerminal() {
         [[ -z ${_testUseCase} ]] && cursorUpToColumn 1 $(( _promptCol + ${#_promptPlainHint} + 3 ))  # back to the prompt line
     else
         _readPassword
+        (( _cancelled )) && _result='' # not what was typed so far
         [[ -n ${_testUseCase} ]] && echo >&${ttyFd} # end the prompt line, so the report starts below it
     fi
     [[ ${_result} == '' ]] && _cancelled=1
@@ -318,7 +320,7 @@ _readPassword() {
         IFS= read -s -n 1 -t ${_timeout:-30} _key <&${ttyFd}
 
         if (( $? >= 128  )); then                # timeout
-            _cancelled=true
+            _cancelled=1
             break
         elif [[ ${_key} =~ [[:print:]] ]]; then  # valid character
             _count=$(( _count+1 ))
@@ -333,7 +335,7 @@ _readPassword() {
                 _mask=''
             fi
         elif [[ ${_key} == $'\e' ]] ; then       # ESC
-            _cancelled=true;
+            _cancelled=1
             break
         elif [[ ${_key} == '' ]] ; then          # enter
             break
