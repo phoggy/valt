@@ -111,7 +111,9 @@ openVault() {
         logoutFromVault force # just in case there is an active session
         _vaultLoggedIn=1 # from here on, so that a failed or partial login is logged out of too
         declare -gx BW_SESSION
-        bw config server "${serverUrl}" &> /dev/null
+        local _error
+        _error="${ bw config server "${serverUrl}" 2>&1 > /dev/null; }" || # else it would use the server set before
+            fail "could not set the Bitwarden server to" url "${serverUrl}" glue error "${_error:+: ${_error}}"
         if [[ -n ${BW_CLIENTID:-} ]]; then
             debug "login with api key"
             bw login --apikey > /dev/null || fail "login with api key failed"
@@ -293,15 +295,30 @@ assertVaultEmpty() {
         echo "to a new account (with a Premium subscription if you have attachments)."
         echo
         echo "If you choose to empty the target vault:"
-        echo
-        show "  1. In a browser, login at" url "${serverUrl}" "."
-        show "  2. In the left pane, under" bold "Settings" ", click" bold "My Account" "."
-        show "  3. In the" red "Danger zone" "section, click" red "Purge vault" "."
-        show "  4. In the popup, enter you master password and click" red "Purge vault" "."
-        echo
+        _vaultShowPurgeSteps "${serverUrl}"
         fail "the vault is not empty"
     fi
     stopSpinner spinnerId "${_vaultDoneCheck}"
+}
+
+# ◇ Succeeds if restoreVault began importing, but did not finish.
+
+isPartlyRestored() {
+    (( _vaultPartlyRestored ))
+}
+
+# ◇ If restoreVault began importing, but did not finish, warn that the vault holds only part of the backup, and say how to
+#   empty it, since a vault must be empty to restore to. Call when done with the vault, also after a failure.
+#
+# · ARGS
+#
+#   serverUrl (string)  The Bitwarden server, for the advice.
+
+warnIfPartlyRestored() {
+    isPartlyRestored || return 0
+    echo
+    warn "The restore did not finish, so the vault may hold only part of the backup. Empty it before you restore again:"
+    _vaultShowPurgeSteps "$1"
 }
 
 # ◇ Restore an exported vault (see exportVault) into the unlocked, empty vault: import its items and folders, then
@@ -351,6 +368,7 @@ restoreVault() {
     _vaultPrefixNamesWithIndex "${vaultFile}" "${importFile}" _rvAttachmentItemIds
 
     _vaultNextSpinner _rvSpinnerId "${_vaultDoneCheck}" "Importing ${ plural "${_rvItems}" item; }"
+    _vaultPartlyRestored=1 # until done, see warnIfPartlyRestored
     bw import bitwardenjson "${importFile}" > /dev/null || fail "could not import the vault"
     captureSecret _rvNewVault bw export --format json --raw || fail "could not export the imported vault"
     _vaultSpinnerDone _rvSpinnerId "${_vaultDoneCheck}"
@@ -369,6 +387,7 @@ restoreVault() {
     _vaultSpinner _rvSpinnerId "Adding restore note"
     _vaultAddNote "${source}" "${_rvItems}" "${_rvFolders}" "${uploaded}"
     _vaultSpinnerDone _rvSpinnerId "${_vaultDoneCheck}"
+    _vaultPartlyRestored=0
 
     _vaultRememberFolders "${_rvNewVault}"
     _rvItemsRef=${_rvItems}
@@ -436,11 +455,23 @@ _init_valt_bitwarden() {
     declare -gi _vaultUsingParentSession=0
     declare -gi _vaultLoggedIn=0
     declare -gi _vaultCliChecked=0
+    declare -gi _vaultPartlyRestored=0 # 1 from when restoreVault starts to import until it is done
     declare -g _vaultProgress='' # exportVault and restoreVault -p set a local of this name, which their helpers see
     declare -gA _vaultItemFolders=() # item name → its folder's name, in the vault last restored
     declare -g _vaultListedItems=''  # the items vaultExportSizeMb listed, for exportVault to use once
     declare -g _vaultProgressSpinner='' # the spinner of _vaultShowProgress, while it runs
     declare -g _vaultEmail='' # the email address of the opened vault's account, see vaultEmail
+}
+
+# Shows how to empty a vault. Args: serverUrl
+
+_vaultShowPurgeSteps() {
+    echo
+    show "  1. In a browser, login at" url "$1" "."
+    show "  2. In the left pane, under" bold "Settings" ", click" bold "My Account" "."
+    show "  3. In the" red "Danger zone" "section, click" red "Purge vault" "."
+    show "  4. In the popup, enter your master password and click" red "Purge vault" "."
+    echo
 }
 
 # Outputs the vault's status (e.g. unlocked), and remembers the email address of its account for vaultEmail. Called

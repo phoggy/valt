@@ -114,6 +114,15 @@ _newOutputDir() {
     printf '%s\0' "${_nodDirRef}" >> "${ tempDirPath "${_outputDirsList}"; }"
 }
 
+# Returns 1, after a message, if files cannot be made in a directory, e.g. because it is on a disk that is read only.
+# Args: dir
+
+_canWriteIn() {
+    local _cwiDir
+    _newOutputDir _cwiDir "$1/" || return 1
+    rmdir "${_cwiDir}"
+}
+
 # Puts a complete file in place, and any others that go with it, e.g. its signature: an interrupt waits until all are.
 # If the output exists it is written to rather than replaced, so that it keeps its permissions, owner and links, and if
 # that fails, e.g. because the disk is full, gets back what it had. The others replace what is there. Returns 1, after a

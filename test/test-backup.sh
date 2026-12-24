@@ -15,6 +15,7 @@ main() {
     testBackup2fasKeepsStored
     testBackup2fasWithAnotherKey
     testBackup2fasDamagedCopy
+    testBadOptionsOpenNothing
     testCollectFailureClosesAndWritesNothing
     testCloseFailureClosesTheRest
     testOpenFailureWritesNothing
@@ -337,6 +338,27 @@ testBackup2fasDamagedCopy() {
         fail "a damaged copy must fail the backup"
     output="${ stripAnsi "${output}"; }"
     assertContains "2fas-2026-10-01_09.00.00_UTC.2fas.age: the file, or its signature, has changed since" "${output}"
+}
+
+# What would only fail once everything has been collected must fail before any source is opened
+
+testBadOptionsOpenNothing() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local readOnly; readOnly="${ makeTempDir; }"
+    chmod 500 "${readOnly}" || fail
+    local log="${home}/thing.log" output
+    local -A messages=(["-z Nowhere/Land"]="unknown time zone" ["-n a/b"]="Invalid filename" ["-o ${readOnly}"]="could not write in")
+    (( EUID )) || unset "messages[-o ${readOnly}]" # root can write anywhere
+    local options
+    for options in "${!messages[@]}"; do
+        output="${ THING_LOG="${log}" valtIn "${home}" backup srcproj/thing -i "${keyFile}" -o "${dir}" ${options} 2>&1; }" &&
+            fail "it must fail with ${options}"
+        assertContains "${messages[${options}]}" "${ stripAnsi "${output}"; }"
+        [[ ! -e ${log} ]] || fail "nothing must be opened with ${options}: ${ cat "${log}"; }"
+    done
+    chmod 700 "${readOnly}"
+    assertEqual '' "${ ls -A "${dir}" "${readOnly}" | grep valt; }" "nothing must be written"
 }
 
 }

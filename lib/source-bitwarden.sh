@@ -127,7 +127,8 @@ sourceBitwardenLookup() {
     restoredVaultItemFolder "$2"
 }
 
-# ◇ The bitwarden source's Close hook: logs out of the vault, unless it used a parent session.
+# ◇ The bitwarden source's Close hook: logs out of the vault, unless it used a parent session; after a restore that did
+#   not finish, first says that the vault must be emptied.
 #
 # · ARGS
 #
@@ -135,6 +136,7 @@ sourceBitwardenLookup() {
 #   [exiting] (string) 'exiting' if valt is exiting early, when no spinner can be shown.
 
 sourceBitwardenClose() {
+    isPartlyRestored && ( warnIfPartlyRestored "${ _bitwardenServer restore; }" ) # must not keep it from logging out
     logoutFromVault "${2:-show}"
 }
 

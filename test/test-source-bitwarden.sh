@@ -25,6 +25,9 @@ main() {
     testDownloadIsRetried
     testLeftOutItemsAreCounted
     testVaultIsNotWrittenToTempFiles
+    testServerNotSetFails
+    testFailedRestoreSaysSo
+    testRestoreChecksDirectoryFirst
     testInterruptCleansUp
     testFailedUnlockCleansUp
 
@@ -69,6 +72,7 @@ mkdir -p "${d}/files"
 echo "$*" >> "${d}/log"
 [[ -f /dev/fd/0 ]] && echo "stdin: $*" >> "${d}/in-files" # see testVaultIsNotWrittenToTempFiles
 [[ -f /dev/fd/1 ]] && echo "stdout: $*" >> "${d}/in-files"
+[[ -n ${FAKE_BW_FAIL:-} && "$*" == ${FAKE_BW_FAIL}* ]] && { echo "fake bw: $1 failed" >&2; exit 1; }
 update() { local t; t="$(jq "$@" "${s}")" && printf '%s\n' "${t}" > "${s}"; }
 option() { local want="$1"; shift; while (( $# )); do [[ $1 == "${want}" ]] && { echo "$2"; return; }; shift; done; }
 case "$1 ${2:-}" in
@@ -550,6 +554,80 @@ assertNoVaultInFiles() {
     [[ -f $1/in-files ]] || return 0
     local found; found="${ grep -E '^jq|^stdout: (list items|login|unlock|export --format)' "$1/in-files"; }"
     [[ -z ${found} ]] || fail "the vault must not be in a temp file: ${found}"
+}
+
+# If bw does not take the server, it would go on using the one set before
+
+testServerNotSetFails() {
+    local home; newHome home
+    local vault; newFakeVault vault
+    local output
+    output="${ runIn "${home}" "${vault}" env FAKE_BW_FAIL='config server' \
+        valt backup bitwarden -i "${keyFile}" -o "${ makeTempDir; }" 2>&1; }" && fail "it must fail if the server is not set"
+    assertContains "could not set the Bitwarden server to https://vault.bitwarden.com: fake bw: config failed" \
+        "${ stripAnsi "${output}"; }"
+    grep -qE '^(login|unlock|export)' "${vault}/log" && fail "it must not log in: ${ cat "${vault}/log"; }"
+    return 0
+}
+
+# Once the import has begun, a failed restore must say that the vault must be emptied; before that, it must not
+
+testFailedRestoreSaysSo() {
+    local home; newHome home
+    local vault; newFakeVault vault
+    local dir; dir="${ makeTempDir; }"
+    runIn "${home}" "${vault}" valt backup bitwarden -i "${keyFile}" -o "${dir}" > /dev/null 2>&1 || fail "backup failed"
+    local backup; backup="${ theBackup "${dir}"; }"
+    local message='The restore did not finish, so the vault may hold only part of the backup.'
+    local step target output
+    for step in 'import' 'edit item' 'create attachment' 'create item'; do
+        newFakeVault target empty
+        output="${ runIn "${home}" "${target}" env FAKE_BW_FAIL="${step}" \
+            valt restore "${backup}" -i "${keyFile}" 2>&1; }" && fail "the restore must fail (${step})"
+        output="${ stripAnsi "${output}"; }"
+        assertContains "${message}" "${output}" "${step}"
+        assertContains "click Purge vault" "${output}" "${step}"
+        assertContains "login at https://vault.bitwarden.com" "${output}" "${step}"
+        assertEqual 'logout' "${ tail -n 1 "${target}/log"; }" "it must log out (${step})"
+    done
+    newFakeVault target empty
+    output="${ runIn "${home}" "${target}" env FAKE_BW_FAIL='sync' valt restore "${backup}" -i "${keyFile}" 2>&1; }" &&
+        fail "the restore must fail (sync)"
+    [[ ${output} != *"did not finish"* ]] || fail "nothing had been restored: ${output}"
+    output="${ runIn "${home}" "${target}" valt restore "${backup}" -i "${keyFile}" 2>&1; }" || fail "${output}"
+    [[ ${output} != *"did not finish"* ]] || fail "it was restored: ${output}"
+}
+
+# If restored files could not be written, the vault must not be restored first
+
+testRestoreChecksDirectoryFirst() {
+    (( EUID )) || { echo "root can write anywhere: skipped"; return 0; }
+    local home; newHome home
+    local vault; newFakeVault vault
+    local dir; dir="${ makeTempDir; }"
+    echo 'tokens' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    runIn "${home}" "${vault}" valt backup bitwarden 2fas -y -i "${keyFile}" -o "${dir}" > /dev/null 2>&1 ||
+        fail "backup failed"
+    local backup; backup="${ theBackup "${dir}"; }"
+    local target; newFakeVault target empty
+    local output
+    chmod 500 "${dir}" || fail
+    output="${ runIn "${home}" "${target}" valt restore "${backup}" -i "${keyFile}" 2>&1; }" && fail "it must fail"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "use --output-dir to say where restored files should go" "${output}"
+    [[ ! -e ${target}/log ]] || fail "bw must not be used: ${ cat "${target}/log"; }"
+
+    local out; out="${ makeTempDir; }"
+    output="${ runIn "${home}" "${target}" valt restore "${backup}" -i "${keyFile}" -o "${out}" 2>&1; }" || fail "${output}"
+    chmod 700 "${dir}" || fail
+    assertRestored "${target}"
+    assertEqual 'valt' "${ ls -A "${out}"; }"
+
+    # A backup given by its name alone, in the current directory
+
+    newFakeVault target empty
+    output="${ cd "${dir}" && runIn "${home}" "${target}" valt restore "${backup##*/}" -i "${keyFile}" 2>&1; }" || fail "${output}"
+    assertFile "${backup%.valt}-restored/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
 }
 
 # Ctrl-c, then another, during the attachment downloads: valt must log out, and leave no unencrypted vault behind

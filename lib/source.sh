@@ -545,6 +545,12 @@ _backupCreate() {
     local -a names=()
     _backupSourceNames given names
 
+    # The archive's name, time zone and directory, which would otherwise fail only once everything has been collected
+
+    assertValidFileName "${name}"
+    timeStamp "${zone}" > /dev/null || fail
+    _canWriteIn "${destDir}" || fail "no backup was made"
+
     # Each source, checked before anything is asked; then each source's settings, asking for any not known
 
     local source
@@ -643,6 +649,12 @@ restoreSourceBackup() {
             destDir="${archive%.valt}-restored-${n}"
         done
     fi
+
+    # Can its files be written? Found out only while restoring, some sources could already have been restored
+
+    local writeDir="${destDir}"
+    [[ -d ${writeDir} ]] || writeDir="${ dirname "${destDir}"; }"
+    _canWriteIn "${writeDir}" || fail "nothing was restored: use --output-dir to say where restored files should go"
 
     # Verify and decrypt it all first
 
