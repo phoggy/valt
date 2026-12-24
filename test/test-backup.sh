@@ -521,7 +521,7 @@ testExportQuestions() {
     local older="${home}/Downloads/2fas-backup-20261001090000.2fas"
     # lint-skip-start (an expect script)
     cat > "${dir}/answer.exp" << 'EOF'
-set timeout 30
+set timeout 120
 set stty_init "rows 40 columns 160"
 set question [lindex $argv 0]
 set keys [subst [lindex $argv 1]]

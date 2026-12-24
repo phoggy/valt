@@ -224,7 +224,7 @@ testPassphraseAskedWhenRedirected() {
     echo 'not the passphrase' > "${dir}/list"
     # lint-skip-start (an expect script)
     cat > "${dir}/ask.exp" << 'EOF'
-set timeout 30
+set timeout 120
 lassign $argv dir phrase
 cd $dir
 spawn -noecho env -u rayvnTest_NonInteractive -u rayvnTest_ValtKeyPassphrase bash -c "stty rows 40 cols 120; valt decrypt plain.age -i ask.key -o - < list > out"

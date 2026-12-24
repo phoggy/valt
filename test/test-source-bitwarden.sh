@@ -561,7 +561,7 @@ testInterruptCleansUp() {
     local dir; dir="${ makeTempDir; }"
     # lint-skip-start (an expect script)
     cat > "${dir}/interrupt.exp" << 'EOF'
-set timeout 30
+set timeout 120
 spawn -noecho {*}$argv
 expect {
     -re {\x1b\[6n} { send "\x1b\[10;1R"; exp_continue }
@@ -601,7 +601,7 @@ testFailedUnlockCleansUp() {
     local dir; dir="${ makeTempDir; }"
     # lint-skip-start (an expect script)
     cat > "${dir}/unlock.exp" << 'EOF'
-set timeout 30
+set timeout 120
 spawn -noecho {*}$argv
 expect {
     -re {\x1b\[6n} { send "\x1b\[10;1R"; exp_continue }

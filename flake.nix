@@ -67,6 +67,11 @@
           };
         });
 
+        # On Linux, Nix's programs do not look where the system keeps its time zones, so with TZ set to a named one (e.g.
+        # America/New_York) they would take times as UTC, and call the zone 'America'
+        timeZones = "${pkgs.tzdata}/share/zoneinfo";
+        timeZoneArgs = pkgs.lib.optionalString pkgs.stdenv.isLinux ''--set-default TZDIR "${timeZones}"'';
+
         # Runtime dependencies
         runtimeDeps = [
           pkgs.bash
@@ -148,7 +153,7 @@ EOF
             # Wrap valt with runtime dependencies on PATH. Include $out/bin so rayvn.up can find 'rayvn.up' and 'valt'
             # via PATH lookup for project root resolution. The paper key PDF uses the fonts in etc/fonts.
             wrapProgram "$out/bin/valt" \
-              --prefix PATH : "$out/bin:${pkgs.lib.makeBinPath runtimeDeps}"
+              --prefix PATH : "$out/bin:${pkgs.lib.makeBinPath runtimeDeps}" ${timeZoneArgs}
 
             runHook postInstall
           '';
@@ -214,7 +219,7 @@ EOF
             # not reminded about paper keys.
             wrapProgram "$out/bin/valt" \
               --prefix PATH : "$out/bin:${pkgs.lib.makeBinPath recoverDeps}" \
-              --set VALT_NO_PAPER_KEY_REMINDERS 1
+              --set VALT_NO_PAPER_KEY_REMINDERS 1 ${timeZoneArgs}
 
             # For decoding the paper key QR code (see etc/key-doc-template.typ).
             ln -s "${pkgs.qrtool}/bin/qrtool" "$out/bin/qrtool"
@@ -270,6 +275,7 @@ EOF
           ];
           shellHook = ''
             export PATH="${self}/bin:$PATH"
+            ${pkgs.lib.optionalString pkgs.stdenv.isLinux ''export TZDIR="''${TZDIR:-${timeZones}}"''}
             [[ $- == *i* ]] && echo "valt dev shell ready"
           '';
         };
