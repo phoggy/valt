@@ -144,12 +144,14 @@ source rayvn.up 'valt/decrypt'
 slowly() { echo secret; echo "hidden: $(ls -A "$1")"  > /dev/tty; bash -c 'echo started > /dev/tty; exec sleep 20'; }
 [[ $2 == pipeline ]] && echo | _writeFile "$1/file" slowly "$1" || _writeFile "$1/file" slowly "$1"
 EOF
+    # It uses bash's own kill: given a process group, Ubuntu 22.04's can signal every process instead, and 24.04's signals
+    # it but then fails, which ends expect at once
     cat > "${dir}/interrupt.exp" << 'EOF'
 set timeout 60
 spawn -noecho bash [lindex $argv 1] [lindex $argv 2] [lindex $argv 3]
 expect {
     started {
-        if {[lindex $argv 0] eq "INT"} { send "\x03" } else { exec kill -TERM -[exp_pid] }
+        if {[lindex $argv 0] eq "INT"} { send "\x03" } else { exec bash -c "kill -TERM -- -[exp_pid]" }
         exp_continue
     }
     eof { puts "ended" }
@@ -157,13 +159,19 @@ expect {
 }
 EOF
     # lint-skip-end
-    local signal how output
+    local signal how output left
     for signal in INT TERM; do
         for how in directly pipeline; do
-            output="${ expect "${dir}/interrupt.exp" ${signal} "${dir}/write.sh" "${dir}/out" ${how} 2>&1; }"
+            output="${ expect "${dir}/interrupt.exp" ${signal} "${dir}/write.sh" "${dir}/out" ${how} 2>&1; }" ||
+                fail "could not interrupt it with ${signal}, ${how}:" nl "${output}"
             assertContains "hidden: .valt-" "${output}" "the output must first be hidden"
             assertContains "ended" "${output}"
-            assertEqual '' "${ ls -A "${dir}/out"; }" "nothing may be left after ${signal}, ${how}"
+            left="${ find "${dir}/out" -mindepth 1; }"
+            if [[ -n ${left} ]]; then
+                sleep 2 # is it there to stay?
+                fail "nothing may be left after ${signal}, ${how}, but there was:" nl "${left}" nl "and 2 seconds later:" nl \
+                    "${ find "${dir}/out" -mindepth 1; }" nl "output:" nl "${output}"
+            fi
         done
     done
 }
