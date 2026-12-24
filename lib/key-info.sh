@@ -448,34 +448,40 @@ _pageKeyInfoJson() {
 }
 
 # Outputs a key.info file (the bash format earlier versions of valt used) as key info JSON. Runs in a subshell, so that
-# the file's variables do not leak.
+# the file's variables do not leak. Its own variables start with '_', which sourceConfigFile does not allow in the file's.
 
 _legacyKeyInfoJson() (
-    local legacyFile="$1"
-    local -a names=()
-    local line name
-    while IFS= read -r line; do
-        [[ ${line} =~ ^([A-Za-z][A-Za-z0-9_]*)= ]] || continue
-        memberOf "${BASH_REMATCH[1]}" names || names+=("${BASH_REMATCH[1]}")
-    done < "${legacyFile}"
-    sourceConfigFile "${legacyFile}"
+    local _lkFile="$1"
+    local -a _lkNames=()
+    local _lkLine _lkName
+    while IFS= read -r _lkLine; do
+        [[ ${_lkLine} =~ ^([A-Za-z][A-Za-z0-9_]*)= ]] || continue
+        _lkName="${BASH_REMATCH[1]}"
+        [[ ${_lkName} =~ ${_cfgReservedNames} ]] && continue # one that sourceConfigFile does not set
+        memberOf "${_lkName}" _lkNames || _lkNames+=("${_lkName}")
+    done < "${_lkFile}"
+
+    # Only the file's values are wanted, not those of variables with the same names, e.g. in the environment
+
+    (( ${#_lkNames[@]} )) && unset -v "${_lkNames[@]}"
+    sourceConfigFile "${_lkFile}"
 
     # Each value as JSON: arrays as lists (notes always one), others as strings, leaving out 'completed'
 
-    local json='{}' value
-    for name in "${names[@]}"; do
-        [[ ${name} == completed || ! -v ${name} ]] && continue
-        local -n valueRef="${name}"
-        if [[ ${valueRef@a} == *a* ]]; then
-            captureSecret value jq -n '$ARGS.positional' --args "${valueRef[@]}" || return 1
-        elif [[ ${name} == notes ]]; then
-            captureSecret value jq -n --arg note "${valueRef}" 'if $note == "" then [] else [$note] end' || return 1
+    local _lkJson='{}' _lkValue
+    for _lkName in "${_lkNames[@]}"; do
+        [[ ${_lkName} == completed || ! -v ${_lkName} ]] && continue
+        local -n _lkValueRef="${_lkName}"
+        if [[ ${_lkValueRef@a} == *a* ]]; then
+            captureSecret _lkValue jq -n '$ARGS.positional' --args "${_lkValueRef[@]}" || return 1
+        elif [[ ${_lkName} == notes ]]; then
+            captureSecret _lkValue jq -n --arg note "${_lkValueRef}" 'if $note == "" then [] else [$note] end' || return 1
         else
-            captureSecret value jq -n --arg value "${valueRef}" '$value' || return 1
+            captureSecret _lkValue jq -n --arg value "${_lkValueRef}" '$value' || return 1
         fi
-        unset -n valueRef
-        captureSecret json jq --arg name "${name}" --argjson value "${value}" '.[$name] = $value' \
-            < <(printf '%s' "${json}") || return 1
+        unset -n _lkValueRef
+        captureSecret _lkJson jq --arg name "${_lkName}" --argjson value "${_lkValue}" '.[$name] = $value' \
+            < <(printf '%s' "${_lkJson}") || return 1
     done
 
     # Contacts' ways split out, and, unless completed, the old template's samples left out
@@ -490,7 +496,7 @@ _legacyKeyInfoJson() (
           end
         | {greeting: (.greeting // ""), closing: (.closing // ""), author: (.author // ""), contacts,
            notes: (.notes // [])} + del(.greeting, .closing, .author, .contacts, .notes)
-    ' < <(printf '%s' "${json}")
+    ' < <(printf '%s' "${_lkJson}")
 )
 
 # Outputs count random bytes as hex.

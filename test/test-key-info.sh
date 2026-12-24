@@ -12,6 +12,7 @@ main() {
     testPageKeepsSpecialCharacters
     testProblems
     testMigrateLegacyKeyInfo
+    testLegacyKeyInfoRunsNothing
     testMigrateLeavesOutSamples
     testMigrateKeepsExistingFile
     testImportRoundTrip
@@ -262,6 +263,29 @@ INFO
     assertTrue "a converted complete key.info must be complete" isKeyInfoComplete "${info}"
     local mode; mode="${ stat -c '%a' "${info}" 2> /dev/null || stat -f '%Lp' "${info}"; }" # GNU first: its -f means something else
     assertEqual 600 "${mode}"
+}
+
+# The old format is bash: nothing in it may run, nor change what reads it.
+
+testLegacyKeyInfoRunsNothing() {
+    local dir="${testDir}/legacy-evil" json name
+    mkdir -p "${dir}" || fail
+    for name in names _lkNames; do
+        printf '%s\n' "greeting=hi" "json=x" "value=y" "line=z" "${name}=('greeting[\$(touch ${dir}/ran)]')" > "${dir}/key.info"
+        captureSecret json _legacyKeyInfoJson "${dir}/key.info" 2> /dev/null || fail "it must still be read"
+        assertFileDoesNotExist "${dir}/ran" "a command in key.info ran"
+        assertEqual hi "${ jq -r .greeting <<< "${json}"; }"
+    done
+
+    # Nor may a value of the environment take the place of one in the file
+
+    printf '%s\n' "greeting=hi" "FAKE_TOKEN=file" "fakeToken=file" 'otherToken=$(x)' > "${dir}/key.info"
+    json="${ (
+        export FAKE_TOKEN=env fakeToken=env otherToken=env
+        _legacyKeyInfoJson "${dir}/key.info" 2> /dev/null
+    ); }"
+    assertEqual file "${ jq -r .fakeToken <<< "${json}"; }"
+    [[ ${json} != *'"env"'* ]] || fail "a value of the environment is in the key info"
 }
 
 # A key.info not yet marked completed loses the old template's sample values
