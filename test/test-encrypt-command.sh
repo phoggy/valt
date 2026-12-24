@@ -26,6 +26,12 @@ main() {
     testEncryptVerifyRejectsNoSelf
     testDashNames
     testControlCharacterNames
+    testFailedSigningLeavesNothing
+    testInterruptedSigningLeavesNothing
+    testForceRemovesOtherSignature
+    testForceReplacesReadOnlySignature
+    testSigningNeedsFile
+    testInterruptedArchiveLeavesNothing
 
     # archive
     testArchiveRequiresSubcommand
@@ -323,6 +329,128 @@ testControlCharacterNames() {
         assertEqual 0 $? "decrypt: ${output}"
         assertEqual 'secret content' "${ cat "${dir}/${name}"; }"
     done
+}
+
+# Makes a minisign that runs a command instead of signing, setting the named var to its directory, for PATH.
+
+newSigningStandIn() {
+    local -n standInRef=$1
+    standInRef="${ makeTempDir; }"
+    printf '#!/usr/bin/env bash\n[[ $1 == -S ]] && { %s; }\nexec "%s" "$@"\n' "$2" "${ command -v minisign; }" \
+        > "${standInRef}/minisign"
+    chmod +x "${standInRef}/minisign"
+}
+
+testFailedSigningLeavesNothing() {
+    local file; newPlainFile file
+    local dir="${file%/*}" bin output
+    newSigningStandIn bin 'echo "signing failed" >&2; exit 2'
+    output="${ PATH="${bin}:${PATH}" valt encrypt "${file}" -i "${keyFile}" 2>&1; }"
+    assertNotEqual 0 $?
+    assertContains "signing failed" "${output}"
+    assertEqual 'secret.txt' "${ ls -A "${dir}"; }"
+
+    # With --force, what was there must stay, and still verify
+
+    valt encrypt "${file}" -i "${keyFile}" > /dev/null || fail
+    local before; before="${ cat "${file}.age" "${file}.age.minisig2" | sha256sum; }"
+    output="${ PATH="${bin}:${PATH}" valt encrypt "${file}" --force -i "${keyFile}" 2>&1; }"
+    assertNotEqual 0 $?
+    assertEqual "${before}" "${ cat "${file}.age" "${file}.age.minisig2" | sha256sum; }"
+    assertEqual $'secret.txt\nsecret.txt.age\nsecret.txt.age.minisig2' "${ ls -A "${dir}"; }"
+}
+
+testInterruptedSigningLeavesNothing() {
+    command -v expect > /dev/null || { echo "expect is not installed: skipped"; return 0; }
+    local file; newPlainFile file
+    local bin output
+    newSigningStandIn bin 'echo SIGNING > /dev/tty; exec sleep 20'
+    # lint-skip-start (an expect script)
+    cat > "${bin}/interrupt.exp" << 'EOF'
+set timeout 60
+spawn -noecho {*}$argv
+expect {
+    SIGNING { send "\x03"; exp_continue }
+    eof { puts "ended" }
+    timeout { puts "TIMED OUT" }
+}
+EOF
+    # lint-skip-end
+    output="${ PATH="${bin}:${PATH}" expect "${bin}/interrupt.exp" valt encrypt "${file}" -i "${keyFile}" 2>&1; }"
+    assertContains "SIGNING" "${output}"
+    assertContains "ended" "${output}"
+    assertEqual 'secret.txt' "${ ls -A "${file%/*}"; }"
+}
+
+# With --force, a signature of the other kind is for what was replaced
+
+testForceRemovesOtherSignature() {
+    local file; newPlainFile file
+    touch "${file}.age" "${file}.age.minisig"
+    valt encrypt "${file}" --force -i "${keyFile}" > /dev/null || fail
+    assertFileDoesNotExist "${file}.age.minisig"
+    assertFile "${file}.age.minisig2"
+    valt verify "${file}.age" -i "${keyFile}" > /dev/null || fail
+}
+
+testForceReplacesReadOnlySignature() {
+    local file; newPlainFile file
+    valt encrypt "${file}" -i "${keyFile}" > /dev/null || fail
+    chmod 444 "${file}.age.minisig2"
+    echo 'changed' > "${file}"
+    valt encrypt "${file}" --force -i "${keyFile}" > /dev/null || fail "must replace a read-only signature"
+    valt verify "${file}.age" -i "${keyFile}" > /dev/null || fail
+
+    # What cannot be replaced must fail, and change nothing
+
+    rm -f "${file}.age.minisig2"
+    mkdir "${file}.age.minisig2"
+    local before; before="${ sha256sum < "${file}.age"; }"
+    local output; output="${ valt encrypt "${file}" --force -i "${keyFile}" 2>&1; }"
+    assertNotEqual 0 $?
+    assertContains "is a directory" "${output}"
+    assertEqual "${before}" "${ sha256sum < "${file}.age"; }"
+    assertEqual '' "${ ls -A "${file}.age.minisig2"; }"
+}
+
+testSigningNeedsFile() {
+    local file; newPlainFile file
+    mkfifo "${file%/*}/pipe"
+    local name output
+    for name in /dev/null "${file%/*}/pipe"; do
+        output="${ valt encrypt "${file}" --force -i "${keyFile}" -o "${name}" 2>&1; }"
+        assertNotEqual 0 $?
+        assertContains "Signing requires an output file" "${output}"
+        [[ -e ${name} && ! -f ${name} ]] || fail "${name} was replaced"
+    done
+    valt encrypt "${file}" --force --no-sign -i "${keyFile}" -o /dev/null > /dev/null || fail
+}
+
+testInterruptedArchiveLeavesNothing() {
+    command -v expect > /dev/null || { echo "expect is not installed: skipped"; return 0; }
+    local file; newPlainFile file
+    local bin outDir output; bin="${ makeTempDir; }"; outDir="${ makeTempDir; }"
+    # lint-skip-start (scripts for other programs to run)
+    cat > "${bin}/tar" << EOF
+#!/usr/bin/env bash
+[[ \$1 == cJ && " \$* " == *" encrypted.tar.xz.age "* ]] && { echo partial; echo "MAKING \$(ls -A "${outDir}")" > /dev/tty; exec sleep 20; }
+exec "${ command -v tar; }" "\$@"
+EOF
+    cat > "${bin}/interrupt.exp" << 'EOF'
+set timeout 60
+spawn -noecho {*}$argv
+expect {
+    MAKING { send "\x03"; exp_continue }
+    eof { puts "ended" }
+    timeout { puts "TIMED OUT" }
+}
+EOF
+    # lint-skip-end
+    chmod +x "${bin}/tar"
+    output="${ PATH="${bin}:${PATH}" expect "${bin}/interrupt.exp" valt archive create "${file}" -i "${keyFile}" -o "${outDir}" 2>&1; }"
+    assertContains "MAKING .valt-" "${output}"
+    assertContains "ended" "${output}"
+    assertEqual '' "${ ls -A "${outDir}"; }"
 }
 
 # After a '--', every input is archived as a file, whatever its name; before it, '-C DIR' still changes directory

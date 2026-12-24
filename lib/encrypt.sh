@@ -18,7 +18,7 @@
 #   -p, --passphrase           Encrypt with a passphrase which will be requested via prompt. Cannot be combined with recipients.
 #   -v, --var NAME             Encrypt the value of scalar shell variable NAME. Cannot be combined with INPUT path.
 #   -o, --output PATH          Write the result to the file at PATH (default: standard output). Any existing file will be
-#                              overwritten.
+#                              overwritten. If this fails, returns 1, leaving any existing file as it was.
 #   [INPUT]                    Optional file path (default: standard input). If INPUT is a directory, it will be converted to a
 #                              tar file before encryption. Path cannot be combined with -v / --var.
 #
@@ -89,7 +89,11 @@ _encrypt() {
     elif [[ -n "${_encryptInputFile}" ]]; then
         [[ -e "${_encryptInputFile}" ]] || fail "not a file or directory:" path "${_encryptInputFile}"
         [[ -d "${_encryptInputFile}" ]] && _convertSourceToTar
-        cat "${_encryptInputFile}" | _encryptStdIn
+        if [[ -n "${_encryptOutputFile}" ]]; then
+            _encryptStdIn < "${_encryptInputFile}"
+        else
+            ( _encryptStdIn ) < "${_encryptInputFile}" # in a subshell, so that the caller can handle a failure
+        fi
     else
         _encryptStdIn
     fi
@@ -106,7 +110,7 @@ _convertSourceToTar() {
 
 _encryptStdIn() {
     if [[ -n "${_encryptOutputFile}" ]]; then
-        _age --encrypt "${_encryptArgs[@]}" > "${_encryptOutputFile}"
+        _writeFile "${_encryptOutputFile}" _age --encrypt "${_encryptArgs[@]}"
     else
         _age --encrypt "${_encryptArgs[@]}"
     fi

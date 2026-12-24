@@ -15,6 +15,8 @@ main() {
     testUpdateSigningKeepsSignaturesAndFiles
     testUpdateSigningRefusesUpdatedKey
     testUpdateSigningRejectsCreationOptions
+    testFailedKeygenLeavesNothing
+    testUnwritablePublicKeyLeavesNothing
 
     return 0
 }
@@ -240,6 +242,33 @@ testUpdateSigningRejectsCreationOptions() {
     assertContains "--force cannot be used with --update-signing" "${output}"
     assertTrue "the key must be unchanged" cmp -s "${valtHome}/test/fixtures/ed25519.key" "${dir}/ed25519.key"
     return 0
+}
+
+# A key must not be written unless age-keygen made one
+
+testFailedKeygenLeavesNothing() {
+    local bin dir body output; bin="${ makeTempDir; }"
+    for body in 'echo "flag provided but not defined: -pq" >&2; exit 2' 'exit 0' \
+                'echo "# created: 2026-12-23T00:00:00Z"; echo "# public key: age1pqtest"'; do
+        dir="${ makeTempDir; }"
+        printf '#!/usr/bin/env bash\n%s\n' "${body}" > "${bin}/age-keygen"
+        chmod +x "${bin}/age-keygen"
+        output="${ PATH="${bin}:${PATH}" rayvnTest_ValtKeyPassphrase="${strongPassphrase}" bash -c \
+            'source rayvn.up "valt/keys"; newValtKeys test "$1"' - "${dir}" 2>&1; }"
+        assertNotEqual 0 $? "must fail when age-keygen does: ${body}"
+        assertContains "age-keygen" "${output}"
+        assertEqual '' "${ ls -A "${dir}"; }"
+    done
+}
+
+testUnwritablePublicKeyLeavesNothing() {
+    local dir; dir="${ makeTempDir; }"
+    ln -s missing/test.pub "${dir}/test.pub" # so that it cannot be written
+    local output; output="${ rayvnTest_ValtKeyPassphrase="${strongPassphrase}" bash -c \
+        'source rayvn.up "valt/keys"; newValtKeys test "$1"' - "${dir}" 2>&1; }"
+    assertNotEqual 0 $?
+    assertContains "could not write" "${output}"
+    assertEqual '' "${ ls -A "${dir}"; }"
 }
 
 source rayvn.up 'rayvn/test' 'valt/keys'

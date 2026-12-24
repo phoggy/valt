@@ -180,7 +180,7 @@ newSecureArchive() {
     assertCompatibleRecipients "${encryptArgs[@]}"
     (( ${#inputPaths[@]} )) || invalidArgs "one or more files required"
 
-    # Check output file conflict
+    # Check output file conflict. With --force, an existing file is replaced only once the new one is complete.
 
     local archiveName="${name}.valt"
     local archivePubName="${archiveName}.pub"
@@ -251,7 +251,8 @@ newSecureArchive() {
 
     # Create the encrypted tar and sign it
 
-    _tarCreate 1 -C "${workDir}" "${_archiveEncryptedFiles[@]}" | encrypt "${encryptArgs[@]}" -o "${workDir}/${_archiveEncryptedName}" || fail
+    _tarCreate 1 -C "${workDir}" "${_archiveEncryptedFiles[@]}" | encrypt "${encryptArgs[@]}" -o "${workDir}/${_archiveEncryptedName}"
+    [[ "${PIPESTATUS[*]}" == '0 0' ]] || fail "could not encrypt the archive"
     signFile "${privateKey}" "${workDir}/${_archiveEncryptedName}" || fail
 
     # Remove the payload files so we only have the encrypted forms
@@ -263,11 +264,26 @@ newSecureArchive() {
 
     _publicReadMe "${workDir}/${_archiveReadMeName}" "${archiveName}" "${userReadmeText}" "${timestamp}" "${manifestFile}"
 
-    # Create the archive files
+    # Create the archive files, and put them in place only once both are complete; an interrupt waits until both are
 
-    _tarCreate 1 -C "${workDir}" "${_archiveFiles[@]}" > "${archiveFile}" || fail
-    if (( createPublic )); then
-        _tarCreate 1 -C "${workDir}" "${_archivePubFiles[@]}" > "${archivePubFile}" || fail
+    local outputDir; _newOutputDir outputDir "${archiveFile}" || fail
+    _tarCreate 1 -C "${workDir}" "${_archiveFiles[@]}" > "${outputDir}/${archiveName}" &&
+        { (( ! createPublic )) || _tarCreate 1 -C "${workDir}" "${_archivePubFiles[@]}" > "${outputDir}/${archivePubName}"; } &&
+        (
+            trap '' INT TERM HUP
+            local previous="${outputDir}/previous"
+            if [[ -e ${archiveFile} || -L ${archiveFile} ]]; then mv -f "${archiveFile}" "${previous}" || exit 1; fi
+            mv -f "${outputDir}/${archiveName}" "${archiveFile}" &&
+                { (( ! createPublic )) || mv -f "${outputDir}/${archivePubName}" "${archivePubFile}"; } && exit 0
+            rm -f "${archiveFile}"
+            [[ -e ${previous} || -L ${previous} ]] && mv -f "${previous}" "${archiveFile}"
+            exit 1
+        )
+    local status=$?
+    rm -rf "${outputDir}"
+    if (( status )); then
+        (( createPublic )) && fail "could not write" path "${archiveFile}" error "and its public companion"
+        fail "could not write" path "${archiveFile}"
     fi
 
     # Finally, return the archive file name via stdout
@@ -422,7 +438,7 @@ extractPublicArchive() {
         [[ ${member} == "${_archiveEncryptedName}" ]] || pubFiles+=("${member}")
     done
     tar xJf "${privateArchive}" -C "${tmpDir}" "${pubFiles[@]}" || fail
-    _tarCreate 1 -C "${tmpDir}" "${pubFiles[@]}" > "${publicArchive}" || fail
+    _writeFile "${publicArchive}" _tarCreate 1 -C "${tmpDir}" "${pubFiles[@]}" || fail
 }
 
 
@@ -794,11 +810,7 @@ _checkOutputConflict() {
     while (( $# )); do
         if [[ -e "$1" ]]; then
             [[ -d "$1" ]] && fail "$1 already exists and is a directory"
-            if (( _force )); then
-                rm "$1" || fail
-            else
-                fail "$1 already exists, use --force to overwrite"
-            fi
+            (( _force )) || fail "$1 already exists, use --force to overwrite"
         fi
         shift
     done

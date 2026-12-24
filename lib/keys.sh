@@ -164,7 +164,7 @@ newValtKeys() {
 
     # Generate the post-quantum age private key (includes public key)
 
-    mapfile -t agePrivateKey < <( age-keygen -pq 2> /dev/null ) || fail
+    _newAgeKey agePrivateKey
 
     # Extract the created line and public key (hopefully future proof)
 
@@ -215,7 +215,10 @@ newValtKeys() {
 
     # Write public key
 
-    printf '%s\n' "${valtPubKey[@]}" > "${_publicKeyFile}"
+    if ! printf '%s\n' "${valtPubKey[@]}" > "${_publicKeyFile}"; then
+        rm -f "${_keyFile}" "${_publicKeyFile}"
+        fail "could not write" path "${_publicKeyFile}"
+    fi
 
     # Assign results if var specified
 
@@ -850,6 +853,27 @@ _newSigningKeyPair() {
     mapfile -t _nskpPublicRef < "${publicFile}" || fail
     mapfile -t _nskpPrivateRef < "${privateFile}" || fail
     rm "${publicFile}" "${privateFile}" &> /dev/null
+}
+
+# Sets the named array to the lines of a new post-quantum age key, failing unless it has all the lines that a valt key
+# needs. Args: linesRef
+
+_newAgeKey() {
+    local -n _nakLinesRef=$1
+    local _nakKey _nakPrefix _nakIndex
+    local _nakErrors; _nakErrors="${ makeTempFile; }" # age-keygen also writes the public key here
+    if ! captureSecret _nakKey age-keygen -pq 2> "${_nakErrors}"; then
+        fail "age-keygen could not make a post-quantum key, which needs age 1.3 or later:" nl \
+             literal "${ head -n 3 "${_nakErrors}"; }"
+    fi
+    mapfile -t _nakLinesRef < <(printf '%s\n' "${_nakKey}")
+    eraseVars _nakKey
+    for _nakPrefix in "${_ageCreatedPrefix}" "${_agePublicKeyPrefix}age1" 'AGE-SECRET-KEY-'; do
+        if ! indexOf -p "${_nakPrefix}" "$1" _nakIndex; then
+            eraseVars "$1"
+            fail "age-keygen did not make a key as expected: no line starts with" literal "'${_nakPrefix}'"
+        fi
+    done
 }
 
 # Makes secure temp storage for an unencrypted signing key, setting the named var to its path, and warns if it is not

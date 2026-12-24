@@ -29,6 +29,11 @@ main() {
 
     # Options
     testForceOverwrite
+    testFailedWriteLeavesNothing
+    testFailedInnerTarFails
+    testForceReplacesArchive
+    testFailedPublicKeepsArchive
+    testArchivePlacingIsNotInterrupted
     testNoForceFailsOnConflict
     testCustomName
     testDefaultTimeZoneIsLocal
@@ -891,6 +896,119 @@ testEd25519KeyArchive() {
     assertFile "${pubDir}/minisign.pub"
 
     _useArchiveSignatures slh-dsa # as for the other tests
+}
+
+# When either file cannot be written, e.g. because the disk is full, neither may be left. A tar
+# that fails part way through the last file stands in for a full disk.
+
+testFailedWriteLeavesNothing() {
+    local dir outDir; dir="${ makeTempDir; }"; outDir="${ makeTempDir; }"
+    head -c 100000 /dev/urandom > "${dir}/photos"
+    local output
+    local bin; bin="${ makeTempDir; }"
+    cat > "${bin}/tar" << EOF
+#!/usr/bin/env bash
+[[ \$1 == cJ && " \$* " == *" ${_archiveEncryptedName} "* ]] && { head -c 5000 /dev/zero; echo "tar: Write error" >&2; exit 1; }
+exec "${ command -v tar; }" "\$@"
+EOF
+    chmod +x "${bin}/tar"
+    output="${ ( PATH="${bin}:${PATH}"
+        newSecureArchive -C "${dir}" photos -i "${keyFile}" -R "${pubFile}" -n full -o "${outDir}" ) 2>&1; }"
+    assertNotEqual 0 $?
+    assertContains "could not write" "${output}"
+    assertEqual '' "${ ls -A "${outDir}"; }"
+
+    # With --force, both of what was there must stay. The name has the time in it, so make it for the next few seconds.
+
+    local i now
+    now=${EPOCHSECONDS}
+    for (( i = 0; i < 20; i++ )); do
+        local stamp; printf -v stamp '%(%Y-%m-%d_%H.%M.%S_%Z)T' $(( now + i ))
+        echo old > "${outDir}/full-${stamp}.valt"
+        echo old > "${outDir}/full-${stamp}.valt.pub"
+    done
+    output="${ ( newSecureArchive -C "${dir}" photos -i "${keyFile}" -R "${pubFile}" -n full -o "${outDir}" ) 2>&1; }"
+    assertContains "already exists" "${output}" "the names made here must be the ones used"
+    output="${ ( PATH="${bin}:${PATH}"
+        newSecureArchive -C "${dir}" photos -f -i "${keyFile}" -R "${pubFile}" -n full -o "${outDir}" ) 2>&1; }"
+    assertContains "could not write" "${output}"
+    assertEqual 40 "${ ls -A "${outDir}" | wc -l | tr -d ' '; }"
+    assertEqual old "${ cat "${outDir}"/* | sort -u; }"
+}
+
+# A tar that fails before its output is encrypted must fail the archive
+
+testFailedInnerTarFails() {
+    local bin outDir; bin="${ makeTempDir; }"; outDir="${ makeTempDir; }"
+    cat > "${bin}/tar" << EOF
+#!/usr/bin/env bash
+"${ command -v tar; }" "\$@" || exit
+[[ \$1 == cJ && " \$* " == *" ${_archivePayloadName} "* ]] && exit 1
+exit 0
+EOF
+    chmod +x "${bin}/tar"
+    local output; output="${ ( PATH="${bin}:${PATH}"
+        newSecureArchive -C "${testInputDir}" file1.txt -i "${keyFile}" -R "${pubFile}" -n inner -o "${outDir}" ) 2>&1; }"
+    assertNotEqual 0 $?
+    assertContains "could not encrypt the archive" "${output}"
+    assertEqual '' "${ ls -A "${outDir}"; }"
+}
+
+# --force replaces an archive even if read only, but not what it links to
+
+testForceReplacesArchive() {
+    local outDir; outDir="${ makeTempDir; }"
+    local i stamp now=${EPOCHSECONDS} archive
+    echo old > "${outDir}/target"
+    for (( i = 0; i < 20; i++ )); do # the name has the time in it
+        printf -v stamp '%(%Y-%m-%d_%H.%M.%S_%Z)T' $(( now + i ))
+        ln -s target "${outDir}/again-${stamp}.valt"
+        echo old > "${outDir}/again-${stamp}.valt.pub"
+        chmod 444 "${outDir}/again-${stamp}.valt.pub"
+    done
+    archive="${ newSecureArchive -C "${testInputDir}" file1.txt -f -i "${keyFile}" -R "${pubFile}" -n again -o "${outDir}"; }" || fail
+    assertEqual old "${ cat "${outDir}/target"; }" "what the archive's name links to must stay"
+    assertEqual 41 "${ ls -A "${outDir}" | wc -l | tr -d ' '; }" "the names made here must be the ones used"
+    ( verifySecureArchive "${archive}" -i "${keyFile}" ) || fail
+    (( ${ wc -c < "${archive}.pub"; } > 100 )) || fail "the public companion was not replaced"
+}
+
+# If the public companion cannot be put in place, an archive that was there must stay with its own
+
+testFailedPublicKeepsArchive() {
+    local force outDir output i stamp now
+    for force in 0 1; do
+        outDir="${ makeTempDir; }"
+        now=${EPOCHSECONDS}
+        for (( i = 0; force && i < 20; i++ )); do # the name has the time in it
+            printf -v stamp '%(%Y-%m-%d_%H.%M.%S_%Z)T' $(( now + i ))
+            echo old > "${outDir}/keep-${stamp}.valt"
+            echo old > "${outDir}/keep-${stamp}.valt.pub"
+        done
+        output="${ (
+            mv() {
+                [[ $* == *".valt.pub "*".valt.pub" ]] && return 1
+                command mv "$@"
+            }
+            newSecureArchive -C "${testInputDir}" file1.txt -f -i "${keyFile}" -R "${pubFile}" -n keep -o "${outDir}" ) 2>&1; }"
+        assertNotEqual 0 $?
+        assertContains "could not write" "${output}"
+        if (( force )); then
+            assertEqual 40 "${ ls -A "${outDir}" | wc -l | tr -d ' '; }"
+            assertEqual old "${ cat "${outDir}"/* | sort -u; }"
+        else
+            assertEqual '' "${ ls -A "${outDir}"; }"
+        fi
+    done
+}
+
+testArchivePlacingIsNotInterrupted() {
+    local outDir; outDir="${ makeTempDir; }"
+    (
+        mv() { [[ $* == *".valt.pub "*".valt.pub" ]] && kill -TERM ${BASHPID}; command mv "$@"; }
+        newSecureArchive -C "${testInputDir}" file1.txt -i "${keyFile}" -R "${pubFile}" -n both -o "${outDir}" > /dev/null
+    ) || fail "was interrupted"
+    assertEqual 2 "${ ls -A "${outDir}" | wc -l | tr -d ' '; }"
 }
 
 source rayvn.up 'rayvn/test' 'valt/archive' 'valt/decrypt'

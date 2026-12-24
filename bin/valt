@@ -1778,6 +1778,7 @@ encryptCmd() {
     else
         assertCanWrite "${output}"
         if (( sign )); then
+            [[ -e ${output} && ! -f ${output} ]] && encryptCmdUsage "Signing requires an output file; use --no-sign with '--output ${output}'."
             local suffix
             for suffix in "${_signatureFileSuffixes[@]}"; do
                 assertCanWrite "${output}.${suffix}"
@@ -1805,13 +1806,12 @@ encryptCmd() {
         encrypt "${encryptArgs[@]}" || fail
         return 0
     fi
-    encrypt "${encryptArgs[@]}" -o "${output}" || fail
-    removeSignatureFiles "${output}" # any are for what it replaced
-    show "Encrypted" path "${file}" "to" path "${output}"
-
     if (( sign )); then
-        signFile "${keyFile}" "${output}"
-        show "Signed" path "${output}" "with" path "${keyFile}"
+        encryptAndSign "${file}" "${output}" "${keyFile}" "${encryptArgs[@]}"
+    else
+        encrypt "${encryptArgs[@]}" -o "${output}" || fail
+        removeSignatureFiles "${output}" # any are for what it replaced
+        show "Encrypted" path "${file}" "to" path "${output}"
     fi
     (( _opts['verify'] )) && verifyEncryptedFile "${file}" "${output}" "${keyFile}"
     if (( _opts['delete'] )); then
@@ -2683,6 +2683,30 @@ _makeDecryptDir() {
     (( isRamBacked )) || warn "Could not create secure RAM backed temp storage: ${what}" nl \
         "in a temporary directory on disk, deleted on exit, which is not quite as secure as RAM."
     return 0
+}
+
+# Encrypts and signs a file, putting the result and its signature in place only once both are complete.
+# Args: file output keyFile encryptArgs...
+
+encryptAndSign() {
+    local file="$1" output="$2" keyFile="$3"; shift 3
+    local outputDir; _newOutputDir outputDir "${output}" || fail # removed at exit if this fails
+
+    # Make it with its own name, since the signature has the name in it
+
+    local made="${outputDir}/${output##*/}"
+    encrypt "$@" -o "${made}" || fail
+    signFile "${keyFile}" "${made}"
+    local signature; signature="${ findSignatureFile "${made}"; }" || fail "no signature was made for" path "${output}"
+    local suffix="${signature##*.}"
+    _placeOutputs "${made}" "${output}" "${signature}" "${output}.${suffix}" || fail
+    rm -rf "${outputDir}"
+    local other
+    for other in "${_signatureFileSuffixes[@]}"; do # one of the other kind is for what this replaced
+        [[ ${other} == "${suffix}" ]] || rm -f "${output}.${other}"
+    done
+    show "Encrypted" path "${file}" "to" path "${output}"
+    show "Signed" path "${output}" "with" path "${keyFile}"
 }
 
 # Decrypts encryptedFile with keyFile and fails unless the result matches originalFile.
