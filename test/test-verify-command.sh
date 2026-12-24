@@ -14,6 +14,10 @@ main() {
     testVerifyUnsignedArmoredFile
     testVerifyFileForAnotherKey
     testVerifyFileWithBadSignature
+    testVerifyChangedFile
+    testVerifyUncheckedSignature
+    testVerifyUncheckedArchive
+    testVerifyChangedArchive
     testVerifyRejectsOtherFiles
 
     return 0
@@ -144,7 +148,67 @@ testVerifyFileWithBadSignature() {
     signFile "${otherKeyFile}" "${file}"
     local output; output="${ valt verify -i "${keyFile}" "${file}" 2>&1; }"
     assertNotEqual 0 $? "verify of a file signed with another key must fail"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "was made with a different key than" "${output}"
     assertContains "Signature verification failed" "${output}"
+}
+
+testVerifyChangedFile() {
+    local file; newEncryptedFile file "${pubFile}" signed.age
+    signFile "${keyFile}" "${file}"
+    echo 'more' >> "${file}"
+    local output; output="${ valt verify -i "${keyFile}" "${file}" 2>&1; }"
+    assertNotEqual 0 $? "verify of a changed file must fail"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "has changed since it was signed" "${output}"
+    assertContains "Signature verification failed" "${output}"
+}
+
+# minisign 0.12 cannot check a post-quantum signature, here one that is wrong, so valt must not say that it verifies
+
+testVerifyUncheckedSignature() {
+    local file; newEncryptedFile file "${pubFile}" signed.age
+    signFile "${otherKeyFile}" "${file}"
+    local bin; bin="${ makeTempDir; }"
+    printf '#!/usr/bin/env bash\necho "minisign 0.12"\n' > "${bin}/minisign"
+    chmod +x "${bin}/minisign" || fail
+    local lonely; lonely="${ makeTempDir; }/lonely.key" # without its .pub, which minisign would be needed to check
+    cp "${keyFile}" "${lonely}" || fail
+    local output; output="${ PATH="${bin}:${PATH}" valt verify -i "${lonely}" "${file}" 2>&1; }"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "was not verified" "${output}"
+    assertContains "decrypts with the private key, but its signature was not checked." "${output}"
+    [[ ${output} != *"signature verifies"* ]] || fail "the signature was not checked: ${output}"
+}
+
+# If an archive's signatures cannot be checked, it must not be said that they are wrong
+
+testVerifyUncheckedArchive() {
+    local archive; newArchive archive "${keyFile}" "${pubFile}"
+    local bin; bin="${ makeTempDir; }"
+    printf '#!/usr/bin/env bash\necho "minisign 0.12"\n' > "${bin}/minisign"
+    chmod +x "${bin}/minisign" || fail
+    local output; output="${ PATH="${bin}:${PATH}" valt archive verify -i "${keyFile}" "${archive}" 2>&1; }"
+    assertNotEqual 0 $? "verify of an archive that cannot be checked must fail"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "needs minisign 2.0 or later" "${output}"
+    assertContains "could not verify the signatures of ${archive}" "${output}"
+    [[ ${output} != *"not verify for"* && ${output} != *changed* ]] || fail "nothing is known to be wrong: ${output}"
+}
+
+# A changed archive is refused with a reason, naming the archive
+
+testVerifyChangedArchive() {
+    local archive; newArchive archive "${keyFile}" "${pubFile}"
+    local dir; dir="${ makeTempDir; }"
+    tar xJf "${archive}" -C "${dir}" || fail
+    echo 'more' >> "${dir}/encrypted.tar.xz.age"
+    tar cJf "${dir}/changed.valt" -C "${dir}" encrypted.tar.xz.age encrypted.tar.xz.age.minisig2 minisign2.pub age.pub README.txt || fail
+    local output; output="${ valt verify -i "${keyFile}" "${dir}/changed.valt" 2>&1; }"
+    assertNotEqual 0 $? "verify of a changed archive must fail"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "has changed since it was signed" "${output}"
+    assertContains "could not verify the signatures of ${dir}/changed.valt" "${output}"
 }
 
 testVerifyRejectsOtherFiles() {

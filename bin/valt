@@ -2048,11 +2048,14 @@ verifyCmd() {
         show "Public key" path "${file}" "matches the private key. ${successCheckMark}"
     done
 
+    local signatureVerified
     for file in "${encryptedFiles[@]}"; do
-        verifySignatureIfPresent "${file}" "${keyFile}"
+        verifySignatureIfPresent "${file}" "${keyFile}" signatureVerified
         decrypt -i "${keyFile}" -o /dev/null "${file}" || fail
-        if findSignatureFile "${file}" > /dev/null; then
+        if (( signatureVerified )); then
             show "Encrypted file" path "${file}" "decrypts with the private key, and its signature verifies. ${successCheckMark}"
+        elif findSignatureFile "${file}" > /dev/null; then
+            show "Encrypted file" path "${file}" "decrypts with the private key, but its signature was not checked."
         else
             show "Encrypted file" path "${file}" "decrypts with the private key. ${successCheckMark}"
         fi
@@ -2457,10 +2460,13 @@ decryptFile() {
     fi
 }
 
-# Verifies a single file's detached signature, failing on mismatch and warning if it cannot be checked.
+# Verifies a single file's detached signature, failing on mismatch and warning if it cannot be checked. Sets the named
+# var, if given, to 1 if it was verified, else 0. Args: file keyFile [verifiedRef]
 
 verifySignatureIfPresent() {
-    local file="$1" keyFile="$2"
+    local file="$1" keyFile="$2" _vsiUnused
+    local -n _vsiVerifiedRef="${3:-_vsiUnused}"
+    _vsiVerifiedRef=0
     local signatureFile; signatureFile="${ findSignatureFile "${file}"; }"
     local path; path="${ tildePath "${file}"; }"
     if [[ -z ${signatureFile} ]]; then
@@ -2471,9 +2477,9 @@ verifySignatureIfPresent() {
         warn "The signature for" path "${path}" warning "was not verified:" nl \
              "it is post-quantum (SLH-DSA), which needs minisign 2.0 or later, and this is minisign ${ minisignVersion; }."
     else
-        ( verifyFileSignature "${keyFile}" "${file}" "${signatureFile}" ) &> /dev/null \
-            || fail "Signature verification failed for" path "${path}" glue error \
-                ": it may have been modified, or was signed with a different key."
+        ( verifyFileSignature "${keyFile}" "${file}" "${signatureFile}" ) || # which says why
+            fail "Signature verification failed for" path "${path}" glue error "."
+        _vsiVerifiedRef=1
     fi
 }
 

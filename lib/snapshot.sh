@@ -78,6 +78,9 @@ snapshotOpen() {
     [[ -n ${how} ]] && how=$'\n'"${how}" # on lines of its own, uncolored (show colors only the first text)
     [[ -n ${stored} ]] || fail "${name}: there is no export of ${description} to back up yet." nl "${how}" nl \
         "Then run the backup again."
+    local publicKey; publicKey="${ sourceKeyFile; }"
+    publicKey="${publicKey%."${valtPrivateKeySuffix}"}.${valtPublicKeySuffix}"
+    [[ -f ${publicKey} ]] && _snapshotAssertSigner "${stored}" "${publicKey}" "${how}" # else Collect finds out
     local storedEpoch; storedEpoch="${ _snapshotStoredEpoch "${stored}"; }"
     show "The stored export from" bold "${ _snapshotTimeStamp "${storedEpoch}"; }" \
          dim "(${ _snapshotAge "${storedEpoch}"; })" "will be backed up."
@@ -117,8 +120,8 @@ snapshotCollect() {
     [[ -n ${stored} ]] || fail "${ sourceName; }: no export is stored"
     local keyFile; keyFile="${ sourceKeyFile; }"
     local signature; signature="${ findSignatureFile "${stored}"; }" || fail "no signature for" path "${stored}"
-    verifyFileSignature "${keyFile}" "${stored}" "${signature}" ||
-        fail "the signature does not verify for" path "${stored}"
+    _snapshotAssertSigner "${stored}" "${keyFile}"
+    verifyFileSignature "${keyFile}" "${stored}" "${signature}"
     [[ -v _snapshotFound[${name}] ]] && _snapshotDeleteExports "${name}" "${stored}" "${keyFile}"
     cp -p "${stored}" "${signature}" "${dir}/" || fail
     local epoch; epoch="${ _snapshotStoredEpoch "${stored}"; }"
@@ -140,8 +143,7 @@ snapshotRestore() {
     local file; file="${ sourceEntryValue file; }" || fail
     local keyFile; keyFile="${ sourceKeyFile; }"
     local signature; signature="${ findSignatureFile "${part}/${file}"; }" || fail "no signature for" path "${file}"
-    verifyFileSignature "${keyFile}" "${part}/${file}" "${signature}" ||
-        fail "the signature does not verify for" path "${file}"
+    verifyFileSignature "${keyFile}" "${part}/${file}" "${signature}"
     local dir; dir="${ sourceRestoreDir; }"
     cp -p "${part}/${file}" "${signature}" "${dir}/" || fail
     sourceSummary "saved, still encrypted, as ${ tildePath "${dir}/${file}"; }"
@@ -213,6 +215,19 @@ _snapshotMaxAge() {
 
 _snapshotStoreDir() {
     echo "${HOME}/${_snapshotStoreDirName}/${ sourceName; }"
+}
+
+# Fails, saying what to do, if the stored export was signed with another key than the backup's: a backup is opened with
+# one key, and this one could be neither checked nor decrypted with it. Args: stored keyOrPublicKeyFile [how]
+
+_snapshotAssertSigner() {
+    local stored="$1" keyFile="$2" how="${3:-}"
+    local signature; signature="${ findSignatureFile "${stored}"; }" || return 0 # Collect says so
+    isSignedWithKey "${keyFile}" "${signature}" && return 0
+    fail "${ sourceName; }: the stored export" path "${stored}" error "was made with another key than" path "${ sourceKeyFile; }" \
+        glue error ", so it cannot be in this backup." nl \
+        "Make a new export, then run the backup again; or back up with the key the stored one was made with (-i)." \
+        ${how:+nl "${how}"}
 }
 
 # Outputs the running source's stored export, the last if it has several, or nothing if there is none.

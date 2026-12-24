@@ -331,7 +331,7 @@ verifySecureArchive() {
 
     # Verify outer signature
 
-    verifyFileSignature "${keyFile}" "${outerDir}/${_archiveEncryptedName}"
+    _verifyArchivePart "${keyFile}" "${outerDir}/${_archiveEncryptedName}" "${archiveFile}"
 
     # Decrypt and expand inner archive to a secure temp dir
 
@@ -341,8 +341,9 @@ verifySecureArchive() {
 
     # Verify inner payload signature, and the manifest's
 
-    verifyFileSignature "${keyFile}" "${innerDir}/${_archivePayloadName}"
-    _verifyArchiveManifest "${keyFile}" "${innerDir}"
+    _verifyArchivePart "${keyFile}" "${innerDir}/${_archivePayloadName}" "${archiveFile}"
+    [[ ! -f ${innerDir}/${_archiveManifestName} ]] ||
+        _verifyArchivePart "${keyFile}" "${innerDir}/${_archiveManifestName}" "${archiveFile}"
     if [[ -n ${manifestHandler} && -f ${innerDir}/${_archiveManifestName} ]]; then
         _updateArchiveManifest "${innerDir}/${_archiveManifestName}"
         "${manifestHandler}" "${innerDir}/${_archiveManifestName}"
@@ -396,7 +397,7 @@ extractSecureArchive() {
 
     # Verify outer signature
 
-    verifyFileSignature "${keyFile}" "${outerDir}/${_archiveEncryptedName}"
+    _verifyArchivePart "${keyFile}" "${outerDir}/${_archiveEncryptedName}" "${archiveFile}"
 
     # Decrypt and expand inner archive to a secure temp dir
 
@@ -406,8 +407,9 @@ extractSecureArchive() {
 
     # Verify inner payload signature, and the manifest's
 
-    verifyFileSignature "${keyFile}" "${innerDir}/${_archivePayloadName}"
-    _verifyArchiveManifest "${keyFile}" "${innerDir}"
+    _verifyArchivePart "${keyFile}" "${innerDir}/${_archivePayloadName}" "${archiveFile}"
+    [[ ! -f ${innerDir}/${_archiveManifestName} ]] ||
+        _verifyArchivePart "${keyFile}" "${innerDir}/${_archiveManifestName}" "${archiveFile}"
 
     # A manifest handler decides whether to extract, e.g. restoring with the program that made the archive instead
 
@@ -778,11 +780,11 @@ _assertArchiveManifest() {
     # lint-skip-end
 }
 
-# Verifies the manifest in an archive's decrypted inner dir against its signature, if there is a manifest.
-_verifyArchiveManifest() {
-    local keyFile="$1" innerDir="$2"
-    [[ -f ${innerDir}/${_archiveManifestName} ]] || return 0
-    verifyFileSignature "${keyFile}" "${innerDir}/${_archiveManifestName}"
+# Verifies the signature of a file unpacked from an archive; if it does not verify, or cannot be checked, says why, then
+# fails, naming the archive. Args: keyFile file archiveFile
+
+_verifyArchivePart() {
+    ( verifyFileSignature "$1" "$2" ) || fail "could not verify the signatures of" path "$3"
 }
 
 # Prepares an archive's (verified) manifest for a manifest handler. For a backup made by wardn 0.2 or earlier, which later

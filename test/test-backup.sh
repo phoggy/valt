@@ -13,6 +13,8 @@ main() {
     testBackup2fas
     testBackup2fasNoExport
     testBackup2fasKeepsStored
+    testBackup2fasWithAnotherKey
+    testBackup2fasDamagedCopy
     testCollectFailureClosesAndWritesNothing
     testCloseFailureClosesTheRest
     testOpenFailureWritesNothing
@@ -296,6 +298,47 @@ testBackup2fasKeepsStored() {
     assertFile "${home}/valt-sources/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
     assertFile "${first}"
     assertFile "${first}.minisig2"
+# A stored export made with another key fails the backup when it is opened, saying what to do; a new export gets past it
+
+testBackup2fasWithAnotherKey() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'first' > "${home}/Downloads/2fas-backup-20261001090000.2fas"
+    valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n one > /dev/null 2>&1 || fail "first backup failed"
+    local newPub newKey; newValtKeys 'new' "${ makeTempDir; }" newPub newKey
+    local log="${home}/thing.log" output
+    output="${ THING_LOG="${log}" valtIn "${home}" backup srcproj/thing 2fas -y -i "${newKey}" -o "${dir}" -n two 2>&1; }" &&
+        fail "a stored export made with another key must fail the backup"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "2fas-2026-10-01_09.00.00_UTC.2fas.age was made with another key than ${newKey}" "${output}"
+    assertContains "Make a new export, then run the backup again" "${output}"
+    assertContains "1. In the 2FAS app, use Settings" "${output}"
+    assertEqual $'open backup\nclose backup exiting' "${ cat "${log}"; }" "it must fail before anything is collected"
+
+    # Without its public key next to it, which its passphrase would be needed for, it is found later
+
+    mv "${newPub}" "${newPub}.away" || fail
+    output="${ valtIn "${home}" backup 2fas -y --no-self -R "${pubFile}" -i "${newKey}" -o "${dir}" -n two 2>&1; }" &&
+        fail "a stored export made with another key must fail the backup"
+    assertContains "Make a new export, then run the backup again" "${ stripAnsi "${output}"; }"
+    mv "${newPub}.away" "${newPub}" || fail
+
+    echo 'second' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    output="${ valtIn "${home}" backup 2fas -y -i "${newKey}" -o "${dir}" -n three 2>&1; }" || fail "${output}"
+}
+
+testBackup2fasDamagedCopy() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    echo 'first' > "${home}/Downloads/2fas-backup-20261001090000.2fas"
+    valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n one > /dev/null 2>&1 || fail "first backup failed"
+    echo 'more' >> "${home}/valt-sources/valt/2fas/2fas-2026-10-01_09.00.00_UTC.2fas.age"
+    local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }" &&
+        fail "a damaged copy must fail the backup"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "2fas-2026-10-01_09.00.00_UTC.2fas.age: the file, or its signature, has changed since" "${output}"
+}
+
 }
 
 # A source whose collect fails fails the backup: every source opened is closed, and no backup is written

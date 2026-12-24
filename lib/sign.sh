@@ -54,7 +54,8 @@ signFile() {
     (( result == 0 )) || fail
 }
 
-# ◇ Verify the signature of a file using a valt key. Accepts either a public or private key.
+# ◇ Verify the signature of a file using a valt key. Accepts either a public or private key. Fails, saying why, if the
+#   signature was made with another key, or the file has changed since.
 #
 # · USAGE
 #
@@ -80,17 +81,40 @@ verifyFileSignature() {
     local algorithm; algorithm="${ minisignAlgorithm "${signatureFile}"; }" || fail
     assertMinisignSupports "${algorithm}" "Checking the signature" path "${ tildePath "${signatureFile}"; }"
     local signingPublicKeyFile; signingPublicKeyFile="${ makeTempFile; }"
-    _extractSigningKey "${keyFile}" pub "${signingPublicKeyFile}" "${algorithm}" ||
+    _extractSigningKey "${keyFile}" pub "${signingPublicKeyFile}" "${algorithm}" &&
+        [[ ${ _minisignKeyId "${signingPublicKeyFile}"; } == "${ _minisignKeyId "${signatureFile}"; }" ]] ||
         fail "the signature" path "${ tildePath "${signatureFile}"; }" error "was made with a different key than" \
              path "${ tildePath "${keyFile}"; }"
 
-    # Verify signature
+    # Verify signature (minisign -q says nothing if it is wrong)
 
-    minisign -V -p "${signingPublicKeyFile}" -x "${signatureFile}" -m "${targetFile}" -q || fail
+    minisign -V -p "${signingPublicKeyFile}" -x "${signatureFile}" -m "${targetFile}" -q ||
+        fail "the signature does not verify for" path "${targetFile}" glue error \
+             ": the file, or its signature, has changed since it was signed."
 
     # Remove the extracted signing key file
 
     rm "${signingPublicKeyFile}" &> /dev/null
+}
+
+# ◇ Succeeds if a signature was made with a valt key, public or private, going by the key's id in it. This does not verify
+#   the signature: see verifyFileSignature.
+#
+# · USAGE
+#
+#   isSignedWithKey keyFile signatureFile
+#
+#   keyFile        (string)  Path to a valt .pub or .key file.
+#   signatureFile  (string)  Path to the signature file.
+
+isSignedWithKey() {
+    local algorithm; algorithm="${ minisignAlgorithm "$2"; }" || fail
+    local publicKeyFile; publicKeyFile="${ makeTempFile; }"
+    _extractSigningKey "$1" pub "${publicKeyFile}" "${algorithm}" &&
+        [[ ${ _minisignKeyId "${publicKeyFile}"; } == "${ _minisignKeyId "$2"; }" ]]
+    local status=$?
+    rm -f "${publicKeyFile}"
+    return ${status}
 }
 
 # ◇ Outputs the path of a file's signature file, FILE.minisig2 or FILE.minisig, preferring the first if both exist.
@@ -190,6 +214,14 @@ _init_valt_sign() {
     declare -grx _slhDsaSignatureSuffix='minisig2'
     declare -grx _ed25519SignatureSuffix='minisig'
     declare -gra _signatureFileSuffixes=("${_slhDsaSignatureSuffix}" "${_ed25519SignatureSuffix}") # preferred first
+}
+
+# Outputs the id of the key in a minisign public key file, or that made a signature file, in hex: in both, it is the 8
+# bytes after the 2 for the algorithm.
+
+_minisignKeyId() {
+    gawk '!/^(untrusted|trusted) comment:/ && NF { print; exit }' "$1" | base64 --decode 2> /dev/null |
+        od -An -tx1 -j2 -N8 | tr -d ' \n'
 }
 
 # Outputs the signature file suffix for an algorithm (see minisignAlgorithm).
