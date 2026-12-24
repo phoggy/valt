@@ -130,22 +130,8 @@ paperKeyCommand() {
 #   [templateFile] (string)   Path to a typst template file (default: ${valtHome}/etc/key-doc-template.typ).
 
 newPaperKey() {
-    _assertValtKey "$1"
-    local privateKeyFile="$1"
-    local -n resultVarRef="$2"
-    local keyInfoFile="${3:-}"
-    [[ -n ${keyInfoFile} ]] || keyInfoFile="${ keyInfoFileFor "${privateKeyFile}"; }"
-    local styleFile="${4:-}"
-    local templateFile="${5:-}"
-    local _paperKeyFile; _paperKeyFile="${ _paperKeyFile "${privateKeyFile}"; }"
-    local workDir; _initSecureTempDir workDir
-
-    [[ -n "${styleFile}" ]] && assertFile "${styleFile}"
-    [[ -n "${templateFile}" ]] && assertFile "${templateFile}" || templateFile="${_defaultTemplateFile}"
-
-    _assertKeyInfoComplete "${keyInfoFile}"
-    _newPaperKey "${privateKeyFile}" "${keyInfoFile}" "${templateFile}" "${styleFile}" "${workDir}" "${_paperKeyFile}"
-    resultVarRef="${_paperKeyFile}"
+    local -n newPaperKeyRef=$2
+    newPaperKeyRef="${| _makePaperKey "$1" "${@:3}"; }"
 }
 
 # ◇ Shows the steps to take after a paper key is generated, as a numbered list, and that valt will ask about them
@@ -413,6 +399,26 @@ _clearPaperKeyState() {
 
 _paperKeyFingerprint() {
     sha256sum < "$1" | head -c 16
+}
+
+# Sets REPLY to the path of the paper key made. Args: privateKeyFile [keyInfoFile] [styleFile] [templateFile]
+
+_makePaperKey() {
+    _assertValtKey "$1"
+    local privateKeyFile="$1"
+    local keyInfoFile="${2:-}"
+    [[ -n ${keyInfoFile} ]] || keyInfoFile="${ keyInfoFileFor "${privateKeyFile}"; }"
+    local styleFile="${3:-}"
+    local templateFile="${4:-}"
+    local paperKeyFile; paperKeyFile="${ _paperKeyFile "${privateKeyFile}"; }"
+    local workDir; _initSecureTempDir workDir
+
+    [[ -n "${styleFile}" ]] && assertFile "${styleFile}"
+    [[ -n "${templateFile}" ]] && assertFile "${templateFile}" || templateFile="${_defaultTemplateFile}"
+
+    _assertKeyInfoComplete "${keyInfoFile}"
+    _newPaperKey "${privateKeyFile}" "${keyInfoFile}" "${templateFile}" "${styleFile}" "${workDir}" "${paperKeyFile}"
+    REPLY="${paperKeyFile}"
 }
 
 _paperKeyFile() {

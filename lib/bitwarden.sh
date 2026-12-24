@@ -198,34 +198,34 @@ vaultExportSizeMb() {
 #   trashedCountRef (intRef)      Set to the number of items left out because they are in the trash.
 
 exportVault() {
-    local _vaultProgress='' # seen by the helpers below that show progress
+    local _vaultProgress='' # lint-ok: seen by the helpers below that show progress
     [[ $1 == -p ]] && { _vaultProgress="$2"; shift 2; }
-    local dir="$1"
-    local -n _evItemsRef=$2
-    local -n _evAttachmentsRef=$3
-    local -n _evOrganizationRef=$4
-    local -n _evTrashedRef=$5
-    local _evItems _evTrash _evSpinnerId _evExpected _evCount=0 # prefixed: plain names could shadow the caller's vars
+    local dir_="$1"
+    local -n itemsRef_=$2
+    local -n attachmentsRef_=$3
+    local -n organizationRef_=$4
+    local -n trashedRef_=$5
+    local items_ trash_ spinnerId_ expected_ count_=0
     if [[ -n ${_vaultListedItems} ]]; then # from vaultExportSizeMb, just before: bw export reads the vault itself
-        _evItems="${_vaultListedItems}"
+        items_="${_vaultListedItems}"
         _vaultListedItems=''
     else
-        captureSecret _evItems bw list items || fail "could not list the vault's items"
+        captureSecret items_ bw list items || fail "could not list the vault's items"
     fi
-    _vaultSpinner _evSpinnerId "Exporting vault"
-    bw export --raw --format json > "${dir}/${_vaultFileName}" || fail "could not export the vault"
-    mkdir -p "${dir}/${_vaultAttachmentsDirName}" || fail
-    downloadVaultAttachments _evItems "${dir}/${_vaultAttachmentsDirName}" _evCount
-    _vaultSpinnerDone _evSpinnerId "${_vaultDoneCheck}"
-    _evExpected="${ printf '%s' "${_evItems}" |
+    _vaultSpinner spinnerId_ "Exporting vault"
+    bw export --raw --format json > "${dir_}/${_vaultFileName}" || fail "could not export the vault"
+    mkdir -p "${dir_}/${_vaultAttachmentsDirName}" || fail
+    downloadVaultAttachments items_ "${dir_}/${_vaultAttachmentsDirName}" count_
+    _vaultSpinnerDone spinnerId_ "${_vaultDoneCheck}"
+    expected_="${ printf '%s' "${items_}" |
         jq '[.[] | select(.organizationId == null and .deletedDate == null) | .attachments[]?] | length'; }" || fail
-    (( _evCount == _evExpected )) || fail "only ${_evCount} of ${_evExpected} attachments were exported"
-    captureSecret _evTrash bw list items --trash || fail "could not list the items in the vault's trash"
-    _evTrashedRef="${ printf '%s' "${_evTrash}" | jq 'length'; }" || fail
-    _evOrganizationRef="${ printf '%s' "${_evItems}" |
+    (( count_ == expected_ )) || fail "only ${count_} of ${expected_} attachments were exported"
+    captureSecret trash_ bw list items --trash || fail "could not list the items in the vault's trash"
+    trashedRef_="${ printf '%s' "${trash_}" | jq 'length'; }" || fail
+    organizationRef_="${ printf '%s' "${items_}" |
         jq '[.[] | select(.organizationId != null and .deletedDate == null)] | length'; }" || fail
-    _evItemsRef="${ jq '.items // [] | length' "${dir}/${_vaultFileName}"; }"
-    _evAttachmentsRef=${_evCount}
+    itemsRef_="${ jq '.items // [] | length' "${dir_}/${_vaultFileName}"; }"
+    attachmentsRef_=${count_}
 }
 
 # ◇ Download the attachments of vault items into a directory, as DIR/ITEM_ID/FILE_NAME: the layout that restore
@@ -240,35 +240,35 @@ exportVault() {
 #   countRef (intRef)        Name of var to receive the number of attachments downloaded.
 
 downloadVaultAttachments() {
-    local -n itemsStrRef=$1
-    local dir="$2"
-    local -n countRef=$3
-    local itemId attachmentId fileName itemDir file ids error try n=0
-    countRef=0
+    local -n itemsRef_=$1
+    local dir_="$2"
+    local -n countRef_=$3
+    local itemId_ attachmentId_ fileName_ itemDir_ file_ ids_ error_ try_ n_=0
+    countRef_=0
 
     # Ids are safe to read as tab separated values, but file names could hold tabs or newlines, so get each separately
 
-    local -a idPairs=()
-    mapfile -t idPairs < <(echo "${itemsStrRef}" | jq -r \
+    local -a idPairs_=()
+    mapfile -t idPairs_ < <(echo "${itemsRef_}" | jq -r \
         '.[] | select(.organizationId == null and .deletedDate == null) | .id as $id | .attachments[]? | [$id, .id] | @tsv')
-    for ids in "${idPairs[@]}"; do
-        IFS=$'\t' read -r itemId attachmentId <<< "${ids}"
-        (( n++ ))
-        [[ -n ${_vaultProgress} ]] && _vaultShowProgress "Downloading attachments" ${n} ${#idPairs[@]} # else a spinner
-        fileName="${ echo "${itemsStrRef}" | jq -r --arg item "${itemId}" --arg attachment "${attachmentId}" \
+    for ids_ in "${idPairs_[@]}"; do
+        IFS=$'\t' read -r itemId_ attachmentId_ <<< "${ids_}"
+        (( n_++ ))
+        [[ -n ${_vaultProgress} ]] && _vaultShowProgress "Downloading attachments" ${n_} ${#idPairs_[@]} # else a spinner
+        fileName_="${ echo "${itemsRef_}" | jq -r --arg item "${itemId_}" --arg attachment "${attachmentId_}" \
             '.[] | select(.id == $item) | .attachments[] | select(.id == $attachment) | .fileName'; }"
-        itemDir="${dir}/${itemId}"
-        ensureDir "${itemDir}"
-        _vaultUniqueAttachmentPath "${itemDir}" "${fileName//\//_}" file
-        for (( try = 1; ; try++ )); do
-            error="${ bw get attachment "${attachmentId}" --itemid "${itemId}" --output "${file}" < /dev/null 2>&1 > /dev/null; }" &&
-                [[ -f ${file} ]] && break
-            debug "could not download attachment ${attachmentId} of item ${itemId} (try ${try}): ${error}"
-            rm -f "${file}"
-            (( try < 3 )) || _vaultAttachmentFailed itemsStrRef "${itemId}" "${fileName}" "${error}"
+        itemDir_="${dir_}/${itemId_}"
+        ensureDir "${itemDir_}"
+        _vaultUniqueAttachmentPath "${itemDir_}" "${fileName_//\//_}" file_
+        for (( try_ = 1; ; try_++ )); do
+            error_="${ bw get attachment "${attachmentId_}" --itemid "${itemId_}" --output "${file_}" < /dev/null 2>&1 > /dev/null; }" &&
+                [[ -f ${file_} ]] && break
+            debug "could not download attachment ${attachmentId_} of item ${itemId_} (try ${try_}): ${error_}"
+            rm -f "${file_}"
+            (( try_ < 3 )) || _vaultAttachmentFailed itemsRef_ "${itemId_}" "${fileName_}" "${error_}"
             sleep 2
         done
-        (( countRef++ ))
+        (( countRef_++ ))
     done
 }
 
@@ -345,54 +345,54 @@ warnIfPartlyRestored() {
 #   attachmentsRef (intRef)  Set to the number of attachments uploaded.
 
 restoreVault() {
-    local _vaultProgress='' # seen by the helpers below that show progress
+    local _vaultProgress='' # lint-ok: seen by the helpers below that show progress
     [[ $1 == -p ]] && { _vaultProgress="$2"; shift 2; }
-    local dir="$1" source="$2"
-    local -n _rvItemsRef=$3
-    local -n _rvFoldersRef=$4
-    local -n _rvAttachmentsRef=$5
-    local _rvNewVault _rvItems _rvFolders _rvAttachments=0 _rvSpinnerId # prefixed: see exportVault
-    local -a _rvAttachmentItemIds=()
-    local -A _rvIdMap=()
+    local dir_="$1" source_="$2"
+    local -n itemsRef_=$3
+    local -n foldersRef_=$4
+    local -n attachmentsRef_=$5
+    local newVault_ items_ folders_ attachments_=0 spinnerId_
+    local -a attachmentItemIds_=()
+    local -A idMap_=()
 
-    local attachmentsDir="${dir}/${_vaultAttachmentsDirName}"
-    local vaultFile="${dir}/${_vaultFileName}" importFile="${dir}/${_vaultImportFileName}"
-    _vaultSpinner _rvSpinnerId "Preparing import"
-    _rvItems="${ jq '.items // [] | length' "${vaultFile}"; }"
-    _rvFolders="${ jq '.folders // [] | length' "${vaultFile}"; }"
-    if [[ -d ${attachmentsDir} ]]; then
-        _rvAttachments="${ find "${attachmentsDir}" -type f | wc -l | gawk '{print $1}'; }"
-        mapfile -t _rvAttachmentItemIds < <(find "${attachmentsDir}" -mindepth 1 -maxdepth 1 -type d -exec basename {} \;)
+    local attachmentsDir_="${dir_}/${_vaultAttachmentsDirName}"
+    local vaultFile_="${dir_}/${_vaultFileName}" importFile_="${dir_}/${_vaultImportFileName}"
+    _vaultSpinner spinnerId_ "Preparing import"
+    items_="${ jq '.items // [] | length' "${vaultFile_}"; }"
+    folders_="${ jq '.folders // [] | length' "${vaultFile_}"; }"
+    if [[ -d ${attachmentsDir_} ]]; then
+        attachments_="${ find "${attachmentsDir_}" -type f | wc -l | gawk '{print $1}'; }"
+        mapfile -t attachmentItemIds_ < <(find "${attachmentsDir_}" -mindepth 1 -maxdepth 1 -type d -exec basename {} \;)
     fi
 
-    _vaultPrefixNamesWithIndex "${vaultFile}" "${importFile}" _rvAttachmentItemIds
+    _vaultPrefixNamesWithIndex "${vaultFile_}" "${importFile_}" attachmentItemIds_
 
-    _vaultNextSpinner _rvSpinnerId "${_vaultDoneCheck}" "Importing ${ plural "${_rvItems}" item; }"
+    _vaultNextSpinner spinnerId_ "${_vaultDoneCheck}" "Importing ${ plural "${items_}" item; }"
     _vaultPartlyRestored=1 # until done, see warnIfPartlyRestored
-    bw import bitwardenjson "${importFile}" > /dev/null || fail "could not import the vault"
-    captureSecret _rvNewVault bw export --format json --raw || fail "could not export the imported vault"
-    _vaultSpinnerDone _rvSpinnerId "${_vaultDoneCheck}"
+    bw import bitwardenjson "${importFile_}" > /dev/null || fail "could not import the vault"
+    captureSecret newVault_ bw export --format json --raw || fail "could not export the imported vault"
+    _vaultSpinnerDone spinnerId_ "${_vaultDoneCheck}"
 
-    local imported
-    imported="${ printf '%s' "${_rvNewVault}" | jq '.items // [] | length'; }"
-    (( imported == _rvItems )) || warn "${imported} of the ${_rvItems} items in the backup were imported."
-    imported="${ printf '%s' "${_rvNewVault}" | jq '.folders // [] | length'; }"
-    (( imported == _rvFolders )) || warn "${imported} of the ${_rvFolders} folders in the backup were imported."
+    local imported_
+    imported_="${ printf '%s' "${newVault_}" | jq '.items // [] | length'; }"
+    (( imported_ == items_ )) || warn "${imported_} of the ${items_} items in the backup were imported."
+    imported_="${ printf '%s' "${newVault_}" | jq '.folders // [] | length'; }"
+    (( imported_ == folders_ )) || warn "${imported_} of the ${folders_} folders in the backup were imported."
 
-    (( ${#_rvAttachmentItemIds[@]} )) &&
-        _vaultRestoreAttachmentItems "${vaultFile}" _rvNewVault _rvAttachmentItemIds _rvIdMap
-    local uploaded=0
-    (( _rvAttachments > 0 )) && _vaultUploadAttachments "${attachmentsDir}" _rvIdMap "${_rvAttachments}" uploaded
+    (( ${#attachmentItemIds_[@]} )) &&
+        _vaultRestoreAttachmentItems "${vaultFile_}" newVault_ attachmentItemIds_ idMap_
+    local uploaded_=0
+    (( attachments_ > 0 )) && _vaultUploadAttachments "${attachmentsDir_}" idMap_ "${attachments_}" uploaded_
 
-    _vaultSpinner _rvSpinnerId "Adding restore note"
-    _vaultAddNote "${source}" "${_rvItems}" "${_rvFolders}" "${uploaded}"
-    _vaultSpinnerDone _rvSpinnerId "${_vaultDoneCheck}"
+    _vaultSpinner spinnerId_ "Adding restore note"
+    _vaultAddNote "${source_}" "${items_}" "${folders_}" "${uploaded_}"
+    _vaultSpinnerDone spinnerId_ "${_vaultDoneCheck}"
     _vaultPartlyRestored=0
 
-    _vaultRememberFolders "${_rvNewVault}"
-    _rvItemsRef=${_rvItems}
-    _rvFoldersRef=${_rvFolders}
-    _rvAttachmentsRef=${uploaded}
+    _vaultRememberFolders "${newVault_}"
+    itemsRef_=${items_}
+    foldersRef_=${folders_}
+    attachmentsRef_=${uploaded_}
 }
 
 # ◇ Outputs where an item named NAME is in the vault last restored (see restoreVault): 'in the restored vault', and the

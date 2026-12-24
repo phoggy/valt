@@ -13,6 +13,7 @@ main() {
     testVisibleConfirmCancelled
     testGeneratePassphrase
     testGeneratePassword
+    testCallersVariableNames
 
     return 0
 }
@@ -127,6 +128,25 @@ testGeneratePassword() {
     done
     generatePassword password 16 16
     assertEqual 16 "${#password}" "equal min and max lengths must give exactly that length"
+}
+
+# A password must reach the caller's variable whatever its name is, even one that the functions could well use themselves.
+
+testCallersVariableNames() {
+    local _name
+    for _name in password confirmed prompt list separator length chars index i result hash prefix suffix count; do
+        _testCallersVariableName ${_name}
+    done
+}
+
+_testCallersVariableName() {
+    local _case="with a variable named $1"
+    local $1=''; local -n _varRef=$1
+    generatePassword $1 20 20; assertEqual 20 "${#_varRef}" "generatePassword ${_case}"
+    generatePassphrase $1 3 -; [[ ${_varRef} == *-*-* ]] || fail "generatePassphrase ${_case}: '${_varRef}'"
+    _varRef=''; readPassword 'Enter' $1 > /dev/null; assertEqual "${typedPassword}" "${_varRef}" "readPassword ${_case}"
+    _varRef=''; readConfirmedPassword 'Enter' $1 > /dev/null
+    assertEqual "${typedPassword}" "${_varRef}" "readConfirmedPassword ${_case}"
 }
 
 rayvnTest_ModifiableFunctions=1

@@ -463,16 +463,16 @@ extractPublicArchive() {
 #                              them up on the PATH.
 
 archiveRestorePathways() {
-    local manifestFile="$1"
-    local -n _arpPathwaysRef=$2
-    _arpPathwaysRef=()
-    [[ -n ${ jq -r '.restore // empty' "${manifestFile}"; } ]] || return 0
-    local tool; tool="${ jq -r '.tool' "${manifestFile}"; }"
-    local installed=0
-    ! _isPinnedArchive "${manifestFile}" && _archiveCommandAvailable "${tool}" && { installed=1; _arpPathwaysRef+=(installed); }
-    [[ -n ${ jq -r '.restore.nix // empty' "${manifestFile}"; } ]] && _archiveCommandAvailable nix && _arpPathwaysRef+=(nix)
-    (( installed )) || { [[ -n ${ jq -r '.restore.brew // empty' "${manifestFile}"; } ]] && _archiveCommandAvailable brew &&
-                         _arpPathwaysRef+=(brew); }
+    local manifestFile_="$1"
+    local -n pathwaysRef_=$2
+    pathwaysRef_=()
+    [[ -n ${ jq -r '.restore // empty' "${manifestFile_}"; } ]] || return 0
+    local tool_; tool_="${ jq -r '.tool' "${manifestFile_}"; }"
+    local installed_=0
+    ! _isPinnedArchive "${manifestFile_}" && _archiveCommandAvailable "${tool_}" && { installed_=1; pathwaysRef_+=(installed); }
+    [[ -n ${ jq -r '.restore.nix // empty' "${manifestFile_}"; } ]] && _archiveCommandAvailable nix && pathwaysRef_+=(nix)
+    (( installed_ )) || { [[ -n ${ jq -r '.restore.brew // empty' "${manifestFile_}"; } ]] && _archiveCommandAvailable brew &&
+                         pathwaysRef_+=(brew); }
     return 0
 }
 

@@ -126,104 +126,9 @@
 #   skipKeyPassphraseAdvice  When set and non-zero, skips the passphrase advice.
 
 newValtKeys() {
-    local keyName="${1:--}"
-    local keyDir="${2:--}"
-    [[ ${keyName} == '-' ]] && keyName="${ defaultValtKeyName || echo valt; }"
-    local _valtPubFileResultVar="${3:-?}"
-    local _valtKeyFileResultVar="${4:-?}"
-
-    if [[ ${keyDir} == '-' ]]; then
-        # Force use of valt config dir
-        keyDir="${ configDirPath -p 'valt'; }"
-    else
-        assertDirectory "${keyDir}"
-    fi
-    local _keyFile="${keyDir}/${keyName}.${valtPrivateKeySuffix}"
-    local _publicKeyFile="${keyDir}/${keyName}.${valtPublicKeySuffix}"
-    local _publicSigningKeyFile="${keyDir}/${keyName}.${valtPublicKeySuffix}"
-    local ageCreated
-    local agePublicKey
-    local agePrivateKey=()
-    local valtPubKey=()
-    local index line
-    _assertKeyFileDoesNotExist "${_keyFile}"
-    _assertKeyFileDoesNotExist "${_publicKeyFile}"
-    _assertKeyFileDoesNotExist "${_publicSigningKeyFile}"
-    assertMinisignSupports slh-dsa "Creating a valt key"
-
-    # Get a good passphrase first, offering advice and generated ones (see _readNewKeyPassphrase), unless it was read
-    # already (see readNewKeyPassphraseFirst)
-
-    local _newKeyPassphrase=''
-    if [[ -n ${_valtFirstKeyPassphrase} ]]; then
-        _newKeyPassphrase="${_valtFirstKeyPassphrase}"
-        eraseVars _valtFirstKeyPassphrase
-    else
-        _readNewKeyPassphrase _newKeyPassphrase
-    fi
-
-    # Generate the post-quantum age private key (includes public key)
-
-    _newAgeKey agePrivateKey
-
-    # Extract the created line and public key (hopefully future proof)
-
-    indexOf -p "${_ageCreatedPrefix}" agePrivateKey index
-    ageCreated="${agePrivateKey[index]}"
-    agePrivateKey=("${agePrivateKey[@]:0:index}" "${agePrivateKey[@]:index+1}")
-    indexOf -p "${_agePublicKeyPrefix}" agePrivateKey index
-    line="${agePrivateKey[index]}"
-    agePublicKey="${line:${#_agePublicKeyPrefix}}"
-
-    # Generate unencrypted post-quantum (SLH-DSA) signing keys, minisign 2's default, and load them into our arrays
-
-    local signingPublicKey=()
-    local signingPrivateKey=()
-    _newSigningKeyPair signingPublicKey signingPrivateKey
-
-    # Construct the common key comments
-
-    local commonKey
-    commonKey=("${ageCreated}")
-    commonKey+=('#')
-    for line in "${signingPublicKey[@]}"; do
-        commonKey+=("${_slhDsaPublicKeyPrefix}${line}")
-    done
-    commonKey+=("#")
-
-    # Construct valt.pub
-
-    valtPubKey=("${commonKey[@]}")
-    valtPubKey+=("${agePublicKey}")
-
-    # Construct the combined 'valt.key' plaintext lines
-
-    local plainPrivate
-    plainPrivate=("${commonKey[@]}")
-    for line in "${signingPrivateKey[@]}"; do
-        plainPrivate+=("${_slhDsaPrivateKeyPrefix}${line}")
-    done
-    plainPrivate+=('#')
-    plainPrivate+=("${agePrivateKey[@]}")
-
-    # Encrypt the private key directly to the key file
-
-    printf "%s\n" "${plainPrivate[@]}" | _age --encrypt --passphrase-var _newKeyPassphrase > "${_keyFile}" \
-        || { rm -f "${_keyFile}"; eraseVars _newKeyPassphrase; fail; }
-    eraseVars _newKeyPassphrase
-    chmod 600 "${_keyFile}" 2> /dev/null
-
-    # Write public key
-
-    if ! printf '%s\n' "${valtPubKey[@]}" > "${_publicKeyFile}"; then
-        rm -f "${_keyFile}" "${_publicKeyFile}"
-        fail "could not write" path "${_publicKeyFile}"
-    fi
-
-    # Assign results if var specified
-
-    _assignResultIfVarName ${_valtPubFileResultVar} "${_publicKeyFile}"
-    _assignResultIfVarName ${_valtKeyFileResultVar} "${_keyFile}"
+    local basePath_; basePath_="${| _newValtKeys "${1:--}" "${2:--}"; }"
+    _assignResultIfVarName "${3:-?}" "${basePath_}.${valtPublicKeySuffix}"
+    _assignResultIfVarName "${4:-?}" "${basePath_}.${valtPrivateKeySuffix}"
 }
 
 # ◇ Verifies a valt key pair by encrypting sample text with the public key, then decrypting
@@ -563,11 +468,8 @@ newRecipientsFile() {
 #   resultFileRef (stringRef)  Name of the variable to receive the path to the temp public signing key file.
 
 publicSigningKeyToTempFile() {
-    local valtKeyFile="$1"
-    local -n resultFileRef="$2"
-    local _tempFile; _tempFile="${ makeTempFile; }"
-    _extractSigningKey "${valtKeyFile}" pub "${_tempFile}" || fail "no public signing key in" path "${valtKeyFile}"
-    resultFileRef="${_tempFile}"
+    local -n publicSigningKeyToTempFileRef=$2
+    publicSigningKeyToTempFileRef="${| _publicSigningKeyToTempFile "$1"; }"
 }
 
 # ◇ Extracts the signing key from a valt private key file into a temp file: the post-quantum (SLH-DSA) one, or the
@@ -582,11 +484,8 @@ publicSigningKeyToTempFile() {
 #   resultFileRef (stringRef)  Name of the variable to receive the path to the temp private signing key file.
 
 signingKeyToTempFile() {
-    local valtKeyFile="$1"
-    local -n resultFileRef="$2"
-    local _sktDir; _signingKeyTempDir _sktDir
-    _extractSigningKey "${valtKeyFile}" key "${_sktDir}/signing.key" || fail "no signing key in" path "${valtKeyFile}"
-    resultFileRef="${_sktDir}/signing.key"
+    local -n signingKeyToTempFileRef=$2
+    signingKeyToTempFileRef="${| _signingKeyToTempFile "$1"; }"
 }
 
 # ◇ Outputs an ASCII-armored PEM-style encoding of a key file to stdout, in age's armor format: base64 in lines of
@@ -764,12 +663,126 @@ _assertKeyFileDoesNotExist() {
     [[ $1 != '-' && -f $1 ]] && invalidArgs "$1 already exists"
 }
 
-_assignResultIfVarName() {
-    local _resultVarRefName=$1
-    if [[ -n ${_resultVarRefName} && ${_resultVarRefName} != ? ]]; then
-        local -n _resultVarRefRef=${_resultVarRefName}
-        _resultVarRefRef="$2"
+# Creates the key files, and sets REPLY to their path without the suffixes. Args: keyName|- keyDir|-
+
+_newValtKeys() {
+    local keyName="${1:--}"
+    local keyDir="${2:--}"
+    [[ ${keyName} == '-' ]] && keyName="${ defaultValtKeyName || echo valt; }"
+
+    if [[ ${keyDir} == '-' ]]; then
+        # Force use of valt config dir
+        keyDir="${ configDirPath -p 'valt'; }"
+    else
+        assertDirectory "${keyDir}"
     fi
+    local keyFile="${keyDir}/${keyName}.${valtPrivateKeySuffix}"
+    local publicKeyFile="${keyDir}/${keyName}.${valtPublicKeySuffix}"
+    local publicSigningKeyFile="${keyDir}/${keyName}.${valtPublicKeySuffix}"
+    local ageCreated
+    local agePublicKey
+    local agePrivateKey=()
+    local valtPubKey=()
+    local index line
+    _assertKeyFileDoesNotExist "${keyFile}"
+    _assertKeyFileDoesNotExist "${publicKeyFile}"
+    _assertKeyFileDoesNotExist "${publicSigningKeyFile}"
+    assertMinisignSupports slh-dsa "Creating a valt key"
+
+    # Get a good passphrase first, offering advice and generated ones (see _readNewKeyPassphrase), unless it was read
+    # already (see readNewKeyPassphraseFirst)
+
+    local newKeyPassphrase=''
+    if [[ -n ${_valtFirstKeyPassphrase} ]]; then
+        newKeyPassphrase="${_valtFirstKeyPassphrase}"
+        eraseVars _valtFirstKeyPassphrase
+    else
+        _readNewKeyPassphrase newKeyPassphrase
+    fi
+
+    # Generate the post-quantum age private key (includes public key)
+
+    _newAgeKey agePrivateKey
+
+    # Extract the created line and public key (hopefully future proof)
+
+    indexOf -p "${_ageCreatedPrefix}" agePrivateKey index
+    ageCreated="${agePrivateKey[index]}"
+    agePrivateKey=("${agePrivateKey[@]:0:index}" "${agePrivateKey[@]:index+1}")
+    indexOf -p "${_agePublicKeyPrefix}" agePrivateKey index
+    line="${agePrivateKey[index]}"
+    agePublicKey="${line:${#_agePublicKeyPrefix}}"
+
+    # Generate unencrypted post-quantum (SLH-DSA) signing keys, minisign 2's default, and load them into our arrays
+
+    local signingPublicKey=()
+    local signingPrivateKey=()
+    _newSigningKeyPair signingPublicKey signingPrivateKey
+
+    # Construct the common key comments
+
+    local commonKey
+    commonKey=("${ageCreated}")
+    commonKey+=('#')
+    for line in "${signingPublicKey[@]}"; do
+        commonKey+=("${_slhDsaPublicKeyPrefix}${line}")
+    done
+    commonKey+=("#")
+
+    # Construct valt.pub
+
+    valtPubKey=("${commonKey[@]}")
+    valtPubKey+=("${agePublicKey}")
+
+    # Construct the combined 'valt.key' plaintext lines
+
+    local plainPrivate
+    plainPrivate=("${commonKey[@]}")
+    for line in "${signingPrivateKey[@]}"; do
+        plainPrivate+=("${_slhDsaPrivateKeyPrefix}${line}")
+    done
+    plainPrivate+=('#')
+    plainPrivate+=("${agePrivateKey[@]}")
+
+    # Encrypt the private key directly to the key file
+
+    printf "%s\n" "${plainPrivate[@]}" | _age --encrypt --passphrase-var newKeyPassphrase > "${keyFile}" \
+        || { rm -f "${keyFile}"; eraseVars newKeyPassphrase; fail; }
+    eraseVars newKeyPassphrase
+    chmod 600 "${keyFile}" 2> /dev/null
+
+    # Write public key
+
+    if ! printf '%s\n' "${valtPubKey[@]}" > "${publicKeyFile}"; then
+        rm -f "${keyFile}" "${publicKeyFile}"
+        fail "could not write" path "${publicKeyFile}"
+    fi
+
+    REPLY="${keyDir}/${keyName}"
+}
+
+# Sets REPLY to the path of a temp file holding the public signing key. Args: keyFile
+
+_publicSigningKeyToTempFile() {
+    local valtKeyFile="$1"
+    local tempFile; tempFile="${ makeTempFile; }"
+    _extractSigningKey "${valtKeyFile}" pub "${tempFile}" || fail "no public signing key in" path "${valtKeyFile}"
+    REPLY="${tempFile}"
+}
+
+# Sets REPLY to the path of a secure temp file holding the signing key. Args: keyFile
+
+_signingKeyToTempFile() {
+    local valtKeyFile="$1"
+    local dir; _signingKeyTempDir dir
+    _extractSigningKey "${valtKeyFile}" key "${dir}/signing.key" || fail "no signing key in" path "${valtKeyFile}"
+    REPLY="${dir}/signing.key"
+}
+
+_assignResultIfVarName() {
+    [[ $1 != '?' ]] || return 0
+    local -n resultRef_=$1
+    resultRef_="$2"
 }
 
 _extractKey() {

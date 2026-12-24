@@ -44,37 +44,37 @@
 #   expires (int)          When the page expires, in epoch seconds: after that it no longer saves.
 
 newKeyInfoPage() {
-    local keyInfoFile="$1" dir="$2"
-    local -n _nkipResultRef=$3
-    local -n _nkipKeysRef=$4
-    local expires=$5
-    local _nkipPageFile="${dir}/key-info.html" # prefixed: a caller may name its var pageFile
-    local html; readFile "${_keyInfoPageFile}" html || fail
-    local json; captureSecret json _pageKeyInfoJson "${keyInfoFile}" || fail
-    local lessThan='\u003c' # so that a value cannot end the script element, or start a comment in it
-    json="${json//</"${lessThan}"}"
-    local jsonScript="<script id=\"key-info-data\" type=\"application/json\">${json}</script>"
-    html="${html/'<script id="key-info-data" type="application/json">{}</script>'/"${jsonScript}"}"
+    local keyInfoFile_="$1" dir_="$2"
+    local -n pageRef_=$3
+    local -n keysRef_=$4
+    local expires_=$5
+    local pageFile_="${dir_}/key-info.html"
+    local html_; readFile "${_keyInfoPageFile}" html_ || fail
+    local json_; captureSecret json_ _pageKeyInfoJson "${keyInfoFile_}" || fail
+    local lessThan_='\u003c' # so that a value cannot end the script element, or start a comment in it
+    json_="${json_//</"${lessThan_}"}"
+    local jsonScript_="<script id=\"key-info-data\" type=\"application/json\">${json_}</script>"
+    html_="${html_/'<script id="key-info-data" type="application/json">{}</script>'/"${jsonScript_}"}"
 
-    local id encryptionKey macKey
-    captureSecret id _randomHex 4 || fail
-    printf -v id '%06d' $(( 16#${id} % 1000000 )) || fail
-    captureSecret encryptionKey _randomHex 32 || fail
-    captureSecret macKey _randomHex 32 || fail
-    local keysJson="{\"id\":\"${id}\",\"encryptionKey\":\"${encryptionKey}\",\"macKey\":\"${macKey}\",\"started\":${EPOCHSECONDS},\"expires\":${expires}}"
-    local keysScript="<script id=\"key-info-keys\" type=\"application/json\">${keysJson}</script>"
-    _copyGuide "${dir}/guide.html" # linked to
-    html="${html//GUIDE_URL/guide.html}"
-    html="${html/'<script id="key-info-keys" type="application/json">{}</script>'/"${keysScript}"}"
+    local id_ encryptionKey_ macKey_
+    captureSecret id_ _randomHex 4 || fail
+    printf -v id_ '%06d' $(( 16#${id_} % 1000000 )) || fail
+    captureSecret encryptionKey_ _randomHex 32 || fail
+    captureSecret macKey_ _randomHex 32 || fail
+    local keysJson_="{\"id\":\"${id_}\",\"encryptionKey\":\"${encryptionKey_}\",\"macKey\":\"${macKey_}\",\"started\":${EPOCHSECONDS},\"expires\":${expires_}}"
+    local keysScript_="<script id=\"key-info-keys\" type=\"application/json\">${keysJson_}</script>"
+    _copyGuide "${dir_}/guide.html" # linked to
+    html_="${html_//GUIDE_URL/guide.html}"
+    html_="${html_/'<script id="key-info-keys" type="application/json">{}</script>'/"${keysScript_}"}"
 
-    local fontsPlaceholder='<style id="key-info-fonts"></style>'
+    local fontsPlaceholder_='<style id="key-info-fonts"></style>'
     {
-        printf '%s' "${html%%"${fontsPlaceholder}"*}"
+        printf '%s' "${html_%%"${fontsPlaceholder_}"*}"
         _keyInfoFontsStyle
-        printf '%s\n' "${html#*"${fontsPlaceholder}"}"
-    } > "${_nkipPageFile}" || fail "could not write" path "${_nkipPageFile}"
-    _nkipResultRef="${_nkipPageFile}"
-    _nkipKeysRef="${id} ${encryptionKey} ${macKey}"
+        printf '%s\n' "${html_#*"${fontsPlaceholder_}"}"
+    } > "${pageFile_}" || fail "could not write" path "${pageFile_}"
+    pageRef_="${pageFile_}"
+    keysRef_="${id_} ${encryptionKey_} ${macKey_}"
 }
 
 # ◇ Writes the key info file's values to a file for editing by hand: pretty printed, with every value the page edits.
@@ -221,20 +221,20 @@ waitForKeyInfoDownload() {
 #   1  none yet
 
 findKeyInfoDownload() {
-    local downloadsDir="$1" markerFile="$2" keys="$3"
-    local -n downloadRef=$4
-    local id="${keys%% *}"
-    local file newest=''
+    local downloadsDir_="$1" markerFile_="$2" keys_="$3"
+    local -n downloadRef_=$4
+    local id_="${keys_%% *}"
+    local file_ newest_=''
 
     # The most recently modified of the downloads made since the marker, e.g. if the page was saved twice
 
-    while IFS= read -r -d '' file; do
-        [[ -z ${newest} || ${file} -nt ${newest} ]] && newest="${file}"
-    done < <(find "${downloadsDir}" -maxdepth 1 -type f -name "valt-key-info-${id}*.json" -newer "${markerFile}" \
+    while IFS= read -r -d '' file_; do
+        [[ -z ${newest_} || ${file_} -nt ${newest_} ]] && newest_="${file_}"
+    done < <(find "${downloadsDir_}" -maxdepth 1 -type f -name "valt-key-info-${id_}*.json" -newer "${markerFile_}" \
                  -print0 2> /dev/null)
-    [[ -n ${newest} ]] || return 1
+    [[ -n ${newest_} ]] || return 1
     sleep 0.5 # let the browser finish writing it
-    downloadRef="${newest}"
+    downloadRef_="${newest_}"
 }
 
 # ◇ Succeeds if a decrypted key info download is the page's Cancel, rather than its Save.

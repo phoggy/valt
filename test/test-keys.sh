@@ -14,6 +14,7 @@ main() {
     testPublicSigningKeyToTempFile
     testNewSigningKeyOnDiskWarns
     testSigningKeyToTempFile
+    testCallersVariableNames
     testNewKeyIsPostQuantum
     testEd25519KeyStillWorks
     testNewKeyNeedsMinisign2
@@ -44,6 +45,17 @@ testNewValtKeys() {
     assertFile "${keyFile}"
     assertEqual "${testKeyDir}/test.pub" "${pubFile}"
     assertEqual "${testKeyDir}/test.key" "${keyFile}"
+}
+
+# The results must reach variables with names that the functions could well use themselves
+
+testCallersVariableNames() {
+    local dir; dir="${ makeTempDir; }"
+    local keyFile keyDir tempFile valtKeyFile
+    newValtKeys 'names' "${dir}" keyDir keyFile
+    assertEqual "${dir}/names.pub ${dir}/names.key" "${keyDir} ${keyFile}" "newValtKeys"
+    publicSigningKeyToTempFile "${dir}/names.key" tempFile; assertFile "${tempFile}"
+    signingKeyToTempFile "${dir}/names.key" valtKeyFile; assertFile "${valtKeyFile}"
 }
 
 testNewValtKeysDefaultName() {

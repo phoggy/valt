@@ -12,23 +12,8 @@
 #   [maxLength] (int)          Maximum password length (default: 32).
 
 generatePassword() {
-    local -n _passwordRef=$1
-    local -i _minLength="${2:-24}"
-    local -i _maxLength="${3:-32}"
-    local -i _extraLength=0
-    (( _maxLength > _minLength )) && randomInteger _extraLength $(( _maxLength - _minLength ))
-    local -i _passwordLength=$(( _minLength + _extraLength ))
-    local _charSet=( a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N O P Q R S T U V W X Y Z \
-                     0 1 2 3 4 5 6 7 8 9 '!' '@' '#' '$' '%' '^' '&' '*' )
-    local -i _charSetLen=${#_charSet[@]}
-    local -i _i _index
-    local _password=''
-
-    for (( _i = 0; _i < ${_passwordLength}; _i++ )); do
-        randomInteger _index $(( _charSetLen - 1 ))
-        _password+=${_charSet[${_index}]}
-    done
-    _passwordRef="${_password}"
+    local -n generatePasswordRef=$1
+    generatePasswordRef="${| _generatePassword "${@:2}"; }"
 }
 
 # ◇ Generates a random passphrase using the Orchard Street Long word list (17,576 words) via phraze.
@@ -40,12 +25,8 @@ generatePassword() {
 #   [separator] (string)       String placed between words, '' for none (default: ' ').
 
 generatePassphrase() {
-    local -n _phraseRef=$1
-    local -i _wordCount="${2:-5}"
-    local _separator="${3- }"
-    local _list='l' # Use Orchard Street Long List (17,576 words)
-    local _phrase; captureSecret _phrase phraze --list "${_list}" --sep="${_separator}" --words "${_wordCount}"
-    _phraseRef="${_phrase}"
+    local -n generatePassphraseRef=$1
+    generatePassphraseRef="${| _generatePassphrase "${@:2}"; }"
 }
 
 # ◇ Interactively prompts for a password twice and stores the confirmed result in resultVarRef.
@@ -61,19 +42,8 @@ generatePassphrase() {
 #   [timeout] (int)                                                         Seconds to wait for each entry (default: as readPassword).
 
 readConfirmedPassword() {
-    local _p1 _p2
-    local _rcpPrompt="$1"
-    local -n _resultVarRef="$2"
-    local _testUseCase="${3:-}"
-    local _testThreatLevel="${4:-}"
-    local _timeout="${5:-}"
-    local _confirmPrompt; _confirmPrompt="${ padString "Confirm" ${#_rcpPrompt} before; }"
-    readPassword "${_rcpPrompt}" _p1 "${_testUseCase}" "${_testThreatLevel}" "${_timeout}" || return 1
-    [[ ${_p1} == '' ]] && fail "cancelled"
-    readPassword "${_confirmPrompt}" _p2 '' '' "${_timeout}" || fail
-    [[ -n ${_p2} ]] || fail "cancelled"
-    [[ ${_p1} == "${_p2}" ]] || fail "entries do not match"
-    _resultVarRef="${_p1}"
+    local -n readConfirmedPasswordRef=$2
+    readConfirmedPasswordRef="${| _readConfirmedPassword "$1" "${@:3}"; }"
 }
 
 # ◇ Interactively prompts for a password, storing the result in resultVarRef.
@@ -126,94 +96,90 @@ readPassword() {
 #   2  Password is strong enough but breach status could not be checked (e.g. offline).
 
 passwordStrength() {
+    local -n passwordRef_="$1"
+    local password_="${passwordRef_}"
+    local useCase_="$2"
+    local threatLevel_="${3:-professional}"
+    local -n scoreRef_="$4"
+    local -n reportRef_="$5"
+    local breached_ apiError_=0 breachCount_=0 breachInfo_ breachSummary_ sourcesInfo_
+    local score_ scoreDesc_ strengthSummary_ crackSummary_ crackTimes_ primaryCount_ summary_ info_
+    local time_ actor_ detail_ primary_ json_
+    local status_=0
+    local context_="against ${threatLevel_} ${useCase_} attacker"
 
-    # Copy the password before declaring any other local, so that the caller's variable is read even if its name is
-    # the same as one of ours (e.g. readPassword passes '_result')
-
-    local -n _psPasswordRef="$1"
-    local _psPassword="${_psPasswordRef}"
-    local _useCase="$2"
-    local _threatLevel="${3:-professional}"
-    local -n _scoreRef="$4"
-    local -n _resultArrayRef="$5"
-    local _breached _apiError=0 _breachCount=0 _breachInfo _breachSummary _sourcesInfo
-    local _score _scoreDesc _strengthSummary _crackSummary _crackTimes _primaryCount _summary _info
-    local _time _actor _detail _primary _json
-    local _psResult=0
-    local _context="against ${_threatLevel} ${_useCase} attacker"
-
-    [[ ${_useCase} == account || ${_useCase} == file ]] || \
-        fail "unknown use case: '${_useCase}' (expected 'account' or 'file')"
-    [[ ${_threatLevel} == casual || ${_threatLevel} == motivated || ${_threatLevel} == professional || ${_threatLevel} == nation-state ]] || \
-        fail "unknown threat level: '${_threatLevel}' (expected 'casual', 'motivated', 'professional', or 'nation-state')"
+    [[ ${useCase_} == account || ${useCase_} == file ]] || \
+        fail "unknown use case: '${useCase_}' (expected 'account' or 'file')"
+    [[ ${threatLevel_} == casual || ${threatLevel_} == motivated || ${threatLevel_} == professional || ${threatLevel_} == nation-state ]] || \
+        fail "unknown threat level: '${threatLevel_}' (expected 'casual', 'motivated', 'professional', or 'nation-state')"
 
     # Check pwned database and summarize
 
-    hasNotBeenPwned _psPassword _apiError _breachCount; _breached=$?
-    if (( _breached == 0 )); then
-        _breachSummary="${ show success "no known breaches"; }"
-    elif (( _breached == 1 )); then
-        local apiErrorMessage; apiErrorMessage=${ _curlErrorMessage "${_apiError}"; }
-        _breachSummary="${ show warning "unable to check for breaches:" italic literal "${apiErrorMessage}" ; }"
-    elif (( _breached == 2 )); then
-        local breachCountText; breachCountText="${ printf "%'d" "${_breachCount}"; }"
-        _breachSummary="${ show error "present in ${breachCountText} ${ plural -n "${_breachCount}" breach breaches; }"; }"
+    hasNotBeenPwned password_ apiError_ breachCount_; breached_=$?
+    if (( breached_ == 0 )); then
+        breachSummary_="${ show success "no known breaches"; }"
+    elif (( breached_ == 1 )); then
+        local apiErrorMessage_; apiErrorMessage_=${ _curlErrorMessage "${apiError_}"; }
+        breachSummary_="${ show warning "unable to check for breaches:" italic literal "${apiErrorMessage_}" ; }"
+    elif (( breached_ == 2 )); then
+        local breachCountText_; breachCountText_="${ printf "%'d" "${breachCount_}"; }"
+        breachSummary_="${ show error "present in ${breachCountText_} ${ plural -n "${breachCount_}" breach breaches; }"; }"
     fi
-    _breachInfo="${ show "See" url "https://haveibeenpwned.com/Passwords" "for more on password breaches."; }"
-    _sourcesInfo="${ show "See" url "https://github.com/phoggy/mrld#methodology-and-sources" "for how these estimates are calculated."; }"
+    breachInfo_="${ show "See" url "https://haveibeenpwned.com/Passwords" "for more on password breaches."; }"
+    sourcesInfo_="${ show "See" url "https://github.com/phoggy/mrld#methodology-and-sources" "for how these estimates are calculated."; }"
 
     # Check strength and summarize — mrld itself now owns crack-time scenario selection,
     # attacker-type labeling, and collapsing for the given use case (see its --use-case flag
     # and --verbose "report" field), so there's nothing left to do here but ask it and render
     # what it returns.
 
-    captureSecret _json _strengthReportJson "${_psPassword}" "${_useCase}" "${_threatLevel}"
-    _score="${ printf '%s' "${_json}" | jq -r '.level'; }"
-    _scoreDesc="${ printf '%s' "${_json}" | jq -r '.description'; }"
+    captureSecret json_ _strengthReportJson "${password_}" "${useCase_}" "${threatLevel_}"
+    score_="${ printf '%s' "${json_}" | jq -r '.level'; }"
+    scoreDesc_="${ printf '%s' "${json_}" | jq -r '.description'; }"
 
-    local _weak=0
-    if (( _score < 3 )); then
-        _weak=1
-        _strengthSummary="${ show error "${_scoreDesc}" "(" glue error "${_score}/4" glue ")" error "${_context}"; }"
+    local weak_=0
+    if (( score_ < 3 )); then
+        weak_=1
+        strengthSummary_="${ show error "${scoreDesc_}" "(" glue error "${score_}/4" glue ")" error "${context_}"; }"
     else
-        _strengthSummary="${ show success "${_scoreDesc}" "(" glue success "${_score}/4" glue ")" success "${_context}"; }"
+        strengthSummary_="${ show success "${scoreDesc_}" "(" glue success "${score_}/4" glue ")" success "${context_}"; }"
     fi
 
     # Create final summary
 
-    if (( _breached == 2 )); then
-        _summary="⛔ ${ show bold error "Do NOT use:" "${_breachSummary}, ${_strengthSummary}"; }"
-        _psResult=1
-    elif (( _weak )); then
-        _summary="⚠️ ${ show bold warning "Not safe to use:" "${_strengthSummary}, ${_breachSummary}"; }"
-        _psResult=1
-    elif (( _breached == 1 )); then
-        _summary="⚠️ ${_strengthSummary}, but ${_breachSummary}"
-        _psResult=2
+    if (( breached_ == 2 )); then
+        summary_="⛔ ${ show bold error "Do NOT use:" "${breachSummary_}, ${strengthSummary_}"; }"
+        status_=1
+    elif (( weak_ )); then
+        summary_="⚠️ ${ show bold warning "Not safe to use:" "${strengthSummary_}, ${breachSummary_}"; }"
+        status_=1
+    elif (( breached_ == 1 )); then
+        summary_="⚠️ ${strengthSummary_}, but ${breachSummary_}"
+        status_=2
     else
-        _summary="✅ ${_strengthSummary}, ${_breachSummary}"
+        summary_="✅ ${strengthSummary_}, ${breachSummary_}"
     fi
 
     # Build crack times
 
-    _primaryCount=0
-    _crackTimes=()
-    _crackSummary="Strength score based on the underlined crack time scenario"
-    while IFS=$'\t' read -r _time _actor _detail _primary; do
-        if [[ ${_primary} == true ]]; then
-            (( _primaryCount++ )); (( _primaryCount == 2 )) && _crackSummary+="s"
-            _info="${ show bold underline "${_time}" "to crack ${_actor} (" glue italic "${_detail}" glue ")"; }"
+    primaryCount_=0
+    crackTimes_=()
+    crackSummary_="Strength score based on the underlined crack time scenario"
+    while IFS=$'\t' read -r time_ actor_ detail_ primary_; do
+        if [[ ${primary_} == true ]]; then
+            (( primaryCount_++ )); (( primaryCount_ == 2 )) && crackSummary_+="s"
+            info_="${ show bold underline "${time_}" "to crack ${actor_} (" glue italic "${detail_}" glue ")"; }"
         else
-            _info="${ show bold "${_time}" "to crack ${_actor} (" glue italic "${_detail}" glue ")"; }"
+            info_="${ show bold "${time_}" "to crack ${actor_} (" glue italic "${detail_}" glue ")"; }"
         fi
-        _crackTimes+=("- ${_info}")
-    done < <(printf '%s' "${_json}" | jq -r '.report[] | [.time, .actor, .detail, .primary] | @tsv')
+        crackTimes_+=("- ${info_}")
+    done < <(printf '%s' "${json_}" | jq -r '.report[] | [.time, .actor, .detail, .primary] | @tsv')
 
     # Finalize results
 
-    _resultArrayRef=("${_summary}" "" "${_crackSummary}:" "" "${_crackTimes[@]}" "" "${_breachInfo}" "${_sourcesInfo}")
-    _scoreRef=${_score}
-    return ${_psResult}
+    reportRef_=("${summary_}" "" "${crackSummary_}:" "" "${crackTimes_[@]}" "" "${breachInfo_}" "${sourcesInfo_}")
+    scoreRef_=${score_}
+    return ${status_}
 }
 
 
@@ -221,6 +187,48 @@ PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/password' PRIV
 
 _init_valt_password() {
     require 'rayvn/prompt' 'valt/pwned'
+}
+
+# Sets REPLY to a random password. Args: [minLength] [maxLength]
+
+_generatePassword() {
+    local -i minLength="${1:-24}"
+    local -i maxLength="${2:-32}"
+    local -i extraLength=0
+    (( maxLength > minLength )) && randomInteger extraLength $(( maxLength - minLength ))
+    local -i length=$(( minLength + extraLength ))
+    local chars=( a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N O P Q R S T U V W X Y Z \
+                  0 1 2 3 4 5 6 7 8 9 '!' '@' '#' '$' '%' '^' '&' '*' )
+    local -i i index
+
+    REPLY=''
+    for (( i = 0; i < length; i++ )); do
+        randomInteger index $(( ${#chars[@]} - 1 ))
+        REPLY+=${chars[${index}]}
+    done
+}
+
+# Sets REPLY to a random passphrase. Args: [wordCount] [separator]
+
+_generatePassphrase() {
+    local -i wordCount="${1:-5}"
+    local separator="${2- }"
+    local list='l' # Use Orchard Street Long List (17,576 words)
+    captureSecret REPLY phraze --list "${list}" --sep="${separator}" --words "${wordCount}"
+}
+
+# Sets REPLY to a password entered twice. Args: prompt [testUseCase] [testThreatLevel] [timeout]
+
+_readConfirmedPassword() {
+    local prompt="$1" useCase="${2:-}" threatLevel="${3:-}" timeout="${4:-}"
+    local password confirmed
+    local confirmPrompt; confirmPrompt="${ padString "Confirm" ${#prompt} before; }"
+    readPassword "${prompt}" password "${useCase}" "${threatLevel}" "${timeout}" || return 1
+    [[ ${password} == '' ]] && fail "cancelled"
+    readPassword "${confirmPrompt}" confirmed '' '' "${timeout}" || fail
+    [[ -n ${confirmed} ]] || fail "cancelled"
+    [[ ${password} == "${confirmed}" ]] || fail "entries do not match"
+    REPLY="${password}"
 }
 
 # Outputs mrld's report on a password, as JSON. Args: password useCase threatLevel

@@ -20,26 +20,26 @@
 #   2  Password found; breachCountRef contains the number of times it appeared.
 
 hasNotBeenPwned() {
-    local -n passRef=$1
-    local -n apiErrorRef=$2; apiErrorRef=0
-    local -n breachCountRef=$3; breachCountRef=0
-    local hash; captureSecret hash _pwnedHash "${passRef}"
-    local prefix=${hash:0:5}
-    local suffix=${hash:5}
-    local results; results=${ curl -m 10 -s --fail -H 'Add-Padding: true' "${_pwnedPasswordsApiUrl}/range/${prefix}"; }
-    local apiResult=$?
-    (( apiResult )) || _isPwnedReply "${results}" || apiResult=8
-    apiErrorRef=${apiResult}
-    if (( apiResult )); then
+    local -n passwordRef_=$1
+    local -n apiErrorRef_=$2; apiErrorRef_=0
+    local -n breachCountRef_=$3; breachCountRef_=0
+    local hash_; captureSecret hash_ _pwnedHash "${passwordRef_}"
+    local prefix_=${hash_:0:5}
+    local suffix_=${hash_:5}
+    local results_; results_=${ curl -m 10 -s --fail -H 'Add-Padding: true' "${_pwnedPasswordsApiUrl}/range/${prefix_}"; }
+    local apiResult_=$?
+    (( apiResult_ )) || _isPwnedReply "${results_}" || apiResult_=8
+    apiErrorRef_=${apiResult_}
+    if (( apiResult_ )); then
         return 1  # Unable to check
     fi
 
-    local match; captureSecret match grep -m 1 "^${suffix}:" < <(echo "${results}") # each line is SUFFIX:COUNT
-    if [[ -n ${match} ]]; then
-        local count; count=${ trim "${match#*:}"; }
-        count=$(( 10#${count} )) # only digits, see _isPwnedReply
-        if (( count > 0 )); then
-            breachCountRef=${count}
+    local match_; captureSecret match_ grep -m 1 "^${suffix_}:" < <(echo "${results_}") # each line is SUFFIX:COUNT
+    if [[ -n ${match_} ]]; then
+        local count_; count_=${ trim "${match_#*:}"; }
+        count_=$(( 10#${count_} )) # only digits, see _isPwnedReply
+        if (( count_ > 0 )); then
+            breachCountRef_=${count_}
             return 2  # has been pwned
         fi
     fi

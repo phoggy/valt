@@ -226,27 +226,27 @@ defineSourceSettings() {
 #   projects...          The projects, e.g. valt and another with sources. One that is not installed is left out.
 
 listSources() {
-    local -n _lsNamesRef=$1
+    local -n namesRef_=$1
     shift
-    _lsNamesRef=()
-    local _lsProject _lsHome _lsFile _lsShort # prefixed: plain names could shadow the caller's array
-    local -a _lsFound=()
-    for _lsProject in "$@"; do
-        _lsHome="${ _sourceProjectHome "${_lsProject}"; }" || continue
-        for _lsFile in "${_lsHome}/lib/${_sourceLibPrefix}"*.sh; do
-            [[ -f ${_lsFile} ]] || continue
-            _lsShort="${_lsFile##*/"${_sourceLibPrefix}"}"
-            _lsShort="${_lsShort%.sh}"
-            [[ -v _valtMovedSources[${_lsProject}/${_lsShort}] ]] && continue # an old copy, of a source now in valt
-            if [[ ${_lsShort} =~ ^[a-z0-9]+$ ]]; then
-                _lsFound+=("${_lsProject}/${_lsShort}")
+    namesRef_=()
+    local project_ home_ file_ name_
+    local -a found_=()
+    for project_ in "$@"; do
+        home_="${ _sourceProjectHome "${project_}"; }" || continue
+        for file_ in "${home_}/lib/${_sourceLibPrefix}"*.sh; do
+            [[ -f ${file_} ]] || continue
+            name_="${file_##*/"${_sourceLibPrefix}"}"
+            name_="${name_%.sh}"
+            [[ -v _valtMovedSources[${project_}/${name_}] ]] && continue # an old copy, of a source now in valt
+            if [[ ${name_} =~ ^[a-z0-9]+$ ]]; then
+                found_+=("${project_}/${name_}")
             else
-                warn "not a source, since a source's NAME is lowercase letters and digits:" path "${_lsFile}"
+                warn "not a source, since a source's NAME is lowercase letters and digits:" path "${file_}"
             fi
         done
     done
-    (( ${#_lsFound[@]} )) || return 0
-    mapfile -t _lsNamesRef < <(printf '%s\n' "${_lsFound[@]}" | sort -u)
+    (( ${#found_[@]} )) || return 0
+    mapfile -t namesRef_ < <(printf '%s\n' "${found_[@]}" | sort -u)
 }
 
 # ◇ Returns 0 if a rayvn project is installed, found as rayvn finds one, from its command on the PATH; else 1.
@@ -505,19 +505,19 @@ sourceBackupName() {
 #   SOURCE...                     The sources: PROJECT/NAME, or just NAME (see sourceFullName).
 
 newSourceBackup() {
-    local _nsbVar='' # prefixed, as is every local here: a plain name could shadow the caller's VAR
-    local -a _nsbArgs=()
+    local resultVar_=''
+    local -a args_=()
     while (( $# )); do
         case "$1" in
-            -b | --backup) _nsbVar="$2"; shift 2 ;;
-            *) _nsbArgs+=("$1"); shift ;;
+            -b | --backup) resultVar_="$2"; shift 2 ;;
+            *) args_+=("$1"); shift ;;
         esac
     done
-    [[ -n ${_nsbVar} ]] || invalidArgs "a variable for the backup's path is required (-b)"
+    [[ -n ${resultVar_} ]] || invalidArgs "a variable for the backup's path is required (-b)"
     _backupCreated=''
-    _backupCreate "${_nsbArgs[@]}"
-    local -n _nsbRef="${_nsbVar}"
-    _nsbRef="${_backupCreated}"
+    _backupCreate "${args_[@]}"
+    local -n resultRef_="${resultVar_}"
+    resultRef_="${_backupCreated}"
 }
 
 # Makes a backup (see newSourceBackup), setting _backupCreated to its path.
