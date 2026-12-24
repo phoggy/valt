@@ -2720,15 +2720,16 @@ encryptAndSign() {
     show "Signed" path "${output}" "with" path "${keyFile}"
 }
 
-# Decrypts encryptedFile with keyFile and fails unless the result matches originalFile.
+# Decrypts encryptedFile with keyFile and fails unless the result matches originalFile. What is decrypted is only hashed,
+# not stored, so that a file of any size can be verified.
 
 verifyEncryptedFile() {
     local originalFile="$1" encryptedFile="$2" keyFile="$3"
-    local workDir; _makeDecryptDir workDir 'the file is decrypted, to verify it,'
-    decrypt -i "${keyFile}" -o "${workDir}/decrypted" "${encryptedFile}" || fail
-    local originalHash; originalHash="${ sha256sum < "${originalFile}"; }"
-    local decryptedHash; decryptedHash="${ sha256sum < "${workDir}/decrypted"; }"
-    [[ ${originalHash} == "${decryptedHash}" ]] \
+    local originalHash decryptedHash
+    originalHash="${ sha256sum < "${originalFile}"; }" || fail "could not read" path "${originalFile}"
+    decryptedHash="${ decrypt -i "${keyFile}" "${encryptedFile}" | sha256sum; [[ ${PIPESTATUS[*]} == '0 0' ]]; }" ||
+        fail "Verification failed: could not decrypt" path "${encryptedFile}"
+    [[ -n ${originalHash} && ${originalHash} == "${decryptedHash}" ]] \
         || fail "Verification failed:" path "${encryptedFile}" error "does not decrypt to" path "${originalFile}"
     show "Verified" path "${encryptedFile}" "decrypts to match" path "${originalFile}"
 }

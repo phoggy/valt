@@ -21,7 +21,8 @@ main() {
     testEncryptStandardOutputRequiresNoSign
     testEncryptArmor
     testEncryptVerifyAndDelete
-    testEncryptVerifyWarnsOnDisk
+    testEncryptVerifyStoresNothing
+    testEncryptVerifyFailureKeepsOriginal
     testEncryptDeleteRequiresVerify
     testEncryptVerifyRejectsNoSelf
     testDashNames
@@ -239,14 +240,43 @@ testEncryptVerifyAndDelete() {
     assertTrue "verified output must decrypt" decryptsWith "${keyFile}" "${file}.age"
 }
 
-# Without RAM-backed temp storage, --verify warns that it decrypts the file on disk
+# --verify must not store the decrypted file, which may be larger than secure temp storage (64 MB on a Mac)
 
-testEncryptVerifyWarnsOnDisk() {
-    local file; newPlainFile file
-    local output; output="${ env rayvnTest_NoRamTemp=1 valt encrypt -i "${keyFile}" --verify "${file}" 2>&1; }"
+testEncryptVerifyStoresNothing() {
+    local dir; dir="${ makeTempDir; }"
+    head -c 70000000 /dev/zero > "${dir}/large" || fail
+    local output; output="${ env rayvnTest_NoRamTemp=1 valt encrypt -i "${keyFile}" --verify --delete "${dir}/large" 2>&1; }"
     assertEqual 0 $? "encrypt --verify must succeed: ${output}"
-    assertContains $'the file is decrypted, to verify it,\nin a temporary directory on disk' "${output}"
     assertContains "Verified" "${output}"
+    [[ ${output} != *'on disk'* ]] || fail "it must not be decrypted on disk: ${output}"
+    assertFileDoesNotExist "${dir}/large"
+}
+
+# If the encrypted file cannot be decrypted, or cannot be hashed, or is not the same, the original must be kept
+
+testEncryptVerifyFailureKeepsOriginal() {
+    local file; newPlainFile file
+    local bin; bin="${ makeTempDir; }"
+    local output what script
+    local -A scripts=(
+        [decrypt]='[[ " $* " == *" -i "* ]] && exit 1; exec "REAL" "$@"'
+        [late]='"REAL" "$@" || exit; [[ " $* " != *" -i "* ]]' # after all of the output
+        [differ]='cat > /dev/null; echo "${RANDOM}${RANDOM}  -"'
+        [hash]='exit 1'
+        [empty]='cat > /dev/null'
+    )
+    for what in "${!scripts[@]}"; do
+        local command=sha256sum
+        [[ ${what} == decrypt || ${what} == late ]] && command=age
+        rm -f "${bin}"/*
+        script="${scripts[${what}]/REAL/"${ type -P age; }"}"
+        printf '#!/usr/bin/env bash\n%s\n' "${script}" > "${bin}/${command}"
+        chmod +x "${bin}/${command}" || fail
+        output="${ PATH="${bin}:${PATH}" valt encrypt -i "${keyFile}" --force --no-sign --verify --delete "${file}" 2>&1; }" &&
+            fail "it must fail (${what}): ${output}"
+        assertFile "${file}"
+        [[ ${output} != *Verified* ]] || fail "it must not be reported as verified (${what}): ${output}"
+    done
 }
 
 testEncryptDeleteRequiresVerify() {
