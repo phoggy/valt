@@ -63,6 +63,15 @@ ${RECOVER_COMMANDS}
 
      You should see: Signature and comment signature verified
 
+     This proves who made the archive only if ${SIG_PUB_NAME} is really theirs: whoever could replace
+     the archive could replace that file too. So compare its last line with a copy you trust: it must
+     also be in the maker's public key file (e.g. alex.pub), if they gave you that. If the archive was
+     made with the private key you have, this command must show it:
+
+       age -d <key> | grep '${SIG_PUB_NAME}'
+
+     Replace <key> as below.
+
   2. Decrypt the archive:
 
        age -d -i <key> -o decrypted.tar.xz ${ENCRYPTED_NAME}

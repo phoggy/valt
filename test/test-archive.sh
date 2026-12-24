@@ -902,6 +902,13 @@ testReadmeVerifyCommandsWork() {
     assertInFile 'minisign -V -p minisign2.pub -m payload.tar' "${innerExtractDir}/${_archiveReadMeName}"
     ( cd "${outerExtractDir}" && minisign -V -p minisign2.pub -m encrypted.tar.xz.age -q ) ||
         fail "the public README's verify command must work"
+
+    # Comparing the public key with the one in the private key
+
+    assertInFile "age -d <key> | grep 'minisign2.pub'" "${outerExtractDir}/${_archiveReadMeName}"
+    local fromKey; fromKey="${ decrypt -p "${keyFile}" | grep 'minisign2.pub'; }" || fail
+    assertContains "${ tail -n 1 "${outerExtractDir}/minisign2.pub"; }" "${fromKey}"
+    assertInFile "${ tail -n 1 "${outerExtractDir}/minisign2.pub"; }" "${pubFile}"
     ( cd "${innerExtractDir}" && minisign -V -p minisign2.pub -m payload.tar -q ) ||
         fail "the private README's verify command must work"
 }
