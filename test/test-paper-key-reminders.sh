@@ -60,6 +60,7 @@ newPaperKeySetup() {
     echo '{}' > "${dir}/key-info.json"
     echo "paper key ${dir}" > "${dir}/test-key.pdf"
     touch -t 202001010000 "${dir}/test.key" "${dir}/test.pub" "${dir}/key-info.json" || fail
+    touch -t 202101010000 "${dir}/test-key.pdf" || fail # not now, which a file touched next can have too
     setupKeyRef="${dir}/test.key"
     setupInfoRef="${dir}/key-info.json"
     setupPdfRef="${ _paperKeyFile "${dir}/test.key"; }" # the path as valt records it (symlinks resolved)
