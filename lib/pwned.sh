@@ -9,7 +9,8 @@
 # · ARGS
 #
 #   passRef        (stringRef)  Name of var containing the password to check.
-#   apiErrorRef    (intRef)     Name of var to receive the curl exit code (default: 0).
+#   apiErrorRef    (intRef)     Name of var to receive the curl exit code (default: 0); 8, curl's code for a weird reply,
+#                               if the reply is not a list of hashes and counts.
 #   breachCountRef (intRef)     Name of var to receive the breach count (default: 0).
 #
 # · RETURNS
@@ -25,8 +26,9 @@ hasNotBeenPwned() {
     local hash; captureSecret hash _pwnedHash "${passRef}"
     local prefix=${hash:0:5}
     local suffix=${hash:5}
-    local results; results=${ curl -m 10 -s -H 'Add-Padding: true' "${_pwnedPasswordsApiUrl}/range/${prefix}"; }
+    local results; results=${ curl -m 10 -s --fail -H 'Add-Padding: true' "${_pwnedPasswordsApiUrl}/range/${prefix}"; }
     local apiResult=$?
+    (( apiResult )) || _isPwnedReply "${results}" || apiResult=8
     apiErrorRef=${apiResult}
     if (( apiResult )); then
         return 1  # Unable to check
@@ -35,8 +37,9 @@ hasNotBeenPwned() {
     local match; captureSecret match grep -m 1 "^${suffix}:" < <(echo "${results}") # each line is SUFFIX:COUNT
     if [[ -n ${match} ]]; then
         local count; count=${ trim "${match#*:}"; }
+        count=$(( 10#${count} )) # only digits, see _isPwnedReply
         if (( count > 0 )); then
-            breachCountRef="${count}"
+            breachCountRef=${count}
             return 2  # has been pwned
         fi
     fi
@@ -57,6 +60,7 @@ _curlErrorMessage() {
         [5]='could not resolve proxy'
         [6]='could not resolve host'
         [7]='could not connect to host'
+        [8]='unexpected reply from the server'
         [18]='transfer ended prematurely'
         [22]='server returned an HTTP error'
         [26]='local read error'
@@ -78,6 +82,13 @@ _curlErrorMessage() {
 _init_valt_pwned() {
     # rayvnTest_PwnedApiUrl lets tests use a local (e.g. file://) copy of the range API.
     declare -grx _pwnedPasswordsApiUrl="${rayvnTest_PwnedApiUrl:-https://api.pwnedpasswords.com}"
+}
+
+# Succeeds if a reply is what the range API sends: one or more lines, each the rest of a hash and a count. Anything else,
+# e.g. a proxy's error page, says nothing about the password. Args: reply
+
+_isPwnedReply() {
+    printf '%s' "$1" | gawk '!/^[0-9A-F]{35}:[0-9]{1,15}\r?$/ { bad = 1; exit } END { exit (bad || NR == 0) }'
 }
 
 # Outputs a password's SHA-1 hash in uppercase hex. Args: password

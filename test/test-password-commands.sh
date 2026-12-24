@@ -28,6 +28,8 @@ main() {
     testBreachOnlyFoundOnce
     testBreachOnlyNotFound
     testBreachOnlyApiError
+    testBreachOnlyUnexpectedReplies
+    testBreachOnlyHttpError
     testPassCheckNoInput
 
     return 0
@@ -223,5 +225,46 @@ testPassCheckNoInput() {
 }
 
 rayvnTest_ModifiableFunctions=1
+# A reply that is not a list of hashes and counts, e.g. a proxy's error page, must not count as "not found"; nor may
+# anything in it be run
+
+testBreachOnlyUnexpectedReplies() {
+    local secret='odd-reply-secret'
+    local hash; hash="${ printf '%s' "${secret}" | sha1sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]'; }"
+    local rangeFile="${fakeApiDir}/range/${hash:0:5}" marker="${fakeApiDir}/ran"
+    local other='0000000000000000000000000000000000A:7'
+    local reply output
+    for reply in '' $'\n' '<html><body>Too many requests</body></html>' "${other}"$'\r\n<html>' "${hash:5}:" \
+                 "${hash:5}:x[\$(touch ${marker})]" "${hash:5}:99999999999999999999"; do
+        printf '%s' "${reply}" > "${rangeFile}"
+        output="${ echo "${secret}" | valt pass-check -b 2>&1; }"
+        assertEqual 1 $? "must not pass with the reply '${reply}': ${output}"
+        assertContains "Unable to check for breaches: unexpected reply from the server" "${output}"
+    done
+    assertFileDoesNotExist "${marker}"
+
+    printf '%s' "${hash:5}:010" > "${rangeFile}" # no end of line, and not octal
+    output="${ echo "${secret}" | valt pass-check -b 2>&1; }"
+    assertContains "Found in 10 breaches" "${output}"
+}
+
+# An HTTP error, whatever its body says, must not count as "not found"
+
+testBreachOnlyHttpError() {
+    local dir; dir="${ makeTempDir; }"
+    # lint-skip-start (a script)
+    cat > "${dir}/curl" << 'EOF'
+#!/usr/bin/env bash
+echo '0000000000000000000000000000000000A:7'
+for arg in "$@"; do [[ ${arg} == --fail ]] && exit 22; done
+exit 0
+EOF
+    # lint-skip-end
+    chmod +x "${dir}/curl"
+    local output; output="${ echo 'http-error-secret' | PATH="${dir}:${PATH}" bash -c \
+        'source rayvn.up "valt/pwned"; read -r secret; hasNotBeenPwned secret code count; echo "status $? code ${code}"' 2>&1; }"
+    assertContains "status 1 code 22" "${output}"
+}
+
 source rayvn.up 'rayvn/test' 'valt/password' 'valt/keys'
 main "$@"
