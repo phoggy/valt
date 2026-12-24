@@ -43,7 +43,8 @@ The 2fas source's Settings hook: the password manager item that holds the export
 ### source2FASFind()
 
 The 2fas source's Find hook (see Snapshot sources in valt/snapshot): the 2FAS exports in your downloads directory
-(see downloadsDir), each with the time in its name.
+(see downloadsDir), each with the time in its name, also if a browser or Finder added to it, e.g. ' (1)' or ' 2'.
+Fails if that directory cannot be read, since a new export in it would be missed.
 
 ### source2FASOpen()
 

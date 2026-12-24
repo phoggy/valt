@@ -25,6 +25,8 @@ Bitwarden vaults, with the Bitwarden CLI: logging in, exporting with attachments
 | [**exportVault**](#exportvault) | Export the unlocked vault into a directory. |
 | [**downloadVaultAttachments**](#downloadvaultattachments) | Download the attachments of vault items into a directory, as DIR/ITEM_ID/FILE_NAME. |
 | [**assertVaultEmpty**](#assertvaultempty) | Fail unless the unlocked vault is empty (no items or folders) and not an organization's, saying how to empty it. |
+| [**isPartlyRestored**](#ispartlyrestored) | Succeeds if restoreVault began importing, but did not finish. |
+| [**warnIfPartlyRestored**](#warnifpartlyrestored) | If restoreVault began importing, but did not finish, warn that the vault holds only part of the backup, and say how to empty it, since a vault must be empty to restore to. |
 | [**restoreVault**](#restorevault) | Restore an exported vault (see exportVault) into the unlocked, empty vault. |
 | [**restoredVaultItemFolder**](#restoredvaultitemfolder) | Outputs where an item named NAME is in the vault last restored (see restoreVault). |
 | [**restoreNoteName**](#restorenotename) | Outputs the name of the note restoreVault adds to the vault. |
@@ -78,7 +80,7 @@ Log out of the vault, if logged in by openVault (not with a parent session).
 
 | | |
 |---|---|
-| `[mode]` *(string)* | 'show' to show it, or 'force' to log out of any session, even one not opened here. |
+| `[mode]` *(string)* | 'show' to show it; 'exiting' to show it without a spinner, in an exit handler; or 'force' to log out of any session, even one not opened here. |
 {: .args-table}
 
 ### vaultExportSizeMb()
@@ -92,13 +94,14 @@ each bw command takes a few seconds to start.
 Export the unlocked vault into a directory: vault.json (bw's JSON export, unencrypted, so the directory must be in
 secure temp storage), and each attachment as attachments/ITEM_ID/FILE_NAME, the layout restoreVault needs. Not
 bw's zip export: bw 2026.10.1 (at least) names attachment folders after items rather than their ids, and changes
-the file names. Attachments of items in organizations are not exported. Warns if some could not be downloaded.
+the file names. Items in organizations or in the trash, and their attachments, are not exported (bw export leaves
+them out), but are counted. Fails if an attachment cannot be downloaded, so that no backup is made without it.
 Uses the items vaultExportSizeMb listed, if it was called since the last export, rather than listing them again.
 
 
 *usage*
 
-`exportVault [-p FUNCTION] dir itemsCountRef attachmentsCountRef`
+`exportVault [-p FUNCTION] dir itemsCountRef attachmentsCountRef organizationCountRef trashedCountRef`
 {: .usage-signature}
 
 | | |
@@ -107,15 +110,16 @@ Uses the items vaultExportSizeMb listed, if it was called since the last export,
 | `dir` *(dir)* | The directory. |
 | `itemsCountRef` *(intRef)* | Set to the number of items exported. |
 | `attachmentsCountRef` *(intRef)* | Set to the number of attachments exported. |
+| `organizationCountRef` *(intRef)* | Set to the number of items left out because they are in organizations. |
+| `trashedCountRef` *(intRef)* | Set to the number of items left out because they are in the trash. |
 {: .usage-table}
 
 ### downloadVaultAttachments()
 
 Download the attachments of vault items into a directory, as DIR/ITEM_ID/FILE_NAME: the layout that restore
 expects, with the original file names. Only items that 'bw export' includes are downloaded: those not in an
-organization or in the trash. An attachment that cannot be downloaded is skipped and not counted, so that a count
-lower than expected can be warned about. A second attachment with the same name in an item gets a _2 (_3, ...)
-suffix before its extension. The vault must be unlocked. Given exportVault's -p, shows how many it has downloaded.
+organization or in the trash. Tries each up to 3 times, and fails if it still cannot be downloaded. A second
+attachment with the same name in an item gets a _2 (_3, ...) suffix before its extension. The vault must be unlocked. Given exportVault's -p, shows how many it has downloaded.
 
 
 *args*
@@ -130,6 +134,23 @@ suffix before its extension. The vault must be unlocked. Given exportVault's -p,
 ### assertVaultEmpty()
 
 Fail unless the unlocked vault is empty (no items or folders) and not an organization's, saying how to empty it.
+
+
+*args*
+
+| | |
+|---|---|
+| `serverUrl` *(string)* | The Bitwarden server, for the advice. |
+{: .args-table}
+
+### isPartlyRestored()
+
+Succeeds if restoreVault began importing, but did not finish.
+
+### warnIfPartlyRestored()
+
+If restoreVault began importing, but did not finish, warn that the vault holds only part of the backup, and say how to
+empty it, since a vault must be empty to restore to. Call when done with the vault, also after a failure.
 
 
 *args*

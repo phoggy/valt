@@ -243,7 +243,8 @@ Ed25519 one of a key made by valt 0.5 or earlier.
 ### signingKeyToTempFile()
 
 Extracts the signing key from a valt private key file into a temp file: the post-quantum (SLH-DSA) one, or the
-Ed25519 one of a key made by valt 0.5 or earlier.
+Ed25519 one of a key made by valt 0.5 or earlier. The key in it is not encrypted, so it is in secure temp storage,
+with a warning if that is not RAM backed; remove it when done. To sign, use signFile, which needs no file.
 
 
 *usage*

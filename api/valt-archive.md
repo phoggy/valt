@@ -85,12 +85,13 @@ and the inner payload signature (requires decryption with the private key), and 
 ### extractSecureArchive()
 
 Verify and extract the contents of a secure archive into a directory.
-Checks both the outer and inner signatures before decrypting and extracting the payload.
+Checks both the outer and inner signatures before decrypting and extracting the payload. Files get the permissions
+they were archived with; directories that already exist keep theirs. If anything to be extracted already exists, fails before extracting, unless --force.
 
 
 *usage*
 
-`extractSecureArchive -i PATH [-o DIR] [--manifest-handler FN] ARCHIVE`
+`extractSecureArchive -i PATH [-o DIR] [-f] [--manifest-handler FN] ARCHIVE`
 {: .usage-signature}
 
 | | |
@@ -98,6 +99,7 @@ Checks both the outer and inner signatures before decrypting and extracting the 
 | `ARCHIVE` *(file)* | The secure archive file to extract. |
 | `-i, --identity PATH` *(file)* | The valt key file used to decrypt and verify signatures. |
 | `-o, --output-dir DIR` *(dir)* | Directory to extract contents into (default: ${PWD}). |
+| `-f, --force` | Replace files that already exist in the output directory. |
 | `--manifest-handler FN` | A function to call with the path of the archive's verified manifest, if it has one (see Manifests below), before extracting: extracting goes ahead only if it succeeds. |
 {: .usage-table}
 

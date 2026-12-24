@@ -359,7 +359,8 @@ function (see Snapshot sources in valt/snapshot).
     Note PART           Outputs what is left to do by hand, shown once everything is restored (or nothing).
     Lookup KIND VALUE   Outputs where something another source's setting names is, e.g. which folder vault item
                         VALUE is in (a setting of kind vault-item); or returns 1 if it does not know.
-    Close MODE          Logs out and cleans up. Must be safe to call after a failed or partial Open.
+    Close MODE [exiting]  Logs out and cleans up. Must be safe to call after a failed or partial Open. With 'exiting',
+                        valt is exiting early (e.g. after a ctrl-c, or a failure), and it must not use a spinner.
 
 Hooks tell valt things only with these helpers, never with output for valt to parse: sourceRequirement,
 sourceSetting, sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile

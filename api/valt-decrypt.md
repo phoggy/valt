@@ -33,7 +33,7 @@ Decrypt input using age, via identity key or passphrase.
 | `decrypt` | `-p [-o OUTPUT] [INPUT]` |
 | `-i, --identity IDENTITY` *(file)* | The valt private key file to decrypt with; its passphrase is requested via prompt. Cannot be combined with `-p`. |
 | `-p, --passphrase` | Decrypt with a passphrase requested via prompt. Cannot be combined with `-i`. |
-| `-o, --output OUTPUT` *(file)* | Write decrypted output to file, replacing any existing file (default: stdout). |
+| `-o, --output OUTPUT` *(file)* | Write decrypted output to file, replacing any existing file (default: stdout). If this fails, returns 1, leaving any existing file as it was. |
 | `[INPUT]` *(file)* | Encrypted input file, binary or armored (detected automatically) (default: stdin). |
 {: .usage-table}
 

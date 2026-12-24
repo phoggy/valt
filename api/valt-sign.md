@@ -18,6 +18,7 @@ See [Signature Files](#signature-files) below for details.
 |---|---|
 | [**signFile**](#signfile) | Sign a file using a valt private key, creating a detached signature file. |
 | [**verifyFileSignature**](#verifyfilesignature) | Verify the signature of a file using a valt key. |
+| [**isSignedWithKey**](#issignedwithkey) | Succeeds if a signature was made with a valt key, public or private, going by the key's id in it. |
 | [**findSignatureFile**](#findsignaturefile) | Outputs the path of a file's signature file, FILE.minisig2 or FILE.minisig, preferring the first if both exist. |
 | [**removeSignatureFiles**](#removesignaturefiles) | Removes a file's signature files, of either kind, if any. |
 | [**minisignAlgorithm**](#minisignalgorithm) | Outputs the algorithm of a minisign public key, secret key or signature file. |
@@ -45,7 +46,8 @@ Sign a file using a valt private key, creating a detached signature file.
 
 ### verifyFileSignature()
 
-Verify the signature of a file using a valt key. Accepts either a public or private key.
+Verify the signature of a file using a valt key. Accepts either a public or private key. Fails, saying why, if the
+signature was made with another key, or the file has changed since.
 
 
 *usage*
@@ -58,6 +60,23 @@ Verify the signature of a file using a valt key. Accepts either a public or priv
 | `keyFile` *(string)* | Path to a valt .pub or .key file. |
 | `targetFile` *(string)* | Path to the file to verify. |
 | `signatureFile` *(string)* | Optional path to the signature file (default: the one findSignatureFile finds). |
+{: .usage-table}
+
+### isSignedWithKey()
+
+Succeeds if a signature was made with a valt key, public or private, going by the key's id in it. This does not verify
+the signature: see verifyFileSignature.
+
+
+*usage*
+
+`isSignedWithKey keyFile signatureFile`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `keyFile` *(string)* | Path to a valt .pub or .key file. |
+| `signatureFile` *(string)* | Path to the signature file. |
 {: .usage-table}
 
 ### findSignatureFile()

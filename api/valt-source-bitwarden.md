@@ -25,7 +25,7 @@ The bitwarden backup source: a Bitwarden vault, with its attachments.
 | [**sourceBitwardenRestore**](#sourcebitwardenrestore) | The bitwarden source's Restore hook. |
 | [**sourceBitwardenNote**](#sourcebitwardennote) | The bitwarden source's Note hook: where the restore's note is, and that logging in again may be needed. |
 | [**sourceBitwardenLookup**](#sourcebitwardenlookup) | The bitwarden source's Lookup hook: for a vault-item, where the item of that name is in the restored vault. |
-| [**sourceBitwardenClose**](#sourcebitwardenclose) | The bitwarden source's Close hook: logs out of the vault, unless it used a parent session. |
+| [**sourceBitwardenClose**](#sourcebitwardenclose) | The bitwarden source's Close hook. |
 {: .list-table}
 
 ### sourceBitwardenRequires()
@@ -112,7 +112,8 @@ The bitwarden source's Lookup hook: for a vault-item, where the item of that nam
 
 ### sourceBitwardenClose()
 
-The bitwarden source's Close hook: logs out of the vault, unless it used a parent session.
+The bitwarden source's Close hook: logs out of the vault, unless it used a parent session; after a restore that did
+not finish, first says that the vault must be emptied.
 
 
 *args*
@@ -120,4 +121,5 @@ The bitwarden source's Close hook: logs out of the vault, unless it used a paren
 | | |
 |---|---|
 | `mode` *(string)* | backup or restore. |
+| `[exiting]` *(string)* | 'exiting' if valt is exiting early, when no spinner can be shown. |
 {: .args-table}

@@ -46,7 +46,7 @@ Generates a random passphrase using the Orchard Street Long word list (17,576 wo
 |---|---|
 | `resultVarName` *(stringRef)* | Name of the variable to receive the passphrase. |
 | `[wordCount]` *(int)* | Number of words in the passphrase (default: 5). |
-| `[separator]` *(string)* | String placed between words (default: ' '). |
+| `[separator]` *(string)* | String placed between words, '' for none (default: ' '). |
 {: .args-table}
 
 ### readConfirmedPassword()

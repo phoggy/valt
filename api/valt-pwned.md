@@ -27,7 +27,7 @@ Check whether a password appears in the HaveIBeenPwned breach database via k-ano
 | | |
 |---|---|
 | `passRef` *(stringRef)* | Name of var containing the password to check. |
-| `apiErrorRef` *(intRef)* | Name of var to receive the curl exit code (default: 0). |
+| `apiErrorRef` *(intRef)* | Name of var to receive the curl exit code (default: 0); 8, curl's code for a weird reply, if the reply is not a list of hashes and counts. |
 | `breachCountRef` *(intRef)* | Name of var to receive the breach count (default: 0). |
 {: .args-table}
 

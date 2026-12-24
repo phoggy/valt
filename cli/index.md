@@ -335,7 +335,8 @@ Usage: valt decrypt FILE [--extract] [-f] [-i IDENTITY] [-o OUTPUT]
     -o, --output OUTPUT      For a file, the output file ('-' for standard output; default: FILE
                              without .age). For an archive, the existing directory to extract into
                              (default: the current directory).
-    -f, --force              Overwrite an existing output file.
+    -f, --force              Overwrite an existing output file or, for an archive, files that
+                             already exist in the directory.
     --extract                For an archive made by another program that says how to restore it,
                              extract its files instead of restoring it.
     -h, --help               Print this help message.
@@ -368,6 +369,8 @@ Usage: valt archive create [INPUT...] [-f] [-i IDENTITY] [-n NAME] [--no-mac-met
     INPUT...                             Files and directories to add. '-C DIR' changes to DIR
                                          before processing the inputs that follow it; an '@'
                                          prefixed path is a tar archive whose contents are added.
+                                         After '--', every INPUT is just a name, e.g. 'valt archive
+                                         create -- *'.
     -i, --identity IDENTITY              Your private key file, used to sign and to find your public
                                          key (the .pub file next to it); default: the default key
                                          (see 'valt default-key').
@@ -415,13 +418,14 @@ Usage: valt archive verify ARCHIVE [-i IDENTITY]
 ```
 Verify and extract a secure archive (.valt). Same as 'valt decrypt ARCHIVE'.
 
-Usage: valt archive extract ARCHIVE [--extract] [-i IDENTITY] [-o OUTPUT-DIR]
+Usage: valt archive extract ARCHIVE [--extract] [-f] [-i IDENTITY] [-o OUTPUT-DIR]
 
     ARCHIVE                      The secure archive (.valt).
     -i, --identity IDENTITY      Your private key file (default: the default key; see 'valt
                                  default-key').
     -o, --output-dir OUTPUT-DIR  The existing directory to extract into (default: the current
                                  directory).
+    -f, --force                  Overwrite files that already exist in the directory.
     --extract                    For an archive made by another program that says how to restore it,
                                  extract its files instead of restoring it.
     -h, --help                   Print this help message.
@@ -539,7 +543,7 @@ variable named for a setting overrides it. Backups ask for the settings they nee
 Usage: valt config [ARGS...] [--edit] [--path] [--unset]
 
     ARGS...     A setting's NAME, to output its value, or NAME VALUE... to save it (several, for a
-                list; an empty VALUE removes it).
+                list; an empty VALUE removes it). Put '--' first if a VALUE starts with '-'.
     --unset     Remove the value of the setting NAME, so that its default applies.
     --path      Output the config file's path.
     --edit      Open the config file in your editor ($VISUAL, else $EDITOR, else vi), adding a
@@ -563,7 +567,7 @@ Usage: valt passphrase [-n COUNT] [-s SEPARATOR] [-w WORDS]
 
     -w, --words WORDS          The number of words in each passphrase. (default: 5)
     -n, --count COUNT          The number of passphrases to generate. (default: 1)
-    -s, --separator SEPARATOR  The text between words (default: a space).
+    -s, --separator SEPARATOR  The text between words, '' for none (default: a space).
     -h, --help                 Print this help message.
 ```
 
