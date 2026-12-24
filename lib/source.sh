@@ -649,6 +649,7 @@ restoreSourceBackup() {
     local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}" # forgotten on return
     prepareValtKey "${keyFile}"
     _sourceKeyFile="${keyFile}"
+    _sourceBackupPath="${archive}"
     local archiveMb; archiveMb="${ du -sm "${archive}" | gawk '{ print $1 + 1 }'; }"
     local workDir
     _sourceWaiting "Opening the backup" # a RAM disk, then decrypting it all, take seconds
@@ -737,6 +738,7 @@ _init_valt_source() {
     declare -g _sourceKeyFile=''         # the key of the backup or restore running
     declare -g _sourceRestoreRoot=''     # where restored files go
     declare -g _sourceBackupName=''      # the file name of the backup being restored
+    declare -g _sourceBackupPath=''      # and its path, as given
     declare -gi _sourceYes=0             # answer yes to the sources' questions
     declare -gr _backupKind='valt backup'
     declare -gr _backupVersion='1.0'
@@ -1108,6 +1110,8 @@ _backupWriteManifest() {
 
 _backupReadManifest() {
     local kind; kind="${ jq -r '.kind // empty' "$1"; }"
+    _isPinnedArchive "$1" && fail "this backup was made by wardn 0.2 or earlier, which valt cannot restore." nl \
+        "${ showArchiveRestoreCommands "$1" "${_sourceBackupPath}" "${ tildePath "${_sourceKeyFile}"; }"; }"
     [[ ${kind} == "${_backupKind}" ]] || fail "not a valt backup: this archive is a ${kind:-secure archive}"
     readFile "$1" _backupManifest
 }

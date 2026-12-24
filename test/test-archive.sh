@@ -65,6 +65,8 @@ main() {
     testArchiveBrewTap
     testReadmeRestoreSection
     testDecryptCommandRestoresInsteadOfExtracting
+    testOldWardnBackup
+    testMissingJqStopsExtraction
 
     # Included files, in archives made by valt 0.3.6
     testShowIncludedFiles
@@ -680,16 +682,16 @@ testShowIncludedFiles() {
 
 # ─── Manifests ───────────────────────────────────────────────────────────────
 
-# Writes a wardn-like manifest to a file, setting the named var to its path; with 'no-nix', it offers no Nix way.
+# Writes a manifest like another program's to a file, setting the named var to its path; with 'no-nix', it offers no Nix way.
 
 newManifestFile() {
     local -n _nmfRef=$1
-    local nix='"nix": "github:phoggy/wardn/v0.2.0#restore",'
+    local nix='"nix": "github:alex/notekeeper/v0.2.0#restore",'
     [[ ${2:-} == no-nix ]] && nix=''
     _nmfRef="${ makeTempDir; }/manifest.json"
     cat > "${_nmfRef}" << MANIFEST
-{ "kind": "wardn vault backup", "tool": "wardn", "version": "0.2.0", "extract": "discouraged",
-  "restore": { "args": ["restore", "{archive}", "-i", "{identity}"], ${nix} "brew": "rayvn-central/tap/wardn" } }
+{ "kind": "notekeeper backup", "tool": "notekeeper", "version": "0.2.0", "extract": "discouraged",
+  "restore": { "args": ["restore", "{archive}", "-i", "{identity}"], ${nix} "brew": "alex/tap/notekeeper" } }
 MANIFEST
 }
 
@@ -732,7 +734,7 @@ testDefaultManifest() {
 
 testInvalidManifestRejected() {
     local bad; bad="${ makeTempDir; }/bad.json"
-    echo '{ "tool": "wardn" }' > "${bad}" # no kind
+    echo '{ "tool": "notekeeper" }' > "${bad}" # no kind
     local output; output="${ ( newSecureArchive -C "${testInputDir}" file1.txt -i "${keyFile}" -R "${pubFile}" -n bad \
         -o "${ makeTempDir; }" -m "${bad}" ) 2>&1; }"
     assertContains "not a valid archive manifest" "${output}"
@@ -776,7 +778,7 @@ testRestorePathways() {
     local manifest noNix; newManifestFile manifest; newManifestFile noNix no-nix
     local -a pathways
     local -x rayvnTest_ArchiveCommands
-    rayvnTest_ArchiveCommands='wardn nix brew'; archiveRestorePathways "${manifest}" pathways
+    rayvnTest_ArchiveCommands='notekeeper nix brew'; archiveRestorePathways "${manifest}" pathways
     assertEqual 'installed nix' "${pathways[*]}"
     rayvnTest_ArchiveCommands='nix brew'; archiveRestorePathways "${manifest}" pathways
     assertEqual 'nix brew' "${pathways[*]}"
@@ -791,9 +793,9 @@ testRestorePathways() {
 testShowRestoreCommands() {
     local manifest; newManifestFile manifest
     local output; output="${ showArchiveRestoreCommands "${manifest}" backup.valt '<key>'; }"
-    assertContains 'wardn restore backup.valt -i <key>' "${output}"
-    assertContains 'nix run github:phoggy/wardn/v0.2.0#restore -- restore backup.valt -i <key>' "${output}"
-    assertContains $'brew tap rayvn-central/tap\n    brew trust --tap rayvn-central/tap\n    brew install rayvn-central/tap/wardn' \
+    assertContains 'notekeeper restore backup.valt -i <key>' "${output}"
+    assertContains 'nix run github:alex/notekeeper/v0.2.0#restore -- restore backup.valt -i <key>' "${output}"
+    assertContains $'brew tap alex/tap\n    brew trust --tap alex/tap\n    brew install alex/tap/notekeeper' \
         "${output}" "a third-party tap is tapped and trusted before installing from it"
 }
 
@@ -808,8 +810,8 @@ testReadmeRestoreSection() {
     tar xJf "${archive}" -C "${outer}" || fail
     local readme; readFile "${outer}/${_archiveReadMeName}" readme
     assertContains '▋ Restore' "${readme}"
-    assertContains 'This archive is a wardn vault backup, made with wardn 0.2.0.' "${readme}"
-    assertContains "nix run github:phoggy/wardn/v0.2.0#restore -- restore ${ baseName "${archive}"; } -i <private-key-file>" \
+    assertContains 'This archive is a notekeeper backup, made with notekeeper 0.2.0.' "${readme}"
+    assertContains "nix run github:alex/notekeeper/v0.2.0#restore -- restore ${ baseName "${archive}"; } -i <private-key-file>" \
         "${readme}"
     [[ ${ cat "${outerExtractDir}/${_archiveReadMeName}"; } != *'▋ Restore'* ]] || fail "an archive without a manifest needs no Restore section"
 }
@@ -823,7 +825,7 @@ testDecryptCommandRestoresInsteadOfExtracting() {
         -i "${keyFile}" -o "${outputDir}" 2>&1 < /dev/null; }"
     assertEqual 0 $? "decrypt must succeed: ${output}"
     output="${ stripAnsi "${output}"; }"
-    assertContains 'This archive is a wardn vault backup, made with wardn 0.2.0.' "${output}"
+    assertContains 'This archive is a notekeeper backup, made with notekeeper 0.2.0.' "${output}"
     assertContains "restore ${archive} -i" "${output}"
     assertFileDoesNotExist "${outputDir}/file1.txt"
 
@@ -832,6 +834,52 @@ testDecryptCommandRestoresInsteadOfExtracting() {
     assertEqual 0 $? "decrypt --extract must succeed: ${output}"
     assertContains 'extracting its files as asked' "${ stripAnsi "${output}"; }"
     assertFile "${outputDir}/file1.txt"
+}
+
+# A backup made by wardn 0.2 or earlier restores only with wardn 0.3.2, run by Nix: not with the wardn installed, nor
+# the one Homebrew installs, which no longer can
+
+testOldWardnBackup() {
+    local dir; dir="${ makeTempDir; }"
+    cat > "${dir}/manifest.json" << 'MANIFEST'
+{ "kind": "wardn vault backup", "tool": "wardn", "version": "0.2.0", "extract": "discouraged",
+  "restore": { "args": ["restore", "{archive}", "-i", "{identity}"],
+               "nix": "github:phoggy/wardn/v0.2.0#restore", "brew": "rayvn-central/tap/wardn" } }
+MANIFEST
+    local archive; archive="${ newSecureArchive -C "${testInputDir}" file1.txt -i "${keyFile}" -R "${pubFile}" -n test \
+        -o "${dir}" -m "${dir}/manifest.json"; }" || fail
+    local command="nix run github:phoggy/wardn/v0.3.2#restore -- restore ${archive} -i"
+    local -x rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
+    local available output
+    for available in 'wardn nix brew' 'wardn brew'; do
+        output="${ rayvnTest_ArchiveCommands="${available}" valt decrypt "${archive}" -i "${keyFile}" -o "${dir}" 2>&1 < /dev/null; }"
+        output="${ stripAnsi "${output}"; }"
+        assertContains "${command}" "${output}"
+        [[ ${output} != *installed:* && ${output} != *brew* && ${output} != *v0.2.0#* ]] ||
+            fail "only the command that works must be shown: ${output}"
+        [[ ${available} == *nix* ]] || assertContains "That needs Nix, which is not on this computer" "${output}"
+    done
+    assertFileDoesNotExist "${dir}/file1.txt"
+
+    output="${ valt restore "${archive}" -i "${keyFile}" -o "${dir}" 2>&1 < /dev/null; }" && fail "valt cannot restore it"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "made by wardn 0.2 or earlier, which valt cannot restore" "${output}"
+    assertContains "${command}" "${output}"
+}
+
+# Without jq, valt cannot tell what an archive is, so it must not extract one that should be restored
+
+testMissingJqStopsExtraction() {
+    local archive manifest; newManifestArchive archive manifest
+    local dir; dir="${ makeTempDir; }"
+    local output
+    output="${ (
+        command() { [[ $* != '-v jq' ]] && builtin command "$@"; } # as if jq were not installed
+        jq() { return 127; }
+        extractSecureArchive "${archive}" -i "${keyFile}" -o "${dir}" --manifest-handler true
+    ) 2>&1; }" && fail "extracting without jq must fail"
+    assertContains "jq is not installed" "${output}"
+    assertFileDoesNotExist "${dir}/file1.txt"
 }
 
 # ─── Signature kinds ─────────────────────────────────────────────────────────

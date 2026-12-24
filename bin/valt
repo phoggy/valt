@@ -2525,8 +2525,13 @@ handleArchiveManifest() {
     archiveRestorePathways "${manifestFile}" pathways
 
     if (( ${#pathways[@]} == 0 )); then
-        show nl "Neither ${tool}, Nix nor Homebrew is on this computer." nl \
-             "Install one (see" url "https://nixos.org/download" "or" url "https://brew.sh" glue "), then run one of:" nl
+        if _isPinnedArchive "${manifestFile}"; then
+            show nl "That needs Nix, which is not on this computer. Install it (see" url "https://nixos.org/download" \
+                 glue "), then:" nl
+        else
+            show nl "Neither ${tool}, Nix nor Homebrew is on this computer." nl \
+                 "Install one (see" url "https://nixos.org/download" "or" url "https://brew.sh" glue "), then run one of:" nl
+        fi
         showArchiveRestoreCommands "${manifestFile}" "${_manifestArchiveFile}" "${ tildePath "${_manifestKeyFile}"; }" 4
         show nl "Or, to extract its files instead, add" bold "--extract" glue "."
         return 1
@@ -2544,7 +2549,13 @@ handleArchiveManifest() {
     for pathway in "${pathways[@]}"; do
         case ${pathway} in
             installed) choices+=("Restore with ${tool} (installed)") ;;
-            nix) choices+=("Restore with ${tool}${version:+ ${version}}, run by Nix (installs nothing)") ;;
+            nix)
+                if _isPinnedArchive "${manifestFile}"; then
+                    choices+=("Restore with the last ${tool} that can, run by Nix (installs nothing)")
+                else
+                    choices+=("Restore with ${tool}${version:+ ${version}}, run by Nix (installs nothing)")
+                fi
+                ;;
             brew)
                 if [[ ${ jq -r '.restore.brew' "${manifestFile}"; } == */*/* ]]; then
                     choices+=("Install ${tool} with Homebrew, trusting its tap, then restore")

@@ -137,7 +137,8 @@ valt restore backup-TIMESTAMP.valt # restore every source in it
 
 The `bitwarden` source exports your own vault, attachments included, with the
 [Bitwarden CLI](https://bitwarden.com/help/cli/) (`bw`), and restores it into an empty vault. (It was
-[wardn](https://github.com/phoggy/wardn)'s, which is now part of valt: backups made with wardn restore with `valt restore`.)
+[wardn](https://github.com/phoggy/wardn)'s, which is now part of valt: backups made with wardn 0.3 or later restore with
+`valt restore`, and older ones with `nix run github:phoggy/wardn/v0.3.2#restore -- restore BACKUP -i KEY`.)
 
 - **The Bitwarden CLI** is needed only for this source, so it is not installed with valt: the first backup offers to
   install it (`brew install bitwarden-cli`, or on Linux `nix profile add nixpkgs#bitwarden-cli`).

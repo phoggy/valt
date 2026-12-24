@@ -343,8 +343,10 @@ verifySecureArchive() {
 
     verifyFileSignature "${keyFile}" "${innerDir}/${_archivePayloadName}"
     _verifyArchiveManifest "${keyFile}" "${innerDir}"
-    [[ -n ${manifestHandler} && -f ${innerDir}/${_archiveManifestName} ]] &&
+    if [[ -n ${manifestHandler} && -f ${innerDir}/${_archiveManifestName} ]]; then
+        _updateArchiveManifest "${innerDir}/${_archiveManifestName}"
         "${manifestHandler}" "${innerDir}/${_archiveManifestName}"
+    fi
     return 0
 }
 
@@ -410,6 +412,7 @@ extractSecureArchive() {
     # A manifest handler decides whether to extract, e.g. restoring with the program that made the archive instead
 
     if [[ -n ${manifestHandler} && -f ${innerDir}/${_archiveManifestName} ]]; then
+        _updateArchiveManifest "${innerDir}/${_archiveManifestName}"
         "${manifestHandler}" "${innerDir}/${_archiveManifestName}" || return 0
     fi
 
@@ -464,7 +467,7 @@ archiveRestorePathways() {
     [[ -n ${ jq -r '.restore // empty' "${manifestFile}"; } ]] || return 0
     local tool; tool="${ jq -r '.tool' "${manifestFile}"; }"
     local installed=0
-    _archiveCommandAvailable "${tool}" && { installed=1; _arpPathwaysRef+=(installed); }
+    ! _isPinnedArchive "${manifestFile}" && _archiveCommandAvailable "${tool}" && { installed=1; _arpPathwaysRef+=(installed); }
     [[ -n ${ jq -r '.restore.nix // empty' "${manifestFile}"; } ]] && _archiveCommandAvailable nix && _arpPathwaysRef+=(nix)
     (( installed )) || { [[ -n ${ jq -r '.restore.brew // empty' "${manifestFile}"; } ]] && _archiveCommandAvailable brew &&
                          _arpPathwaysRef+=(brew); }
@@ -523,8 +526,11 @@ showArchiveRestoreCommands() {
     nix="${ jq -r '.restore.nix // empty' "${manifestFile}"; }"
     brew="${ jq -r '.restore.brew // empty' "${manifestFile}"; }"
     command="${ printf '%s' "${tool}"; printf ' %s' "${args[@]}"; }"
-    printf '%sWith %s installed:\n\n%s    %s\n' "${pad}" "${tool}" "${pad}" "${command}"
-    [[ -n ${nix} ]] && printf '\n%sWith Nix, without installing it:\n\n%s    nix run %s --%s\n' "${pad}" "${pad}" "${nix}" \
+    if ! _isPinnedArchive "${manifestFile}"; then
+        printf '%sWith %s installed:\n\n%s    %s\n' "${pad}" "${tool}" "${pad}" "${command}"
+        [[ -n ${nix} ]] && echo
+    fi
+    [[ -n ${nix} ]] && printf '%sWith Nix, without installing it:\n\n%s    nix run %s --%s\n' "${pad}" "${pad}" "${nix}" \
         "${ printf ' %s' "${args[@]}"; }"
     if [[ -n ${brew} ]]; then
         local tap; tap="${ _archiveBrewTap "${brew}"; }"
@@ -622,6 +628,11 @@ _init_valt_archive() {
     # Current archive version
 
     declare -gr _archiveVersion="1.0"
+
+    # Backups made by wardn 0.2 or earlier (see _updateArchiveManifest)
+
+    declare -gr _wardnOldBackupKind='wardn vault backup'
+    declare -gr _wardnOldBackupNix='github:phoggy/wardn/v0.3.2#restore'
 }
 
 # Sets the names of an archive's signature files and public signing key, and the lists of its files, for the algorithm
@@ -772,6 +783,28 @@ _verifyArchiveManifest() {
     local keyFile="$1" innerDir="$2"
     [[ -f ${innerDir}/${_archiveManifestName} ]] || return 0
     verifyFileSignature "${keyFile}" "${innerDir}/${_archiveManifestName}"
+}
+
+# Prepares an archive's (verified) manifest for a manifest handler. For a backup made by wardn 0.2 or earlier, which later
+# versions of wardn cannot restore, nor valt, changes the ways it offers to the only one that works: the last wardn that
+# can, run by Nix. Fails if the manifest cannot be read, e.g. because jq is missing, since an archive that should be
+# restored would otherwise be taken for one to extract. Args: manifestFile
+
+_updateArchiveManifest() {
+    local manifestFile="$1" kind updated
+    command -v jq > /dev/null || fail "jq is not installed, and is needed to read what this archive is."
+    kind="${ jq -er '.kind | strings' "${manifestFile}"; }" || fail "could not read the archive's manifest"
+    [[ ${kind} == "${_wardnOldBackupKind}" ]] || return 0
+    updated="${ jq --arg nix "${_wardnOldBackupNix}" \
+        '.restore = {args: ["restore", "{archive}", "-i", "{identity}"], nix: $nix}' "${manifestFile}"; }" || fail
+    printf '%s\n' "${updated}" > "${manifestFile}" || fail
+}
+
+# Succeeds if only the release that an archive's manifest names can restore it (see _updateArchiveManifest), not another
+# that may be installed. Args: manifestFile
+
+_isPinnedArchive() {
+    [[ ${ jq -r '.kind' "$1"; } == "${_wardnOldBackupKind}" ]]
 }
 
 # Outputs what a manifest says the archive is, e.g. 'a notekeeper backup, made with notekeeper 1.2.0'.
