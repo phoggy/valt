@@ -329,13 +329,13 @@ _askPaperKeyQuestion() {
 # var. No answer means 1.
 
 _askReminderDays() {
-    local -n _ardDaysRef=$1
+    local -n daysRef_=$1
     local input
     while true; do
-        request "In how many days? (default 7, 0 for the next time)" input false || { _ardDaysRef=1; return 0; }
+        request "In how many days? (default 7, 0 for the next time)" input false || { daysRef_=1; return 0; }
         [[ -z ${input} ]] && input=7
         if [[ ${input} =~ ^[0-9]+$ ]]; then
-            _ardDaysRef=$(( 10#${input} )) # 10#: so that e.g. 07 is not read as octal
+            daysRef_=$(( 10#${input} )) # 10#: so that e.g. 07 is not read as octal
             return 0
         fi
         warn "Please enter a whole number of days."
@@ -348,18 +348,18 @@ _askReminderDays() {
 
 _readPaperKeyState() {
     local pdfFile="$1"
-    local -n _rpksStateRef=$2
-    local -n _rpksRemindAfterRef=$3
-    _rpksStateRef=new
-    _rpksRemindAfterRef=0
+    local -n stateRef_=$2
+    local -n remindAfterRef_=$3
+    stateRef_=new
+    remindAfterRef_=0
     [[ -f ${_paperKeyStateFile} ]] || return 0
     local fingerprint; fingerprint="${ _paperKeyFingerprint "${pdfFile}"; }"
     # (record* names, so as not to hide the caller's vars from the namerefs, e.g. 'state')
     local recordPath recordPrint recordState recordRemindAfter
     while IFS=$'\t' read -r recordPath recordPrint recordState recordRemindAfter; do
         if [[ ${recordPath} == "${pdfFile}" && ${recordPrint} == "${fingerprint}" ]]; then
-            _rpksStateRef="${recordState}"
-            _rpksRemindAfterRef="${recordRemindAfter:-0}"
+            stateRef_="${recordState}"
+            remindAfterRef_="${recordRemindAfter:-0}"
         fi
     done < "${_paperKeyStateFile}"
 }

@@ -318,12 +318,12 @@ _snapshotFindExport() {
 
 _snapshotOfferDelete() {
     local name="$1" description="$2" stored="$3"
-    local -n _sodExportsRef=$4
+    local -n exportsRef_=$4
     local found='an export' them='it' left='it as it is' path
-    (( ${#_sodExportsRef[@]} > 1 )) && { found='exports'; them='them'; left='them as they are'; }
+    (( ${#exportsRef_[@]} > 1 )) && { found='exports'; them='them'; left='them as they are'; }
     show "Found ${found} of" bold "${description}" "no newer than the one stored" \
          dim "(${ tildePath "${stored}"; })" glue ":"
-    for path in "${_sodExportsRef[@]}"; do
+    for path in "${exportsRef_[@]}"; do
         show "   " path "${path}"
     done
     if ! sourceAssumeYes; then
@@ -332,7 +332,7 @@ _snapshotOfferDelete() {
         (( choice == 0 )) || { show "Left ${left}."; return 0; }
         _snapshotAgreed[${name}]=1
     fi
-    _snapshotFound[${name}]="${ printf '%s\n' "${_sodExportsRef[@]}"; }"
+    _snapshotFound[${name}]="${ printf '%s\n' "${exportsRef_[@]}"; }"
 }
 
 # Deletes the exports Open found: all of them if you agreed to that, else those that are identical to the stored copy,

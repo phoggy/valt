@@ -862,15 +862,15 @@ _sourceReleaseHeld() {
 # to go on with storage on disk, saying what would be on it, and stops unless told to. Args: dirRef sizeMb what
 
 _sourceSecureDir() {
-    local -n _ssdDirRef=$1
-    local _ssdSize=$2 _ssdWhat="$3" _ssdIsRam _ssdChoice
-    makeSecureTempDir _ssdDirRef _ssdIsRam "${_ssdSize}"
-    (( _ssdIsRam )) && return 0
+    local -n dirRef_=$1
+    local size_=$2 what_="$3" isRam_ choice_
+    makeSecureTempDir dirRef_ isRam_ "${size_}"
+    (( isRam_ )) && return 0
     _sourceStopWaiting # before asking
-    warn "Could not create secure RAM backed temp storage for ${_ssdWhat}, which is not encrypted."
+    warn "Could not create secure RAM backed temp storage for ${what_}, which is not encrypted."
     show "   It would be on disk and deleted on exit, but deleted files may still be recoverable." nl
-    confirm "Do you want to continue?" no yes _ssdChoice || fail "stopped: no RAM backed storage"
-    (( _ssdChoice == 1 )) || fail "stopped: no RAM backed storage"
+    confirm "Do you want to continue?" no yes choice_ || fail "stopped: no RAM backed storage"
+    (( choice_ == 1 )) || fail "stopped: no RAM backed storage"
 }
 
 # Starts a spinner after the label, for steps that take seconds without showing anything (making secure storage, say),
@@ -969,30 +969,30 @@ _sourceAskSettings() {
 
 _sourceAskSetting() {
     local id="$1"
-    local -n _sasResultRef=$2
+    local -n resultRef_=$2
     local question="${_sourceSettingQuestions[${id}]}"
     require 'rayvn/prompt'
     if [[ -z ${_sourceSettingChoices[${id}]:-} ]]; then
-        request "${question}" _sasResultRef false 300 || fail "cancelled: no backup was made"
+        request "${question}" resultRef_ false 300 || fail "cancelled: no backup was made"
         return 0
     fi
-    local -a lines=() values=() _sasItems=()
+    local -a lines=() values=() items_=()
     mapfile -t lines <<< "${_sourceSettingChoices[${id}]%$'\n'}"
-    local line width=0 _sasIndex
+    local line width=0 index_
     for line in "${lines[@]}"; do
         values+=("${line%%$'\t'*}")
         (( ${#values[-1]} > width )) && width=${#values[-1]}
     done
-    for _sasIndex in "${!lines[@]}"; do
-        printf -v line '%-*s  %s' ${width} "${values[_sasIndex]}" "${lines[_sasIndex]#*$'\t'}"
-        _sasItems+=("${line}")
+    for index_ in "${!lines[@]}"; do
+        printf -v line '%-*s  %s' ${width} "${values[index_]}" "${lines[index_]#*$'\t'}"
+        items_+=("${line}")
     done
-    [[ -n ${_sourceSettingOther[${id}]:-} ]] && _sasItems+=("${_sourceSettingOther[${id}]}…")
-    choose "${question}" _sasItems _sasIndex false 0 0 0 300 || fail "cancelled: no backup was made"
-    if (( _sasIndex < ${#values[@]} )); then
-        _sasResultRef="${values[_sasIndex]}"
+    [[ -n ${_sourceSettingOther[${id}]:-} ]] && items_+=("${_sourceSettingOther[${id}]}…")
+    choose "${question}" items_ index_ false 0 0 0 300 || fail "cancelled: no backup was made"
+    if (( index_ < ${#values[@]} )); then
+        resultRef_="${values[index_]}"
     else
-        request "${_sourceSettingOther[${id}]}:" _sasResultRef false 300 || fail "cancelled: no backup was made"
+        request "${_sourceSettingOther[${id}]}:" resultRef_ false 300 || fail "cancelled: no backup was made"
     fi
 }
 
@@ -1029,30 +1029,30 @@ _sourceSettingsFromEntry() {
 # for among the candidates, if any are given (see sourceFullName). Args: givenRef namesRef [candidatesRef]
 
 _backupSourceNames() {
-    local -n _bsnGivenRef=$1
-    local -n _bsnNamesRef=$2
-    local -a _bsnCandidates=()
+    local -n givenRef_=$1
+    local -n namesRef_=$2
+    local -a candidates_=()
     if [[ -n ${3:-} ]]; then
-        local -n _bsnCandidatesRef=$3
-        _bsnCandidates=("${_bsnCandidatesRef[@]}")
+        local -n candidatesRef_=$3
+        candidates_=("${candidatesRef_[@]}")
     fi
-    _bsnNamesRef=()
-    local _bsnGiven _bsnFull # prefixed: plain names could shadow the arrays a caller passes by name
-    for _bsnGiven in "${_bsnGivenRef[@]}"; do
-        _bsnFull="${ sourceFullName "${_bsnGiven}" "${_bsnCandidates[@]}"; }" || fail
-        memberOf "${_bsnFull}" _bsnNamesRef || _bsnNamesRef+=("${_bsnFull}")
+    namesRef_=()
+    local given_ full_
+    for given_ in "${givenRef_[@]}"; do
+        full_="${ sourceFullName "${given_}" "${candidates_[@]}"; }" || fail
+        memberOf "${full_}" namesRef_ || namesRef_+=("${full_}")
     done
-    (( ${#_bsnNamesRef[@]} )) || fail "no sources given"
+    (( ${#namesRef_[@]} )) || fail "no sources given"
 }
 
 # Calls each source's Requires hook, then checks the commands they need (see ensureRequiredCommands), offering to
 # install any that are missing; fails if any still is. Args: namesRef (the sources' full names)
 
 _sourceEnsureRequirements() {
-    local -n _serNamesRef=$1
-    local _serSource # prefixed: a plain name could shadow the caller's array
-    for _serSource in "${_serNamesRef[@]}"; do
-        callSourceHook "${_serSource}" Requires || fail "source ${_serSource}: its requirements failed"
+    local -n namesRef_=$1
+    local source_
+    for source_ in "${namesRef_[@]}"; do
+        callSourceHook "${source_}" Requires || fail "source ${source_}: its requirements failed"
     done
     ensureRequiredCommands
 }
@@ -1104,11 +1104,11 @@ _backupManifestEntry() {
 
 _backupWriteManifest() {
     local manifestFile="$1"
-    local -n _bwmEntriesRef=$2
+    local -n entriesRef_=$2
     local version; version="${ gawk -F"'" '/^projectVersion=/ { print $2; exit }' "${valtHome}/rayvn.pkg"; }"
     local releaseTag; releaseTag="${ valtReleaseTag; }"
     # lint-skip-start (a jq program)
-    printf '%s\n' "${_bwmEntriesRef[@]}" | jq -s --arg kind "${_backupKind}" --arg version "${version}" \
+    printf '%s\n' "${entriesRef_[@]}" | jq -s --arg kind "${_backupKind}" --arg version "${version}" \
         --arg backupVersion "${_backupVersion}" --arg nix "github:phoggy/valt${releaseTag:+/${releaseTag}}" '{
             kind: $kind, tool: "valt", version: $version, backupVersion: $backupVersion,
             extract: "discouraged",
@@ -1132,9 +1132,9 @@ _backupReadManifest() {
 
 _backupShowNotes() {
     local workDir="$1"
-    local -n _bsnNamesRef=$2
+    local -n namesRef_=$2
     local source note line shown=0
-    for source in "${_bsnNamesRef[@]}"; do
+    for source in "${namesRef_[@]}"; do
         note="${ callSourceHook "${source}" Note "${workDir}/sources/${source}"; }" ||
             { warn "source ${source}: its note failed"; continue; }
         [[ -n ${note} ]] || continue
@@ -1150,16 +1150,16 @@ _backupShowNotes() {
 # Args: namesRef
 
 _backupShowLookups() {
-    local -n _bslNamesRef=$1
+    local -n namesRef_=$1
     local id name kind value source answer found shown=0
     for id in "${_sourceSettingOrder[@]}"; do
         name="${id%%$'\t'*}"
-        memberOf "${name}" _bslNamesRef || continue
+        memberOf "${name}" namesRef_ || continue
         kind="${_sourceSettingKinds[${id}]}"
         value="${_sourceSettingValues[${id}]:-}"
         [[ ${kind} != text && -n ${value} ]] || continue
         found=0
-        for source in "${_bslNamesRef[@]}"; do
+        for source in "${namesRef_[@]}"; do
             answer="${ callSourceHook "${source}" Lookup "${kind}" "${value}"; }" || continue
             [[ -n ${answer} ]] || continue
             (( shown++ )) || echo # apart from the notes

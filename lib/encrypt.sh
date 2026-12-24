@@ -83,9 +83,9 @@ _parseEncryptArgs() {
 _encrypt() {
     if [[ -n "${_encryptVarName}" ]]; then
         declare -p "${_encryptVarName}" &> /dev/null || fail "'${_encryptVarName}' is not defined"
-        local -n _encryptVarRef="${_encryptVarName}"
-        [[ ${_encryptVarRef@a} == *[aA]* ]] && invalidArgs "-v / --var: '${_encryptVarName}' must be a scalar; serialize arrays first"
-        printf '%s' "${_encryptVarRef}" | _encryptStdIn
+        local -n secretRef_="${_encryptVarName}"
+        [[ ${secretRef_@a} == *[aA]* ]] && invalidArgs "-v / --var: '${_encryptVarName}' must be a scalar; serialize arrays first"
+        printf '%s' "${secretRef_}" | _encryptStdIn
     elif [[ -n "${_encryptInputFile}" ]]; then
         [[ -e "${_encryptInputFile}" ]] || fail "not a file or directory:" path "${_encryptInputFile}"
         [[ -d "${_encryptInputFile}" ]] && _convertSourceToTar

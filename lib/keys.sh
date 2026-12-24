@@ -857,14 +857,14 @@ _extractKey() {
 # the lines of its public and private key files. Args: publicLinesRef privateLinesRef
 
 _newSigningKeyPair() {
-    local -n _nskpPublicRef=$1
-    local -n _nskpPrivateRef=$2
-    local _nskpDir; _signingKeyTempDir _nskpDir # minisign can only write the new key to a file
-    local publicFile="${_nskpDir}/signing.pub" privateFile="${_nskpDir}/signing.key"
+    local -n publicRef_=$1
+    local -n privateRef_=$2
+    local dir_; _signingKeyTempDir dir_ # minisign can only write the new key to a file
+    local publicFile="${dir_}/signing.pub" privateFile="${dir_}/signing.key"
     minisign -G -p "${publicFile}" -s "${privateFile}" -W > /dev/null || fail
     [[ ${ minisignAlgorithm "${publicFile}"; } == 'slh-dsa' ]] || fail "minisign did not make an SLH-DSA key"
-    mapfile -t _nskpPublicRef < "${publicFile}" || fail
-    mapfile -t _nskpPrivateRef < "${privateFile}" || fail
+    mapfile -t publicRef_ < "${publicFile}" || fail
+    mapfile -t privateRef_ < "${privateFile}" || fail
     rm "${publicFile}" "${privateFile}" &> /dev/null
 }
 
@@ -872,19 +872,19 @@ _newSigningKeyPair() {
 # needs. Args: linesRef
 
 _newAgeKey() {
-    local -n _nakLinesRef=$1
-    local _nakKey _nakPrefix _nakIndex
-    local _nakErrors; _nakErrors="${ makeTempFile; }" # age-keygen also writes the public key here
-    if ! captureSecret _nakKey age-keygen -pq 2> "${_nakErrors}"; then
+    local -n linesRef_=$1
+    local key_ prefix_ index_
+    local errors_; errors_="${ makeTempFile; }" # age-keygen also writes the public key here
+    if ! captureSecret key_ age-keygen -pq 2> "${errors_}"; then
         fail "age-keygen could not make a post-quantum key, which needs age 1.3 or later:" nl \
-             literal "${ head -n 3 "${_nakErrors}"; }"
+             literal "${ head -n 3 "${errors_}"; }"
     fi
-    mapfile -t _nakLinesRef < <(printf '%s\n' "${_nakKey}")
-    eraseVars _nakKey
-    for _nakPrefix in "${_ageCreatedPrefix}" "${_agePublicKeyPrefix}age1" 'AGE-SECRET-KEY-'; do
-        if ! indexOf -p "${_nakPrefix}" "$1" _nakIndex; then
+    mapfile -t linesRef_ < <(printf '%s\n' "${key_}")
+    eraseVars key_
+    for prefix_ in "${_ageCreatedPrefix}" "${_agePublicKeyPrefix}age1" 'AGE-SECRET-KEY-'; do
+        if ! indexOf -p "${prefix_}" "$1" index_; then
             eraseVars "$1"
-            fail "age-keygen did not make a key as expected: no line starts with" literal "'${_nakPrefix}'"
+            fail "age-keygen did not make a key as expected: no line starts with" literal "'${prefix_}'"
         fi
     done
 }
@@ -893,9 +893,9 @@ _newAgeKey() {
 # RAM backed (see makeSecureTempDir). Args: dirRef
 
 _signingKeyTempDir() {
-    local _sktdIsRam
-    makeSecureTempDir "$1" _sktdIsRam 8
-    (( _sktdIsRam )) || warn "Could not create secure RAM backed temp storage: the signing key, which is not encrypted," nl \
+    local isRam_
+    makeSecureTempDir "$1" isRam_ 8
+    (( isRam_ )) || warn "Could not create secure RAM backed temp storage: the signing key, which is not encrypted," nl \
         "  is on disk while it is used. It is deleted after that, but deleted files may still be recoverable."
 }
 
@@ -904,12 +904,12 @@ _signingKeyTempDir() {
 
 _decryptKeyLines() {
     local keyFile="$1"
-    local -n _dklLinesRef=$2
-    local _dklPlain
+    local -n linesRef_=$2
+    local plain_
 
-    captureSecret _dklPlain _age --decrypt --passphrase-for "${keyFile}" < "${keyFile}" || fail
-    mapfile -t _dklLinesRef < <(printf '%s\n' "${_dklPlain}")
-    eraseVars _dklPlain
+    captureSecret plain_ _age --decrypt --passphrase-for "${keyFile}" < "${keyFile}" || fail
+    mapfile -t linesRef_ < <(printf '%s\n' "${plain_}")
+    eraseVars plain_
 }
 
 # Sets the named array to the lines of a valt key file: decrypted for a private key, as they are for a public key, which
@@ -918,12 +918,12 @@ _decryptKeyLines() {
 
 _valtKeyLines() {
     local keyFile="$1" allowPublic=$2
-    local -n _vklLinesRef=$3
+    local -n linesRef_=$3
     local first; first="${ gawk 'NF { print; exit }' "${keyFile}"; }"
     if [[ ${first} == "${_ageEncryptedBegin}" || ${first} == "${_agePemBegin}" ]]; then
         _decryptKeyLines "${keyFile}" "$3"
     elif [[ ${allowPublic} == true ]]; then
-        mapfile -t _vklLinesRef < "${keyFile}"
+        mapfile -t linesRef_ < "${keyFile}"
     else
         fail "requires key type '${valtPrivateKeySuffix}'"
     fi
@@ -935,11 +935,11 @@ _valtKeyLines() {
 
 _valtKeyLinesExcept() {
     local keyFile="$1"
-    local -n _vkleLinesRef=$2
+    local -n linesRef_=$2
     shift 2
     local -a plain=()
     _valtKeyLines "${keyFile}" false plain
-    _vkleLinesRef=()
+    linesRef_=()
     local line prefix keep
     for line in "${plain[@]}"; do
         [[ ${line} == '#' ]] && continue
@@ -947,7 +947,7 @@ _valtKeyLinesExcept() {
         for prefix in "$@"; do
             [[ ${line} == "${prefix}"* ]] && { keep=0; break; }
         done
-        (( keep )) && _vkleLinesRef+=("${line}")
+        (( keep )) && linesRef_+=("${line}")
     done
     eraseVars plain line
 }
@@ -959,10 +959,10 @@ _valtKeyLinesExcept() {
 
 _extractSigningKey() {
     local resultFile="$3"
-    local -a _eskLines=()
-    _signingKeyLines "$1" "$2" _eskLines "${4:-}" || return 1
-    printf '%s\n' "${_eskLines[@]}" > "${resultFile}" || fail
-    eraseVars _eskLines
+    local -a lines_=()
+    _signingKeyLines "$1" "$2" lines_ "${4:-}" || return 1
+    printf '%s\n' "${lines_[@]}" > "${resultFile}" || fail
+    eraseVars lines_
 }
 
 # Sets the named array to the two lines of that minisign key file instead (see _extractSigningKey), so that a private
@@ -971,7 +971,7 @@ _extractSigningKey() {
 
 _signingKeyLines() {
     local keyFile="$1" kind="$2" algorithm="${4:-}"
-    local -n _sklLinesRef=$3
+    local -n linesRef_=$3
     local allowPublic=true slhDsaPrefix="${_slhDsaPublicKeyPrefix}" ed25519Prefix="${_ed25519PublicKeyPrefix}"
     if [[ ${kind} == "${valtPrivateKeySuffix}" ]]; then
         allowPublic=false slhDsaPrefix="${_slhDsaPrivateKeyPrefix}" ed25519Prefix="${_ed25519PrivateKeyPrefix}"
@@ -996,7 +996,7 @@ _signingKeyLines() {
     eraseVars plain
     local found=1
     if (( ${#lines[@]} == 2 )); then
-        _sklLinesRef=("${lines[@]}")
+        linesRef_=("${lines[@]}")
         found=0
     fi
     eraseVars lines line
@@ -1082,7 +1082,7 @@ _hasRecipientValue() {
 # advice is still shown, but the question is not, the answer taken as already having one.
 
 _readNewKeyPassphrase() {
-    local -n _rnkpResultRef=$1
+    local -n resultRef_=$1
     local brief=${2:-0} timeout=${3:-}
     local -i offerGenerated=0 adviceShown=0
     local choiceIndex
@@ -1106,8 +1106,8 @@ _readNewKeyPassphrase() {
     fi
 
     if [[ -n ${rayvnTest_ValtKeyPassphrase} ]]; then
-        _rnkpResultRef="${rayvnTest_ValtKeyPassphrase}"
-        (( rayvnTest_CheckKeyPassphraseStrength && ! allowWeakKeyPassphrase )) && _assertPassphraseStrength _rnkpResultRef
+        resultRef_="${rayvnTest_ValtKeyPassphrase}"
+        (( rayvnTest_CheckKeyPassphraseStrength && ! allowWeakKeyPassphrase )) && _assertPassphraseStrength resultRef_
         return 0
     fi
 
@@ -1115,13 +1115,13 @@ _readNewKeyPassphrase() {
     (( allowWeakKeyPassphrase )) && strengthUseCase=''
     local prompt='Passphrase for the new key'
     local confirmPrompt; confirmPrompt="${ padString "Confirm" ${#prompt} before; }"
-    local _rnkpFirst _rnkpSecond status rejected=''
+    local first_ second_ status rejected=''
     while true; do
         if (( offerGenerated )); then
             _chooseGeneratedPassphrase "${rejected}"
             offerGenerated=0 rejected=''
         fi
-        readPassword "${prompt}" _rnkpFirst "${strengthUseCase}" '' "${timeout}"; status=$?
+        readPassword "${prompt}" first_ "${strengthUseCase}" '' "${timeout}"; status=$?
         case ${status} in
             0) ;;
             1) rejected="That passphrase is not safe enough to protect a private key; choose another, e.g. one of these."
@@ -1130,17 +1130,17 @@ _readNewKeyPassphrase() {
                continue ;;
             *) bye "Cancelled; no key was created." ;;
         esac
-        [[ -n ${_rnkpFirst} ]] || bye "Cancelled; no key was created."
-        readPassword "${confirmPrompt}" _rnkpSecond '' '' "${timeout}" || bye "Cancelled; no key was created."
-        [[ -n ${_rnkpSecond} ]] || bye "Cancelled; no key was created."
-        if [[ ${_rnkpFirst} != "${_rnkpSecond}" ]]; then
+        [[ -n ${first_} ]] || bye "Cancelled; no key was created."
+        readPassword "${confirmPrompt}" second_ '' '' "${timeout}" || bye "Cancelled; no key was created."
+        [[ -n ${second_} ]] || bye "Cancelled; no key was created."
+        if [[ ${first_} != "${second_}" ]]; then
             show nl "The two entries do not match; enter it again." nl
             continue
         fi
         break
     done
-    _rnkpResultRef="${_rnkpFirst}"
-    eraseVars _rnkpFirst _rnkpSecond
+    resultRef_="${first_}"
+    eraseVars first_ second_
     (( adviceShown )) && _setAdviceCount 2
     show nl "Good." primary italic "Keep this passphrase someplace secure!" nl
 }

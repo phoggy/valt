@@ -526,9 +526,9 @@ _vaultReleaseDaysAgo() {
 # Fails, saying which attachment could not be downloaded, and why. Args: itemsStrRef itemId fileName error
 
 _vaultAttachmentFailed() {
-    local -n _vafItemsRef=$1
+    local -n vaultItemsRef_=$1
     local itemId="$2" fileName="$3" error="$4" itemName
-    itemName="${ printf '%s' "${_vafItemsRef}" | jq -r --arg id "${itemId}" '.[] | select(.id == $id) | .name'; }"
+    itemName="${ printf '%s' "${vaultItemsRef_}" | jq -r --arg id "${itemId}" '.[] | select(.id == $id) | .name'; }"
     fail "could not download the attachment" bold literal "${fileName}" error "of the item" bold literal "${itemName}" \
         error "after 3 tries, so no backup was made${error:+: ${error}}." nl \
         "If it cannot be downloaded in Bitwarden's web vault either, delete it there, then back up again."
@@ -618,83 +618,83 @@ _vaultEncode() {
 # restoreVault). Args: vaultFile importFile idsRef
 
 _vaultPrefixNamesWithIndex() {
-    local _vpVaultFile="$1" _vpImportFile="$2"
-    local -n _vpIdsRef=$3
-    if (( ! ${#_vpIdsRef[@]} )); then
-        cp "${_vpVaultFile}" "${_vpImportFile}" || fail
+    local vaultFile_="$1" importFile_="$2"
+    local -n idsRef_=$3
+    if (( ! ${#idsRef_[@]} )); then
+        cp "${vaultFile_}" "${importFile_}" || fail
         return 0
     fi
-    local _vpIds; _vpIds="${ printf '%s\n' "${_vpIdsRef[@]}" | jq -R . | jq -sc .; }" || fail
-    jq --argjson ids "${_vpIds}" \
+    local ids_; ids_="${ printf '%s\n' "${idsRef_[@]}" | jq -R . | jq -sc .; }" || fail
+    jq --argjson ids "${ids_}" \
         '.items |= [range(length) as $i | .[$i] | if (.id | IN($ids[])) then .name = "<valt-\($i)> " + .name else . end]' \
-        "${_vpVaultFile}" > "${_vpImportFile}" || fail
+        "${vaultFile_}" > "${importFile_}" || fail
 }
 
 # Gives the restored items with attachments their names back, and sets the named map to their new ids, by their ids in
 # the backup. Args: vaultFile newVaultRef idsRef idMapRef
 
 _vaultRestoreAttachmentItems() {
-    local _vrVaultFile="$1"
-    local -n _vrNewVaultRef=$2
-    local -n _vrIdsRef=$3
-    local -n _vrIdMapRef=$4
-    local _vrTotal=${#_vrIdsRef[@]} _vrCount=0
-    local _vrOldId _vrIndex _vrNewItem _vrNewId _vrIndexedName _vrName
-    for _vrOldId in "${_vrIdsRef[@]}"; do
-        (( _vrCount++ ))
-        _vaultShowProgress "Preparing items for attachments" ${_vrCount} ${_vrTotal}
-        _vrIndex="${ jq -r --arg id "${_vrOldId}" '.items | map(.id) | index($id) // empty' "${_vrVaultFile}"; }"
-        if [[ -z ${_vrIndex} ]]; then
+    local vaultFile_="$1"
+    local -n newVaultRef_=$2
+    local -n idsRef_=$3
+    local -n idMapRef_=$4
+    local total_=${#idsRef_[@]} count_=0
+    local oldId_ index_ newItem_ newId_ indexedName_ name_
+    for oldId_ in "${idsRef_[@]}"; do
+        (( count_++ ))
+        _vaultShowProgress "Preparing items for attachments" ${count_} ${total_}
+        index_="${ jq -r --arg id "${oldId_}" '.items | map(.id) | index($id) // empty' "${vaultFile_}"; }"
+        if [[ -z ${index_} ]]; then
             _vaultPauseProgress
-            warn "Attachments in the backup for item ${_vrOldId} are skipped: the item is not in the backup."
+            warn "Attachments in the backup for item ${oldId_} are skipped: the item is not in the backup."
             continue
         fi
-        captureSecret _vrNewItem jq -c --arg index "${_vrIndex}" \
-            '.items[] | select(.name | startswith("<valt-" + $index + "> "))' < <(printf '%s' "${_vrNewVaultRef}")
-        _vrNewId="${ printf '%s' "${_vrNewItem}" | jq -r '.id'; }"
-        [[ -n ${_vrNewId} ]] || fail "could not find the restored item for ${_vrOldId}"
-        _vrIdMapRef["${_vrOldId}"]="${_vrNewId}"
+        captureSecret newItem_ jq -c --arg index "${index_}" \
+            '.items[] | select(.name | startswith("<valt-" + $index + "> "))' < <(printf '%s' "${newVaultRef_}")
+        newId_="${ printf '%s' "${newItem_}" | jq -r '.id'; }"
+        [[ -n ${newId_} ]] || fail "could not find the restored item for ${oldId_}"
+        idMapRef_["${oldId_}"]="${newId_}"
 
-        _vrIndexedName="${ printf '%s' "${_vrNewItem}" | jq -r '.name'; }"
-        _vrName="${_vrIndexedName#\<valt-${_vrIndex}\> }"
-        printf '%s' "${_vrNewItem}" | jq -c --arg name "${_vrName}" '.name=$name' | _vaultEncode | bw edit item "${_vrNewId}" > /dev/null ||
-            fail "could not update item ${_vrNewId}"
+        indexedName_="${ printf '%s' "${newItem_}" | jq -r '.name'; }"
+        name_="${indexedName_#\<valt-${index_}\> }"
+        printf '%s' "${newItem_}" | jq -c --arg name "${name_}" '.name=$name' | _vaultEncode | bw edit item "${newId_}" > /dev/null ||
+            fail "could not update item ${newId_}"
     done
-    _vaultEndProgress "Prepared ${ plural ${_vrTotal} item; } for attachments${_vaultDoneCheck}"
+    _vaultEndProgress "Prepared ${ plural ${total_} item; } for attachments${_vaultDoneCheck}"
 }
 
 # Uploads each attachment to its new item. Args: attachmentsDir idMapRef backupCount uploadedRef
 
 _vaultUploadAttachments() {
     local attachmentsDir="$1"
-    local -n _vuIdMapRef=$2
-    local _vuBackupCount=$3 # all the attachments in the backup, including any for items that were not restored
-    local -n _vuUploadedRef=$4
-    local _vuOldId _vuFile _vuI
-    local -a _vuFiles=()
-    _vuUploadedRef=0
+    local -n idMapRef_=$2
+    local backupCount_=$3 # all the attachments in the backup, including any for items that were not restored
+    local -n uploadedRef_=$4
+    local oldId_ file_ i_
+    local -a files_=()
+    uploadedRef_=0
 
     # Collect the files with find rather than a glob, which would skip names starting with '.'
 
-    for _vuOldId in "${!_vuIdMapRef[@]}"; do
-        while IFS= read -r -d '' _vuFile; do
-            _vuFiles+=("${_vuOldId}" "${_vuFile}")
-        done < <(find "${attachmentsDir}/${_vuOldId}" -mindepth 1 -maxdepth 1 -type f -print0)
+    for oldId_ in "${!idMapRef_[@]}"; do
+        while IFS= read -r -d '' file_; do
+            files_+=("${oldId_}" "${file_}")
+        done < <(find "${attachmentsDir}/${oldId_}" -mindepth 1 -maxdepth 1 -type f -print0)
     done
-    local _vuTotal=$(( ${#_vuFiles[@]} / 2 ))
-    for (( _vuI = 0; _vuI < ${#_vuFiles[@]}; _vuI += 2 )); do
-        _vuOldId="${_vuFiles[${_vuI}]}"
-        _vuFile="${_vuFiles[$(( _vuI + 1 ))]}"
-        _vaultShowProgress "Uploading attachments" $(( _vuUploadedRef + 1 )) ${_vuTotal}
-        bw create attachment --file "${_vuFile}" --itemid "${_vuIdMapRef[${_vuOldId}]}" > /dev/null ||
-            fail "could not upload" path "${_vuFile##*/}"
-        (( _vuUploadedRef++ ))
+    local total_=$(( ${#files_[@]} / 2 ))
+    for (( i_ = 0; i_ < ${#files_[@]}; i_ += 2 )); do
+        oldId_="${files_[${i_}]}"
+        file_="${files_[$(( i_ + 1 ))]}"
+        _vaultShowProgress "Uploading attachments" $(( uploadedRef_ + 1 )) ${total_}
+        bw create attachment --file "${file_}" --itemid "${idMapRef_[${oldId_}]}" > /dev/null ||
+            fail "could not upload" path "${file_##*/}"
+        (( uploadedRef_++ ))
     done
-    if (( _vuUploadedRef < _vuBackupCount )); then
+    if (( uploadedRef_ < backupCount_ )); then
         _vaultPauseProgress
-        warn "Only ${_vuUploadedRef} of the ${_vuBackupCount} attachments in the backup were uploaded."
+        warn "Only ${uploadedRef_} of the ${backupCount_} attachments in the backup were uploaded."
     fi
-    (( _vuUploadedRef )) && _vaultEndProgress "Uploaded ${ plural ${_vuUploadedRef} attachment; }${_vaultDoneCheck}"
+    (( uploadedRef_ )) && _vaultEndProgress "Uploaded ${ plural ${uploadedRef_} attachment; }${_vaultDoneCheck}"
     return 0
 }
 

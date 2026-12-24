@@ -78,26 +78,26 @@ _init_valt_decrypt() {
 
 # Runs a command with its output going to a file, which is made, or replaced, only once the command has succeeded: until
 # then the output is in a hidden directory next to it. Returns 1 if the command fails, after its own message, or if the
-# file cannot be written. The command runs in a subshell. Locals are prefixed since the command may use the caller's
+# file cannot be written. The command runs in a subshell. Locals end in '_' since the command may use the caller's
 # variables by name (see encrypt -v). Args: file command...
 
 _writeFile() {
-    local _wfFile="$1" _wfDir='.'; shift
-    [[ ${_wfFile} == */* ]] && _wfDir="${_wfFile%/*}/"
+    local file_="$1" dir_='.'; shift
+    [[ ${file_} == */* ]] && dir_="${file_%/*}/"
 
     # Write directly to what is not a file (e.g. /dev/null, or a pipe), or is in a directory that is read only
 
-    if [[ ${_wfFile} == /dev/fd/* || ${_wfFile} == /dev/std* ]] ||
-       [[ -e ${_wfFile} && ( ! -f ${_wfFile} || ! -w ${_wfDir} ) ]]; then
-        ( "$@" > "${_wfFile}" )
+    if [[ ${file_} == /dev/fd/* || ${file_} == /dev/std* ]] ||
+       [[ -e ${file_} && ( ! -f ${file_} || ! -w ${dir_} ) ]]; then
+        ( "$@" > "${file_}" )
         return
     fi
 
-    _newOutputDir _wfDir "${_wfFile}" || return 1
-    ( "$@" > "${_wfDir}/output" ) && _placeOutputs "${_wfDir}/output" "${_wfFile}"
-    local _wfStatus=$?
-    rm -rf "${_wfDir}"
-    (( _wfStatus == 0 )) # so 1 for any failure
+    _newOutputDir dir_ "${file_}" || return 1
+    ( "$@" > "${dir_}/output" ) && _placeOutputs "${dir_}/output" "${file_}"
+    local status_=$?
+    rm -rf "${dir_}"
+    (( status_ == 0 )) # so 1 for any failure
 }
 
 # Makes a hidden directory next to an output file, to make it in before putting it in place, setting the named var to its
@@ -105,22 +105,22 @@ _writeFile() {
 # a message, if it cannot be made. Args: dirRef output
 
 _newOutputDir() {
-    local -n _nodDirRef=$1
-    local _nodParent=''
-    [[ $2 == */* ]] && _nodParent="${2%/*}/"
-    [[ ${_nodParent} == /* ]] || _nodParent="${PWD%/}/${_nodParent}"
-    _nodDirRef="${ mktemp -d "${_nodParent}.valt-XXXXXXXX" 2> /dev/null; }" ||
-        { error "could not write in" path "${_nodParent}"; return 1; }
-    printf '%s\0' "${_nodDirRef}" >> "${ tempDirPath "${_outputDirsList}"; }"
+    local -n dirRef_=$1
+    local parent_=''
+    [[ $2 == */* ]] && parent_="${2%/*}/"
+    [[ ${parent_} == /* ]] || parent_="${PWD%/}/${parent_}"
+    dirRef_="${ mktemp -d "${parent_}.valt-XXXXXXXX" 2> /dev/null; }" ||
+        { error "could not write in" path "${parent_}"; return 1; }
+    printf '%s\0' "${dirRef_}" >> "${ tempDirPath "${_outputDirsList}"; }"
 }
 
 # Returns 1, after a message, if files cannot be made in a directory, e.g. because it is on a disk that is read only.
 # Args: dir
 
 _canWriteIn() {
-    local _cwiDir
-    _newOutputDir _cwiDir "$1/" || return 1
-    rmdir "${_cwiDir}"
+    local dir_
+    _newOutputDir dir_ "$1/" || return 1
+    rmdir "${dir_}"
 }
 
 # Puts a complete file in place, and any others that go with it, e.g. its signature: an interrupt waits until all are.
@@ -179,15 +179,15 @@ _removeOutputDirs() {
 # is strong enough but known breaches could not be checked.
 
 _assertPassphraseStrength() {
-    local _apsScore _apsLine
-    local -a _apsReport=()
-    passwordStrength "$1" file '' _apsScore _apsReport
+    local level_ line_
+    local -a report_=()
+    passwordStrength "$1" file '' level_ report_
     case $? in
         0) return 0 ;;
-        2) echo "${_apsReport[0]}" >&${terminalErrFd}; return 0 ;;
+        2) echo "${report_[0]}" >&${terminalErrFd}; return 0 ;;
     esac
-    for _apsLine in "${_apsReport[@]}"; do
-        echo "${_apsLine}" >&${terminalErrFd}
+    for line_ in "${report_[@]}"; do
+        echo "${line_}" >&${terminalErrFd}
     done
     fail "${_weakPassphraseMessage}"
 }

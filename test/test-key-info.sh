@@ -270,7 +270,7 @@ INFO
 testLegacyKeyInfoRunsNothing() {
     local dir="${testDir}/legacy-evil" json name
     mkdir -p "${dir}" || fail
-    for name in names _lkNames; do
+    for name in names _names names_; do
         printf '%s\n' "greeting=hi" "json=x" "value=y" "line=z" "${name}=('greeting[\$(touch ${dir}/ran)]')" > "${dir}/key.info"
         captureSecret json _legacyKeyInfoJson "${dir}/key.info" 2> /dev/null || fail "it must still be read"
         assertFileDoesNotExist "${dir}/ran" "a command in key.info ran"

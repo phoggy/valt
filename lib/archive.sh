@@ -817,8 +817,8 @@ _archiveManifestAbout() {
 # Sets the named array to a manifest's restore args, with {archive} and {identity} replaced.
 _archiveRestoreArgs() {
     local manifestFile="$1" archive="$2" keyFile="$3"
-    local -n _araArgsRef=$4
-    mapfile -t _araArgsRef < <(jq -r --arg archive "${archive}" --arg identity "${keyFile}" \
+    local -n argsRef_=$4
+    mapfile -t argsRef_ < <(jq -r --arg archive "${archive}" --arg identity "${keyFile}" \
         '.restore.args[] | gsub("\\{archive\\}"; $archive) | gsub("\\{identity\\}"; $identity)' "${manifestFile}")
 }
 
@@ -923,20 +923,20 @@ _extractPayload() {
 # as escapes (\\, \n, \001, and GNU tar's \? for DEL). Args: listed resultRef
 
 _tarListedName() {
-    local _tlnName="$1"
-    local -n _tlnResultRef=$2
-    if [[ ${_tlnName} == *\\* ]]; then
-        local _tlnMark=$'\x01' _tlnDigit # stands for \\ meanwhile: a listed name has no control characters
-        _tlnName="${_tlnName//'\\'/"${_tlnMark}"}"
-        for _tlnDigit in 0 1 2 3; do
-            _tlnName="${_tlnName//"\\${_tlnDigit}"/"\\0${_tlnDigit}"}" # %b takes \0NNN: it would read \0015 as one character
+    local name_="$1"
+    local -n resultRef_=$2
+    if [[ ${name_} == *\\* ]]; then
+        local mark_=$'\x01' digit_ # stands for \\ meanwhile: a listed name has no control characters
+        name_="${name_//'\\'/"${mark_}"}"
+        for digit_ in 0 1 2 3; do
+            name_="${name_//"\\${digit_}"/"\\0${digit_}"}" # %b takes \0NNN: it would read \0015 as one character
         done
-        _tlnName="${_tlnName//'\?'/"\\0177"}"
-        _tlnName="${_tlnName//"${_tlnMark}"/'\\'}"
-        printf -v _tlnName '%b_' "${_tlnName}" # the _ keeps a last newline
-        _tlnName="${_tlnName%_}"
+        name_="${name_//'\?'/"\\0177"}"
+        name_="${name_//"${mark_}"/'\\'}"
+        printf -v name_ '%b_' "${name_}" # the _ keeps a last newline
+        name_="${name_%_}"
     fi
-    _tlnResultRef="${_tlnName}"
+    resultRef_="${name_}"
 }
 
 # Outputs a file's permissions, in octal (GNU stat, else macOS's). Args: path
@@ -983,9 +983,9 @@ _innerDirSizeMb() {
 
 _makeInnerDir() {
     local archiveFile="$1"
-    local -n _midDirRef=$2
+    local -n dirRef_=$2
     local isRamBacked
-    makeSecureTempDir _midDirRef isRamBacked "${ _innerDirSizeMb "${archiveFile}"; }"
+    makeSecureTempDir dirRef_ isRamBacked "${ _innerDirSizeMb "${archiveFile}"; }"
     (( isRamBacked )) || warn "Could not create secure RAM backed temp storage: the archive is decrypted" nl \
         "in a temporary directory on disk, deleted on exit, which is not quite as secure as RAM."
     return 0

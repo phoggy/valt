@@ -106,10 +106,10 @@ _init_valt_settings() {
 # as it is. Args: name resultVar
 
 _valtSourceNow() {
-    local -n _vsnResultRef=$2
+    local -n resultRef_=$2
     if [[ -v _valtMovedSources[$1] ]]; then
-        _vsnResultRef="${_valtMovedSources[$1]}"
+        resultRef_="${_valtMovedSources[$1]}"
     else
-        _vsnResultRef="$1"
+        resultRef_="$1"
     fi
 }
