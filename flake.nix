@@ -81,6 +81,8 @@
           pkgs.gnused
           pkgs.gnugrep
           pkgs.coreutils
+          pkgs.diffutils
+          pkgs.findutils
           pkgs.gnutar
           pkgs.xz
           pkgs.phraze
@@ -105,6 +107,8 @@
           pkgs.gnused
           pkgs.gnugrep
           pkgs.coreutils
+          pkgs.diffutils
+          pkgs.findutils
           pkgs.gnutar
           pkgs.xz
           pkgs.jq
