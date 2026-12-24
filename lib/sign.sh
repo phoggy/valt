@@ -37,9 +37,18 @@ signFile() {
     assertMinisignSupports "${algorithm}" "Signing with" path "${ tildePath "${keyFile}"; }"
     [[ -n ${signatureFile} ]] || signatureFile="${targetFile}.${ _signatureSuffix "${algorithm}"; }"
 
+    # minisign puts the file's name in the signature's trusted comment, and refuses one with control characters, e.g. a
+    # newline: give it the same comment without them
+
+    local -a commentArgs=()
+    local name="${targetFile##*/}"
+    [[ ${name} == *[[:cntrl:]]* ]] &&
+        commentArgs=(-t "timestamp:${EPOCHSECONDS}"$'\t'"file:${name//[[:cntrl:]]/?}"$'\t'"hashed")
+
     # Sign, giving minisign the key in a pipe: it is not encrypted, so it must not be written to a file
 
-    minisign -S -s <(printf '%s\n' "${signingKey[@]}") -c "valt signature" -m "${targetFile}" -x "${signatureFile}"
+    minisign -S -s <(printf '%s\n' "${signingKey[@]}") -c "valt signature" "${commentArgs[@]}" -m "${targetFile}" \
+        -x "${signatureFile}"
     local result=$?
     eraseVars signingKey
     (( result == 0 )) || fail

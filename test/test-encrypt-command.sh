@@ -24,11 +24,14 @@ main() {
     testEncryptVerifyWarnsOnDisk
     testEncryptDeleteRequiresVerify
     testEncryptVerifyRejectsNoSelf
+    testDashNames
+    testControlCharacterNames
 
     # archive
     testArchiveRequiresSubcommand
     testArchiveCreateRequiresInput
     testArchiveCreateVerifyExtract
+    testArchiveOddNames
 
     return 0
 }
@@ -288,6 +291,54 @@ testArchiveCreateVerifyExtract() {
     assertEqual 0 $? "archive extract must succeed: ${output}"
     assertEqual 'first' "${ cat "${destDir}/a.txt"; }"
     assertEqual 'nested' "${ cat "${destDir}/sub/b.txt"; }"
+}
+
+# After a '--', a name that starts with '-' is a file's name
+
+testDashNames() {
+    local dir; dir="${ makeTempDir; }"
+    echo 'secret content' > "${dir}/-x.txt"
+    local output; output="${ cd "${dir}" && valt encrypt -i "${keyFile}" --verify --delete -- -x.txt 2>&1; }"
+    assertEqual 0 $? "encrypt: ${output}"
+    assertFileDoesNotExist "${dir}/-x.txt"
+    assertFile "${dir}/-x.txt.age.minisig2"
+    output="${ cd "${dir}" && valt --debug-tty /dev/null verify -i "${keyFile}" -- -x.txt.age 2>&1; }"
+    assertEqual 0 $? "verify: ${output}"
+    output="${ cd "${dir}" && valt decrypt -i "${keyFile}" -- -x.txt.age 2>&1; }"
+    assertEqual 0 $? "decrypt: ${output}"
+    assertEqual 'secret content' "${ cat "${dir}/-x.txt"; }"
+    output="${ cd "${dir}" && valt decrypt -i "${keyFile}" -o -y.txt -- -x.txt.age 2>&1; }"
+    assertEqual 0 $? "decrypt to a name with a dash: ${output}"
+    assertEqual 'secret content' "${ cat "${dir}/-y.txt"; }"
+}
+
+testControlCharacterNames() {
+    local dir name output; dir="${ makeTempDir; }"
+    for name in $'two\nlines.txt' $'a\rreturn.txt'; do
+        echo 'secret content' > "${dir}/${name}"
+        output="${ valt encrypt "${dir}/${name}" -i "${keyFile}" 2>&1; }"
+        assertEqual 0 $? "encrypt: ${output}"
+        rm "${dir}/${name}"
+        output="${ valt decrypt "${dir}/${name}.age" -i "${keyFile}" 2>&1; }"
+        assertEqual 0 $? "decrypt: ${output}"
+        assertEqual 'secret content' "${ cat "${dir}/${name}"; }"
+    done
+}
+
+# After a '--', every input is archived as a file, whatever its name; before it, '-C DIR' still changes directory
+
+testArchiveOddNames() {
+    local dir outDir extractDir name output
+    dir="${ makeTempDir; }"; outDir="${ makeTempDir; }"; extractDir="${ makeTempDir; }"
+    local -a names=(-f -P -x.txt --no-public -C @old.tar 'a\101' 'plain.txt' 'with space')
+    for name in "${names[@]}"; do echo "in ${name}" > "${dir}/${name}"; done
+    output="${ valt archive create -i "${keyFile}" -n odd -o "${outDir}" -C "${dir}" -- "${names[@]}" 2>&1; }"
+    assertEqual 0 $? "archive create: ${output}"
+    local -a archives=("${outDir}"/*.valt)
+    output="${ valt archive extract "${archives[0]}" -i "${keyFile}" -o "${extractDir}" 2>&1; }"
+    assertEqual 0 $? "archive extract: ${output}"
+    for name in "${names[@]}"; do assertEqual "in ${name}" "${ cat "${extractDir}/${name}"; }"; done
+    assertEqual "${#names[@]}" "${ ls -A "${extractDir}" | wc -l | tr -d ' '; }"
 }
 
 source rayvn.up 'rayvn/test' 'valt/keys' 'valt/sign'

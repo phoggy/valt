@@ -38,13 +38,41 @@ usage() {
 main() {
     init
     declare -ga _valtCommandLine=("$@") # for setup, to say what to run once it is done
-    parseCommand "$@"
+    local -a commandLine; protectFileNames commandLine "$@"
+    parseCommand "${commandLine[@]}"
     local result=$?
     if (( result == 0 )); then
         hintSetup "${1:-}"
         remindAfterCommand "${1:-}"
     fi
     return ${result}
+}
+
+# Sets the named array to the command line, with './' before each name after a '--' that starts with '-' or '@': it is
+# then a file's name to everything it is passed to, e.g. tar, rather than an option or, for tar, an archive to add. Only
+# for the commands that take files. Args: commandLineRef args...
+
+protectFileNames() {
+    local -n _pfnLineRef=$1; shift
+    _pfnLineRef=()
+    local arg isName=0 takesFiles=0 isTty=0
+    for arg in "$@"; do # the command is the first, but for any debug options
+        if (( isTty )); then
+            isTty=0
+        elif [[ ${arg} == --debug* ]]; then
+            [[ ${arg} == '--debug-tty' ]] && isTty=1
+        else
+            break
+        fi
+    done
+    case "${arg:-}" in
+        archive | decrypt | default-key | encrypt | key-info | paper | public-key | restore | verify) takesFiles=1 ;;
+    esac
+    for arg in "$@"; do
+        (( isName && takesFiles )) && [[ ${arg} == [-@]* ]] && arg="./${arg}"
+        [[ ${arg} == '--' ]] && isName=1
+        _pfnLineRef+=("${arg}")
+    done
 }
 
 # After a command that needs no key succeeds, says once, at a terminal, that the setup is waiting (see setupDue).
@@ -261,7 +289,7 @@ declare -gA cliSpec=(
     # Create a signed, encrypted secure archive (.valt) from files and directories, and its public
     # companion (.valt.pub). Your own public key is always a recipient unless --no-self is given. You
     # will be prompted for the passphrase that protects your private key.
-    #   INPUT...          Files and directories to add. '-C DIR' changes to DIR before processing the inputs that follow it; an '@' prefixed path is a tar archive whose contents are added.
+    #   INPUT...          Files and directories to add. '-C DIR' changes to DIR before processing the inputs that follow it; an '@' prefixed path is a tar archive whose contents are added. After '--', every INPUT is just a name, e.g. 'valt archive create -- *'.
     #   --identity        Your private key file, used to sign and to find your public key (the .pub file next to it); default: the default key (see 'valt default-key').
     #   --recipient       Also encrypt to this recipient (an age public key). Can be repeated.
     #   --recipient-file  Also encrypt to the recipient(s) in this file, e.g. a valt .pub file. Can be repeated.
@@ -514,6 +542,8 @@ archiveCreateCmdUsage() {
     showOption "INPUT..." "Files and directories to add. '-C DIR' changes to DIR" 41
     showOption "" "before processing the inputs that follow it; an '@'" 41
     showOption "" "prefixed path is a tar archive whose contents are added." 41
+    showOption "" "After '--', every INPUT is just a name, e.g. 'valt archive" 41
+    showOption "" "create -- *'." 41
     showOption "-i, --identity IDENTITY" "Your private key file, used to sign and to find your public" 41
     showOption "" "key (the .pub file next to it); default: the default key" 41
     showOption "" "(see 'valt default-key')." 41
@@ -1739,6 +1769,7 @@ encryptCmd() {
     (( _opts['verify'] && _opts['no-self'] )) && encryptCmdUsage "--verify cannot be combined with --no-self, since your key could not decrypt the file."
 
     local output="${_opts['output']:-${file}.${_ageFileExtension}}"
+    [[ ${output} == -?* ]] && output="./${output}"
     local sign=1
     (( _opts['no-sign'] )) && sign=0
     if [[ ${output} == '-' ]]; then
@@ -2408,6 +2439,7 @@ decryptFile() {
             || decryptCmdUsage "Cannot derive an output file name from '${file}'; use --output."
         output="${file%.${_ageFileExtension}}"
     fi
+    [[ ${output} == -?* ]] && output="./${output}"
     [[ ${output} == '-' ]] || assertCanWrite "${output}"
 
     # Verifying a signature and decrypting both decrypt the private key, so ask for its passphrase once. Shadow with a

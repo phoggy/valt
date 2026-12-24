@@ -915,6 +915,10 @@ _tarCreate() {
     # are (pax, with names as bytes), as GNU tar does
 
     (( _bsdTar )) && metadataArgs+=(--format=pax --options hdrcharset=BINARY)
+
+    # GNU tar would take a backslash in a name as an escape, e.g. 'a\101' as 'aA'
+
+    (( _bsdTar )) || metadataArgs+=(--no-unquote)
     tar cJ "${metadataArgs[@]}" "$@"
 }
 
