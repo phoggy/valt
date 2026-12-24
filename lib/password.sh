@@ -37,14 +37,14 @@ generatePassword() {
 #
 #   resultVarName (stringRef)  Name of the variable to receive the passphrase.
 #   [wordCount] (int)          Number of words in the passphrase (default: 5).
-#   [separator] (string)       String placed between words (default: ' ').
+#   [separator] (string)       String placed between words, '' for none (default: ' ').
 
 generatePassphrase() {
     local -n _phraseRef=$1
     local -i _wordCount="${2:-5}"
-    local _separator="${3:- }"
+    local _separator="${3- }"
     local _list='l' # Use Orchard Street Long List (17,576 words)
-    local _phrase; captureSecret _phrase phraze --list "${_list}" --sep "${_separator}" --words "${_wordCount}"
+    local _phrase; captureSecret _phrase phraze --list "${_list}" --sep="${_separator}" --words "${_wordCount}"
     _phraseRef="${_phrase}"
 }
 

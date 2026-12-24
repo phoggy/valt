@@ -305,7 +305,7 @@ declare -gA cliSpec=(
     # is safe to share. With it, anyone can confirm that a copy of the archive is authentic and
     # unchanged, without a key. Keep it apart from the archive (e.g. with your paper key), so that an
     # archive replaced by one signed with another key would not match it.
-    ['archive create']='archiveCreate(--identity|-i:file --recipient|-r:str+ --recipient-file|-R:file+ --no-self --name|-n:str --zone|-z:str --user-text|-u:str --output-dir|-o:dir --force|-f --no-mac-metadata --help|-h *)'
+    ['archive create']='archiveCreate(--identity|-i:file --recipient|-r:str+ --recipient-file|-R:file+ --no-self --name|-n:str --zone|-z:str --user-text|-u:str --output-dir|-o:dir --force|-f --no-mac-metadata --help|-h -*)'
 
     # Back up one or more sources into one signed, encrypted secure archive, asking every question first.
     #   SOURCE...         The sources to back up: just NAME (e.g. bitwarden or 2fas) when valt has it, or only one source has it, or else PROJECT/NAME; default: the backupSources setting (see 'valt config'), asked for the first time. See 'valt sources'.
@@ -355,8 +355,8 @@ declare -gA cliSpec=(
     # 'valt pass-check' to check the strength of one.
     #   --words      The number of words in each passphrase.
     #   --count      The number of passphrases to generate.
-    #   --separator  The text between words (default: a space).
-    ['passphrase']='passphrase(--words|-w:+int=5 --count|-n:+int=1 --separator|-s:str --help|-h)'
+    #   --separator  The text between words, '' for none (default: a space).
+    ['passphrase']='passphrase(--words|-w:+int=5 --count|-n:+int=1 --separator|-s:str? --help|-h)'
 
     # Generate random passwords, using letters, digits and symbols, with a random length between
     # --min and --max. Use 'valt pass-check' to check the strength of one.
@@ -415,7 +415,7 @@ declare -gA cliSpec=(
     # Show valt's settings, kept in valt.conf in the valt config directory, or change one: the default key,
     # backup preferences, and the backup sources' settings (e.g. bitwarden:server). An environment variable
     # named for a setting overrides it. Backups ask for the settings they need the first time.
-    #   ARGS...  A setting's NAME, to output its value, or NAME VALUE... to save it (several, for a list; an empty VALUE removes it).
+    #   ARGS...  A setting's NAME, to output its value, or NAME VALUE... to save it (several, for a list; an empty VALUE removes it). Put '--' first if a VALUE starts with '-'.
     #   --unset  Remove the value of the setting NAME, so that its default applies.
     #   --path   Output the config file's path.
     #   --edit   Open the config file in your editor ($VISUAL, else $EDITOR, else vi), adding a comment describing each setting that has none.
@@ -523,6 +523,7 @@ parseArchiveCreateArgs() {
             --zone | -z) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--user-text|--output-dir|--recipient|--identity|--recipient-file|-u|-r|-z|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-mac-metadata|--no-self|--force)$ ) ]] && fail "missing value for --zone"; _opts+=(['zone']="$2"); shift 2 ;;
             --zone=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --zone"; _opts+=(['zone']="${_value}"); shift ;;
             --) shift; _args+=("$@"); break ;;
+            --?*) fail "unknown option: $1" ;;
             *) _args+=("$1"); shift ;;
         esac
     done
@@ -595,6 +596,7 @@ parseArchiveExtractArgs() {
                     (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
                     _args+=("$1"); (( _argIndex++ )); shift
                 done ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
         esac
     done
@@ -636,6 +638,7 @@ parseArchiveVerifyArgs() {
                     (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
                     _args+=("$1"); (( _argIndex++ )); shift
                 done ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
         esac
     done
@@ -687,6 +690,7 @@ parseBackupArgs() {
             --zone | -z) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--yes|--output-dir|--recipient|--identity|--recipient-file|-r|-z|-y|-f|-n|-o|-h|-i|-R|--zone|--name|--help|--no-self|--force)$ ) ]] && fail "missing value for --zone"; _opts+=(['zone']="$2"); shift 2 ;;
             --zone=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --zone"; _opts+=(['zone']="${_value}"); shift ;;
             --) shift; _args+=("$@"); break ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) _args+=("$1"); shift ;;
         esac
     done
@@ -745,6 +749,7 @@ parseConfigArgs() {
             --unset) _opts+=(['unset']="1"); shift ;;
             --unset=*) fail "--unset does not accept a value" ;;
             --) shift; _args+=("$@"); break ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) _args+=("$1"); shift ;;
         esac
     done
@@ -760,7 +765,7 @@ configCmdUsage() {
     show "Usage:" bold blue "valt config" "[ARGS...] [--edit] [--path] [--unset]"
     echo
     showOption "ARGS..." "A setting's NAME, to output its value, or NAME VALUE... to save it (several, for a" 16
-    showOption "" "list; an empty VALUE removes it)." 16
+    showOption "" "list; an empty VALUE removes it). Put '--' first if a VALUE starts with '-'." 16
     showOption "--unset" "Remove the value of the setting NAME, so that its default applies." 16
     showOption "--path" "Output the config file's path." 16
     showOption "--edit" "Open the config file in your editor (\$VISUAL, else \$EDITOR, else vi), adding a" 16
@@ -791,6 +796,7 @@ parseDecryptArgs() {
                     (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
                     _args+=("$1"); (( _argIndex++ )); shift
                 done ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
         esac
     done
@@ -842,6 +848,7 @@ parseDefaultKeyArgs() {
                     (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
                     _args+=("$1"); (( _argIndex++ )); shift
                 done ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
         esac
     done
@@ -900,6 +907,7 @@ parseEncryptArgs() {
                     (( _argIndex == 0 )) || unknownArg "$1"
                     _args+=("$1"); (( _argIndex++ )); shift
                 done ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) (( _argIndex == 0 )) || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
         esac
     done
@@ -947,6 +955,7 @@ parseGuideArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
         esac
     done
@@ -992,6 +1001,7 @@ parseKeyInfoArgs() {
                     (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
                     _args+=("$1"); (( _argIndex++ )); shift
                 done ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
         esac
     done
@@ -1077,6 +1087,7 @@ parseKeysArgs() {
             --update-signing) _opts+=(['update-signing']="1"); shift ;;
             --update-signing=*) fail "--update-signing does not accept a value" ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
         esac
     done
@@ -1180,6 +1191,7 @@ parsePaperArgs() {
                     (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
                     _args+=("$1"); (( _argIndex++ )); shift
                 done ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
         esac
     done
@@ -1223,11 +1235,12 @@ parsePassCheckArgs() {
             --breach-only=*) fail "--breach-only does not accept a value" ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --threat-level | -t) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--breach-only|--threat-level|--use-case|-t|-u|-b|-h|--help)$ ) ]] && fail "missing value for --threat-level"; [[ "|casual|motivated|professional|nation-state|" == *"|$2|"* ]] || fail "$2 must be one of: casual|motivated|professional|nation-state"; _opts+=(['threat-level']="$2"); shift 2 ;;
-            --threat-level=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --threat-level"; [[ "|casual|motivated|professional|nation-state|" == *"|${_value}|"* ]] || fail "${_value} must be one of: casual|motivated|professional|nation-state"; _opts+=(['threat-level']="${_value}"); shift ;;
-            --use-case | -u) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--breach-only|--threat-level|--use-case|-t|-u|-b|-h|--help)$ ) ]] && fail "missing value for --use-case"; [[ "|account|file|" == *"|$2|"* ]] || fail "$2 must be one of: account|file"; _opts+=(['use-case']="$2"); shift 2 ;;
-            --use-case=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --use-case"; [[ "|account|file|" == *"|${_value}|"* ]] || fail "${_value} must be one of: account|file"; _opts+=(['use-case']="${_value}"); shift ;;
+            --threat-level | -t) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--breach-only|--threat-level|--use-case|-t|-u|-b|-h|--help)$ ) ]] && fail "missing value for --threat-level"; [[ "$2" != *'|'* && "|casual|motivated|professional|nation-state|" == *"|$2|"* ]] || fail "$2 must be one of: casual|motivated|professional|nation-state"; _opts+=(['threat-level']="$2"); shift 2 ;;
+            --threat-level=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --threat-level"; [[ "${_value}" != *'|'* && "|casual|motivated|professional|nation-state|" == *"|${_value}|"* ]] || fail "${_value} must be one of: casual|motivated|professional|nation-state"; _opts+=(['threat-level']="${_value}"); shift ;;
+            --use-case | -u) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--breach-only|--threat-level|--use-case|-t|-u|-b|-h|--help)$ ) ]] && fail "missing value for --use-case"; [[ "$2" != *'|'* && "|account|file|" == *"|$2|"* ]] || fail "$2 must be one of: account|file"; _opts+=(['use-case']="$2"); shift 2 ;;
+            --use-case=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --use-case"; [[ "${_value}" != *'|'* && "|account|file|" == *"|${_value}|"* ]] || fail "${_value} must be one of: account|file"; _opts+=(['use-case']="${_value}"); shift ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
         esac
     done
@@ -1274,11 +1287,12 @@ parsePassphraseArgs() {
             --count=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --count"; assertPositiveInt "${_value}"; _opts+=(['count']="${_value}"); shift ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --separator | -s) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--count|-w|-s|-n|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --separator"; _opts+=(['separator']="$2"); shift 2 ;;
-            --separator=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --separator"; _opts+=(['separator']="${_value}"); shift ;;
+            --separator | -s) [[ $# == 1 || ( "$2" == -* && "$2" =~ ^(--count|-w|-s|-n|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --separator"; _opts+=(['separator']="$2"); shift 2 ;;
+            --separator=*) _value="${1#*=}"; _opts+=(['separator']="${_value}"); shift ;;
             --words | -w) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--count|-w|-s|-n|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --words"; assertPositiveInt "$2"; _opts+=(['words']="$2"); shift 2 ;;
             --words=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --words"; assertPositiveInt "${_value}"; _opts+=(['words']="${_value}"); shift ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
         esac
     done
@@ -1295,7 +1309,7 @@ passphraseCmdUsage() {
     echo
     showOption "-w, --words WORDS" "The number of words in each passphrase. (default: 5)" 31
     showOption "-n, --count COUNT" "The number of passphrases to generate. (default: 1)" 31
-    showOption "-s, --separator SEPARATOR" "The text between words (default: a space)." 31
+    showOption "-s, --separator SEPARATOR" "The text between words, '' for none (default: a space)." 31
     showOption "-h, --help" "Print this help message." 31
     declare -F passphraseCmdUsageExtra > /dev/null && passphraseCmdUsageExtra
     bye "$@"
@@ -1317,6 +1331,7 @@ parsePasswordArgs() {
             --min) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--min|--count|-n|-h|--help|--max)$ ) ]] && fail "missing value for --min"; assertPositiveInt "$2"; _opts+=(['min']="$2"); shift 2 ;;
             --min=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --min"; assertPositiveInt "${_value}"; _opts+=(['min']="${_value}"); shift ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
         esac
     done
@@ -1355,6 +1370,7 @@ parsePublicKeyArgs() {
                     (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"
                     _args+=("$1"); (( _argIndex++ )); shift
                 done ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) (( _argIndex == 0 )) && assertFile "$1" || unknownArg "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
         esac
     done
@@ -1395,6 +1411,7 @@ parseRestoreArgs() {
                     (( _argIndex == 0 )) && assertFile "$1"
                     _args+=("$1"); (( _argIndex++ )); shift
                 done ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) (( _argIndex == 0 )) && assertFile "$1"; _args+=("$1"); (( _argIndex++ )); shift ;;
         esac
     done
@@ -1429,6 +1446,7 @@ parseSetupArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
         esac
     done
@@ -1458,6 +1476,7 @@ parseSourcesArgs() {
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
             --) shift; _args+=("$@"); break ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) _args+=("$1"); shift ;;
         esac
     done
@@ -1488,6 +1507,7 @@ parseVerifyArgs() {
             --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--identity|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
             --identity=*) _value="${1#*=}"; [[ -n "${_value}" ]] || fail "missing value for --identity"; assertFile "${_value}"; _opts+=(['identity']="${_value}"); shift ;;
             --) shift; _args+=("$@"); break ;;
+            -[!0-9]*) fail "unknown option: $1" ;;
             *) _args+=("$1"); shift ;;
         esac
     done
@@ -1825,6 +1845,17 @@ archiveCreateCmd() {
     setupIfNeeded
     require 'valt/paper-keys' 'valt/archive'
     (( ${#_args[@]} )) || archiveCreateCmdUsage "missing required argument: INPUT..."
+    local arg isDir=0
+    for arg in "${_args[@]}"; do # the parser lets words that start with '-' through, for -C
+        if (( isDir )); then
+            isDir=0
+        elif [[ ${arg} == '-C' ]]; then
+            isDir=1
+        elif [[ ${arg} == -* ]]; then
+            archiveCreateCmdUsage "unknown option: ${arg} (use '-C DIR' to change directory, or '--' before names that start with '-')"
+        fi
+    done
+    (( isDir )) && archiveCreateCmdUsage "missing value for -C"
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
     local -a recipientArgs=()

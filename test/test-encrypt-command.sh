@@ -39,6 +39,7 @@ main() {
     testArchiveCreateRequiresInput
     testArchiveCreateVerifyExtract
     testArchiveOddNames
+    testMistypedOptions
 
     return 0
 }
@@ -497,6 +498,28 @@ testArchiveOddNames() {
     assertEqual 0 $? "archive extract: ${output}"
     for name in "${names[@]}"; do assertEqual "in ${name}" "${ cat "${extractDir}/${name}"; }"; done
     assertEqual "${#names[@]}" "${ ls -A "${extractDir}" | wc -l | tr -d ' '; }"
+}
+
+# A mistyped option is said to be one, rather than taken for the name of a file or a source
+
+testMistypedOptions() {
+    local outDir output command
+    outDir="${ makeTempDir; }"
+    for command in 'archive create' 'archive verify' 'archive extract' backup restore encrypt decrypt verify; do
+        output="${ valt ${command} --no-slef name -i "${keyFile}" 2>&1 < /dev/null; }"
+        assertEqual 1 $? "valt ${command}: ${output}"
+        assertContains "unknown option: --no-slef" "${output}" "valt ${command}"
+    done
+
+    # Of the short ones, 'archive create' takes only -C, which needs a directory
+
+    output="${ valt archive create -x "${keyFile}" -i "${keyFile}" -o "${outDir}" 2>&1 < /dev/null; }"
+    assertEqual 1 $? "${output}"
+    assertContains "unknown option: -x" "${output}"
+    output="${ valt archive create "${keyFile}" -i "${keyFile}" -o "${outDir}" -C 2>&1 < /dev/null; }"
+    assertEqual 1 $? "${output}"
+    assertContains "missing value for -C" "${output}"
+    assertEqual '' "${ ls -A "${outDir}"; }"
 }
 
 source rayvn.up 'rayvn/test' 'valt/keys' 'valt/sign'

@@ -6,6 +6,7 @@ main() {
     # passphrase
     testPassphraseDefault
     testPassphraseOptions
+    testPassphraseWithoutSeparator
     testPassphraseHasNoCheck
 
     # typed passphrases (the interactive path, with only the terminal input simulated)
@@ -31,6 +32,7 @@ main() {
     testBreachOnlyUnexpectedReplies
     testBreachOnlyHttpError
     testPassCheckNoInput
+    testPassCheckOneUseCase
 
     return 0
 }
@@ -80,12 +82,33 @@ testPassphraseOptions() {
     done
 }
 
+# An empty separator is none, rather than the default
+
+testPassphraseWithoutSeparator() {
+    local output arg
+    for arg in -s --separator --separator=; do
+        if [[ ${arg} == *= ]]; then
+            output="${ valt passphrase -w 3 "${arg}" 2>&1; }"
+        else
+            output="${ valt passphrase -w 3 "${arg}" '' 2>&1; }"
+        fi
+        assertEqual 0 $? "${arg}: ${output}"
+        [[ ${output} =~ ^[^[:space:]]{6,}$ ]] || fail "${arg}: the words must have nothing between them: ${output}"
+    done
+
+    # One that looks like an option is still a separator
+
+    output="${ valt passphrase -w 2 -s -- 2>&1; }"
+    assertEqual 0 $? "${output}"
+    [[ ${output} =~ ^[a-z-]+--[a-z-]+$ ]] || fail "'--' must be between the words: ${output}"
+}
+
 # Checking moved to 'valt pass-check'.
 
 testPassphraseHasNoCheck() {
     local output; output="${ valt passphrase --check 2>&1 < /dev/null; }"
     assertEqual 1 $? "a usage error must exit 1"
-    assertContains "unknown argument: --check" "${output}" "passphrase --check must no longer be accepted"
+    assertContains "unknown option: --check" "${output}" "passphrase --check must no longer be accepted"
 }
 
 # ---- typed passphrases ----
@@ -264,6 +287,14 @@ EOF
     local output; output="${ echo 'http-error-secret' | PATH="${dir}:${PATH}" bash -c \
         'source rayvn.up "valt/pwned"; read -r secret; hasNotBeenPwned secret code count; echo "status $? code ${code}"' 2>&1; }"
     assertContains "status 1 code 22" "${output}"
+}
+
+# Both use cases, as the help shows them, are not one of them
+
+testPassCheckOneUseCase() {
+    local output; output="${ valt pass-check --use-case 'account|file' 2>&1 < /dev/null; }"
+    assertEqual 1 $? "a usage error must exit 1"
+    assertContains "account|file must be one of: account|file" "${output}"
 }
 
 source rayvn.up 'rayvn/test' 'valt/password' 'valt/keys'

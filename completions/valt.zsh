@@ -208,7 +208,7 @@ _valt() {
                     _arguments \
                     '(--count -n)'{--count,-n}'[The number of passphrases to generate.]:count:' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
-                    '(--separator -s)'{--separator,-s}'[The text between words (default: a space).]:separator:' \
+                    '(--separator -s)'{--separator,-s}'[The text between words, '\'''\'' for none (default: a space).]:separator:' \
                     '(--words -w)'{--words,-w}'[The number of words in each passphrase.]:words:'
                     ;;
                 password)
