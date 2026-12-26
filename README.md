@@ -11,6 +11,9 @@ Public key encryption and signing for files, archives and backups, e.g. of your
 today can still be opened years, or decades, from now: by you, or by the people who come after you, such as your heirs,
 your executor and whoever helps them.
 
+**Wary of trusting it with your secrets?** You should be: [Is valt safe?](https://rayvn.ink/valt/safety/) says what valt can
+see, how to try it with nothing at stake, and how to check it yourself.
+
 That goal shapes the design:
 
 - **A paper key for your successors.** valt creates a passphrase-protected key pair, plus a printable "paper key" PDF
@@ -153,6 +156,8 @@ The `bitwarden` source exports your own vault, attachments included, with the
 [wardn](https://github.com/phoggy/wardn)'s, which is now part of valt: backups made with wardn 0.3 or later restore with
 `valt restore`, and older ones with `nix run github:phoggy/wardn/v0.3.2#restore -- restore BACKUP -i KEY`.)
 
+- **Is it safe?** See [what valt can see](https://rayvn.ink/valt/safety/) of your account and vault, and how to
+  [try it](https://rayvn.ink/valt/safety/try/) with a throwaway account.
 - **The Bitwarden CLI** is needed only for this source, so it is not installed with valt: the first backup offers to
   install it (`brew install bitwarden-cli`, or on Linux `nix profile add nixpkgs#bitwarden-cli`).
 - **The server** is asked for once, as a setting: choose Bitwarden's US cloud (`https://vault.bitwarden.com`), its EU
