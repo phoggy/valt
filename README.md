@@ -457,8 +457,10 @@ passphrase, only in RAM-backed temporary storage, so that nothing it deletes can
 - **Linux:** `/dev/shm` is used automatically: nothing to configure, except in Docker, which gives a container only 64 MB
   of it, too little for an archive or backup: start the container with more, e.g. `docker run --shm-size 1g ...`. An
   archive needs twice the size of its files, plus 64 MB.
-- **macOS 10.15+:** a RAM disk is created each time one is needed, which takes about half a second. To skip that, set up a
-  tmpfs mount once, with `rayvn-tmp` (installed with valt):
+- **macOS 10.15+:** a RAM disk is created each time one is needed, which takes about half a second. You need do nothing,
+  but `rayvn-tmp install` (installed with valt, by Homebrew) is worth running if you use valt often. It sets aside storage
+  in memory whenever your Mac starts, so there is no wait, and no RAM disk that might fail to be made just when it is
+  needed, which would leave only the disk. (That is for up to 1 GB: what needs more still uses a RAM disk.) It needs an administrator's password, as it adds a small system service:
 
 ```bash
 rayvn-tmp status     # show current strategy and instructions

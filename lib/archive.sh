@@ -201,7 +201,9 @@ newSecureArchive() {
     if (( ! isRamBacked )); then
         local choice shortage; shortage="${ secureTempShortage ${workSizeMb}; }"
         warn "Could not create secure RAM backed temp storage${shortage:+ (${shortage})}."
-        show "   On disk temporary files will be deleted on exit, but this is not quite as secure as RAM." nl >&${ttyFd}
+        show "   On disk temporary files will be deleted on exit, but this is not quite as secure as RAM." >&${ttyFd}
+        showSecureTempAdvice ${workSizeMb}
+        echo >&${ttyFd}
         confirm "Do you want to continue?" no yes choice || fail "stopped: no archive was made"
         (( choice == 1 )) || fail "stopped: no archive was made"
     fi
@@ -1155,4 +1157,5 @@ _makeInnerDir() {
     local shortage; shortage="${ secureTempShortage ${sizeMb}; }"
     warn "Could not create secure RAM backed temp storage${shortage:+ (${shortage})}: the archive is decrypted" nl \
         "in a temporary directory on disk, deleted on exit, which is not quite as secure as RAM."
+    showSecureTempAdvice ${sizeMb}
 }

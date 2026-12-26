@@ -954,6 +954,7 @@ _signingKeyTempDir() {
     local shortage_; shortage_="${ secureTempShortage 8; }"
     warn "Could not create secure RAM backed temp storage${shortage_:+ (${shortage_})}: the signing key, which is not encrypted," nl \
         "  is on disk while it is used. It is deleted after that, but deleted files may still be recoverable."
+    showSecureTempAdvice 8
 }
 
 # Sets the named array to the decrypted lines of a valt private key file. The caller should erase the array (eraseVars)

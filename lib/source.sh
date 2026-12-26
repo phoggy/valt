@@ -910,7 +910,9 @@ _sourceSecureDir() {
     _sourceStopWaiting # before asking
     local shortage_; shortage_="${ secureTempShortage "${size_}"; }"
     warn "Could not create secure RAM backed temp storage for ${what_}, which is not encrypted${shortage_:+ (${shortage_})}."
-    show "   It would be on disk and deleted on exit, but deleted files may still be recoverable." nl
+    show "   It would be on disk and deleted on exit, but deleted files may still be recoverable."
+    showSecureTempAdvice "${size_}"
+    echo
     confirm "Do you want to continue?" no yes choice_ || fail "stopped: no RAM backed storage"
     (( choice_ == 1 )) || fail "stopped: no RAM backed storage"
 }

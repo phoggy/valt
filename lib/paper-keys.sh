@@ -435,6 +435,7 @@ _initSecureTempDir() {
     (( isRamBacked )) && return 0
     local shortage; shortage="${ secureTempShortage; }"
     warn "Secure temp storage unavailable${shortage:+ (${shortage})}; passphrase will be written to disk temporarily."
+    showSecureTempAdvice
 }
 
 # Exits, saying what it still needs and how to fill it in, unless the key info file is complete.

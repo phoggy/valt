@@ -2836,6 +2836,7 @@ _makeDecryptDir() {
     local shortage; shortage="${ secureTempShortage; }"
     warn "Could not create secure RAM backed temp storage${shortage:+ (${shortage})}: ${what}" nl \
         "in a temporary directory on disk, deleted on exit, which is not quite as secure as RAM."
+    showSecureTempAdvice
 }
 
 # Encrypts and signs a file, putting the result and its signature in place only once both are complete.
