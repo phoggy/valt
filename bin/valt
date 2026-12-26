@@ -111,7 +111,7 @@ init() {
     declare -gA _opts=()
     declare -ga _args=()
     declare -ga valtEnvVars=() valtBackupEnvVars=() valtRestoreEnvVars=()
-    declare -gr setupTimeout=120 # seconds for each of setup's questions: more to read and think about than most
+    declare -gr setupTimeout=300 # seconds for each of setup's questions: more to read and think about than most
     configEnvVars -p valt valtEnvVars defaultKeyFile
     valtEnvVars+=(VALT_NO_PAPER_KEY_REMINDERS "When set, valt does not remind you to print and store your paper key, whatever the 'paperKeyReminders' setting.")
     configEnvVars -p valt valtBackupEnvVars backupSources backupDir backupName snapshotMaxAge
@@ -287,9 +287,9 @@ declare -gA cliSpec=(
     #   --delete          Delete FILE after a successful --verify. This is an ordinary delete, not a secure erase.
     ['encrypt']='encrypt(str --identity|-i:file --recipient|-r:str+ --recipient-file|-R:file+ --no-self --no-sign --armor|-a --output|-o:str --force|-f --verify --delete --help|-h)'
 
-    # Create a signed, encrypted secure archive (.valt) from files and directories, and its public
-    # companion (.valt.pub). Your own public key is always a recipient unless --no-self is given. You
-    # will be prompted for the passphrase that protects your private key.
+    # Create a signed, encrypted secure archive (.valt) from files and directories.
+    # Its public companion (.valt.pub) is created with it. Your own public key is always a recipient unless --no-self is
+    # given. You will be prompted for the passphrase that protects your private key.
     #   INPUT...          Files and directories to add. '-C DIR' changes to DIR before processing the inputs that follow it; an '@' prefixed path is a tar archive whose contents are added. After '--', every INPUT is just a name, e.g. 'valt archive create -- *'.
     #   --identity        Your private key file, used to sign and to find your public key (the .pub file next to it); default: the default key (see 'valt default-key').
     #   --recipient       Also encrypt to this recipient (an age public key). Can be repeated.
@@ -489,7 +489,7 @@ archiveCmdUsage() {
     echo
     echo "Subcommands:"
     echo
-    showOption "create" "Create a signed, encrypted secure archive (.valt) from files and directories, and its public" 13
+    showOption "create" "Create a signed, encrypted secure archive (.valt) from files and directories." 13
     showOption "extract" "Verify and extract a secure archive (.valt). Same as 'valt decrypt ARCHIVE'." 13
     showOption "verify" "Verify both signatures of a secure archive (.valt) without extracting it." 13
     echo
@@ -537,9 +537,9 @@ parseArchiveCreateArgs() {
 
 archiveCreateCmdUsage() {
     echo
-    show bold "Create a signed, encrypted secure archive (.valt) from files and directories, and its public"
-    show bold "companion (.valt.pub). Your own public key is always a recipient unless --no-self is given. You will"
-    show bold "be prompted for the passphrase that protects your private key."
+    show bold "Create a signed, encrypted secure archive (.valt) from files and directories. Its public companion"
+    show bold "(.valt.pub) is created with it. Your own public key is always a recipient unless --no-self is given."
+    show bold "You will be prompted for the passphrase that protects your private key."
     echo
     show "Usage:" bold blue "valt archive create" "[INPUT...] [-f] [-i IDENTITY] [-n NAME] [--no-mac-metadata] [--no-self]"
     echo "                           [-o OUTPUT-DIR] [-r RECIPIENT]... [-R RECIPIENT-FILE]... [-u USER-TEXT]"
@@ -1601,7 +1601,7 @@ setupCmd() {
     show "Your default key is" path "${ tildePath "${keyFile}"; }" glue "."
     offerGuide
     echo
-    show "To create another key pair, run" bold blue "valt keys" glue "."
+    show "To create another key pair, run" bold blue "valt keys --name NAME" glue ", e.g. with the name 'work'."
 }
 
 # Succeeds if setup is due: there is no default key, nor one given by VALT_KEY_FILE. Never when
@@ -1753,8 +1753,11 @@ keysCmd() {
     local replacedName=''
     if [[ -e ${privateKeyFile} || -e ${publicKeyFile} ]]; then
         if (( ! _opts['force'] )); then
-            assertFileDoesNotExist "${privateKeyFile}"
-            assertFileDoesNotExist "${publicKeyFile}"
+            local file
+            for file in "${privateKeyFile}" "${publicKeyFile}"; do
+                [[ -e ${file} ]] && fail path "${file}" error "already exists. To make another key pair, give it a name of its own with" \
+                    bold "--name NAME" glue error "."
+            done
         fi
         replacedName="${name}-replaced-${ printf '%(%Y-%m-%d_%H.%M.%S)T' -1; }"
         confirmKeyReplacement "${privateKeyFile}" "${replacedName}"
@@ -2238,12 +2241,31 @@ createKeys() {
     if (( verify )); then
         echo
         showHeader 2 "Verifying keys"
+        declare -g uncheckedKeyFile="${privateKeyFile}"
+        addExitHandler showUncheckedKey
         verifyValtKeys "${publicKeyFile}" "${privateKeyFile}"
+        uncheckedKeyFile=''
         show bold "Verified" glue ":"
         echo
         show "  · A file encrypted with" cyan "${name}.pub" "decrypts with passphrase and the" cyan "${name}.key" "private key. ${successCheckMark}"
         show "  · A signature created with" cyan "${name}.key" "for the encrypted file matches. ${successCheckMark} "
     fi
+}
+
+# An exit handler: if a new key could not be checked (e.g. no one entered its passphrase in time), says that the key is
+# there all the same, and how to do what was left undone.
+
+showUncheckedKey() {
+    [[ -n ${uncheckedKeyFile} ]] || return 0
+    local path; path="${ _shellPath "${uncheckedKeyFile}"; }"
+    {
+        show nl "The key was made, but the rest was not done. To check the key and finish, run:" nl
+        show "    " bold blue literal "valt verify -i ${path}"
+        if (( ! _opts['no-default'] )) && ! isDefaultValtKey "${uncheckedKeyFile}" && { (( _opts['default'] )) || [[ ! -f ${ defaultValtKeyFile; } ]]; }; then
+            show "    " bold blue literal "valt default-key ${path}"
+        fi
+        (( _opts['no-pdf'] )) || show "    " bold blue literal "valt paper ${path}"
+    } >&2 # standard output can be redirected when a step fails
 }
 
 # Updates an existing key to sign with a post-quantum key (keys --update-signing), keeping the previous key files.
@@ -2794,9 +2816,10 @@ _makeDecryptDir() {
     local -n dirRef_=$1
     local what="$2" isRamBacked
     makeSecureTempDir dirRef_ isRamBacked
-    (( isRamBacked )) || warn "Could not create secure RAM backed temp storage: ${what}" nl \
+    (( isRamBacked )) && return 0
+    local shortage; shortage="${ secureTempShortage; }"
+    warn "Could not create secure RAM backed temp storage${shortage:+ (${shortage})}: ${what}" nl \
         "in a temporary directory on disk, deleted on exit, which is not quite as secure as RAM."
-    return 0
 }
 
 # Encrypts and signs a file, putting the result and its signature in place only once both are complete.

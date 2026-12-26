@@ -715,7 +715,7 @@ _shellPath() {
 }
 
 _assertKeyFileDoesNotExist() {
-    [[ $1 != '-' && -f $1 ]] && invalidArgs "$1 already exists"
+    [[ $1 != '-' && -f $1 ]] && invalidArgs "${ tildePath "$1"; } already exists. To make another key pair, give it a name of its own with --name NAME."
 }
 
 # Creates the key files, and sets REPLY to their path without the suffixes. Args: keyName|- keyDir|-
@@ -950,7 +950,9 @@ _newAgeKey() {
 _signingKeyTempDir() {
     local isRam_
     makeSecureTempDir "$1" isRam_ 8
-    (( isRam_ )) || warn "Could not create secure RAM backed temp storage: the signing key, which is not encrypted," nl \
+    (( isRam_ )) && return 0
+    local shortage_; shortage_="${ secureTempShortage 8; }"
+    warn "Could not create secure RAM backed temp storage${shortage_:+ (${shortage_})}: the signing key, which is not encrypted," nl \
         "  is on disk while it is used. It is deleted after that, but deleted files may still be recoverable."
 }
 

@@ -79,16 +79,19 @@ it), else `USER.key` in the valt config directory.
 
 ```bash
 valt setup                         # the guide, then your key pair: USER.key and USER.pub, and its paper key
-valt keys                          # create another key pair (and the paper key, if your key info is complete)
-valt paper                         # (re)generate the paper key after changing your key info
-valt encrypt taxes.pdf             # writes taxes.pdf.age and taxes.pdf.age.minisig2
-valt decrypt taxes.pdf.age         # verifies the signature, writes taxes.pdf
+valt keys --name work              # create another key pair, work.key and work.pub, and its paper key
+valt paper                         # (re)generate the first key's paper key after changing your key info
+valt encrypt taxes.pdf             # writes taxes.pdf.age and taxes.pdf.age.minisig2, and keeps taxes.pdf
+valt decrypt taxes.pdf.age -o t.pdf  # verifies the signature, writes t.pdf (without -o: taxes.pdf, if it is gone)
 valt archive create -C ~/docs .    # writes USER-TIMESTAMP.valt and a shareable .valt.pub
 valt decrypt USER-TIMESTAMP.valt   # verifies and extracts into the current directory
 ```
 
 Until you have a key, the commands that need one start with setup, which offers the guide (installed with
 valt, so it works offline; also [online](https://rayvn.ink/valt/guide/)) and creates your key.
+
+The paper keys are made if your key info is complete (see `valt key-info`). Your keys are in `~/.config/valt`, with your
+public key, the one to give to others, in `USER.pub`.
 
 Keys are named after your user name, e.g. `alex.key` and `alex.pub` for user `alex` (or another name with `--name`),
 so that the public keys you share with others, and theirs, say whose they are.
@@ -159,7 +162,8 @@ The `bitwarden` source exports your own vault, attachments included, with the
   family plan), and those in the trash, are not backed up. The backup's summary says how many there are.
 - **Attachments** are all backed up, or there is no backup: if one still cannot be downloaded after a few tries, the
   backup stops, and says which.
-- **Logging in** asks for your credentials, which are never stored. With a
+- **Logging in** is done by Bitwarden's own CLI, so it is `bw`, not valt, that asks for your email address and master
+  password: valt never sees that password. With a
   [personal API key](https://bitwarden.com/help/personal-api-key/), only your master password is asked for. Set it in
   your environment, with your account's email address, which the key does not include:
 
@@ -173,11 +177,11 @@ The `bitwarden` source exports your own vault, attachments included, with the
 - **Restoring with only Nix**, on Linux:
 
   ```bash
-  nix shell nixpkgs#bitwarden-cli github:phoggy/valt -c valt restore BACKUP_FILE -i KEY_FILE
+  nix shell nixpkgs#bitwarden-cli github:phoggy/valt/release -c valt restore BACKUP_FILE -i KEY_FILE
   ```
 
   On macOS, Nix cannot build the Bitwarden CLI: install it with Homebrew, then run
-  `nix run github:phoggy/valt -- restore BACKUP_FILE -i KEY_FILE`.
+  `nix run github:phoggy/valt/release -- restore BACKUP_FILE -i KEY_FILE`.
 
 ### Adding Sources
 
@@ -354,13 +358,15 @@ To remove Homebrew later, see [How do I uninstall Homebrew?](https://docs.brew.s
 If you don't have Nix yet, install it first (see [Installing Nix](#installing-nix)), then:
 
 ```bash
-nix profile add github:phoggy/valt
+nix profile add github:phoggy/valt/release
 ```
 
-To install a specific version:
+This installs the latest release: `release` is a branch that each release moves. (Without `/release`, Nix installs
+whatever is on the main branch, released or not.) To install a specific version instead, remove any other first:
 
 ```bash
-nix profile add github:phoggy/valt/v0.2.0
+nix profile remove valt
+nix profile add github:phoggy/valt/v0.10.0
 ```
 
 To upgrade to the latest version:
@@ -372,7 +378,7 @@ nix profile upgrade valt
 To run without installing:
 
 ```bash
-nix run github:phoggy/valt
+nix run github:phoggy/valt/release
 ```
 
 All dependencies are declared in the `flake.nix` file in the `runtimeDeps` list. New dependencies must be added there.
@@ -410,12 +416,42 @@ echo 'experimental-features = nix-command flakes' >> ~/.config/nix/nix.conf
 To remove Nix later: after the Determinate installer, run `/nix/nix-installer uninstall`; after the Mac x86 one, see
 [Uninstalling Nix](https://nix.dev/manual/nix/latest/installation/uninstall).
 
+## Going Back or Uninstalling
+
+To go back to an earlier version with Nix, see [Install with Nix](#install-with-nix); Homebrew has only the latest one.
+
+To uninstall, on a Mac first run `rayvn-tmp uninstall` if you installed that, then `brew uninstall valt` or
+`nix profile remove valt`.
+
+**Your keys stay,** as does everything you encrypted. Uninstalling does not touch `~/.config/valt` (your keys, paper key,
+key info and settings), `~/valt-sources` (the encrypted 2FAS exports) or your backups. Installing valt again uses the same
+key at once. Before you delete any of it, remember that whatever is encrypted to a key can be opened only with that
+key, or its paper key, and its passphrase. Without valt, the paper key's instructions still work.
+
+Also left are rayvn's settings, in `~/.config/rayvn` and `~/.cache/rayvn`, and, if you backed up a Bitwarden vault, the
+Bitwarden CLI and its own settings.
+
+## Reporting a Problem
+
+Please open an issue at [github.com/phoggy/valt/issues](https://github.com/phoggy/valt/issues), saying:
+
+- what `valt --version` shows, and whether you installed it with Homebrew or Nix;
+- the system and its version, and the terminal you use;
+- the command you ran, and all of its output.
+
+**Never include** a passphrase, a private key, a paper key, a vault or a real backup. The output can show your user name,
+and the names of your files and keys: read it before you post it, above all with `--debug`.
+
+**A security problem** should not be in a public issue: see [SECURITY.md](SECURITY.md) for how to report it privately.
+
 ## Optional: RAM-backed Temp Storage
 
 valt keeps unencrypted data, such as the files going into an archive, the data a backup collects or a decrypted
 passphrase, only in RAM-backed temporary storage, so that nothing it deletes can be recovered from the disk:
 
-- **Linux:** `/dev/shm` is used automatically: nothing to configure.
+- **Linux:** `/dev/shm` is used automatically: nothing to configure, except in Docker, which gives a container only 64 MB
+  of it, too little for an archive or backup: start the container with more, e.g. `docker run --shm-size 1g ...`. An
+  archive needs twice the size of its files, plus 64 MB.
 - **macOS 10.15+:** a RAM disk is created each time one is needed, which takes about half a second. To skip that, set up a
   tmpfs mount once, with `rayvn-tmp` (installed with valt):
 

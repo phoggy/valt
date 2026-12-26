@@ -908,7 +908,8 @@ _sourceSecureDir() {
     makeSecureTempDir dirRef_ isRam_ "${size_}"
     (( isRam_ )) && return 0
     _sourceStopWaiting # before asking
-    warn "Could not create secure RAM backed temp storage for ${what_}, which is not encrypted."
+    local shortage_; shortage_="${ secureTempShortage "${size_}"; }"
+    warn "Could not create secure RAM backed temp storage for ${what_}, which is not encrypted${shortage_:+ (${shortage_})}."
     show "   It would be on disk and deleted on exit, but deleted files may still be recoverable." nl
     confirm "Do you want to continue?" no yes choice_ || fail "stopped: no RAM backed storage"
     (( choice_ == 1 )) || fail "stopped: no RAM backed storage"

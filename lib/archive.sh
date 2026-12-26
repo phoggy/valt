@@ -140,7 +140,7 @@ newSecureArchive() {
 
     # Options
     local destDir="${PWD}"
-    local name="${USER}"
+    local name; name="${ _archiveUser; }"
     local timeZoneName='local'
     local force=0
     local userReadmeText
@@ -196,11 +196,11 @@ newSecureArchive() {
     # Create secure work dir sized to hold payload.tar + encrypted.tar simultaneously (2× input)
 
     local inputSizeMb; inputSizeMb=${ du -sm "${inputPaths[@]}" 2> /dev/null | gawk '{sum += $1} END {print int(sum) + 1}'; }
-    local workDir isRamBacked
-    makeSecureTempDir workDir isRamBacked $(( inputSizeMb * 2 + 64 ))
+    local workDir isRamBacked workSizeMb=$(( inputSizeMb * 2 + 64 ))
+    makeSecureTempDir workDir isRamBacked ${workSizeMb}
     if (( ! isRamBacked )); then
-        local choice
-        warn "Could not create secure RAM backed temp storage."
+        local choice shortage; shortage="${ secureTempShortage ${workSizeMb}; }"
+        warn "Could not create secure RAM backed temp storage${shortage:+ (${shortage})}."
         show "   On disk temporary files will be deleted on exit, but this is not quite as secure as RAM." nl >&${ttyFd}
         confirm "Do you want to continue?" no yes choice || fail "stopped: no archive was made"
         (( choice == 1 )) || fail "stopped: no archive was made"
@@ -676,6 +676,14 @@ _useArchiveSignatures() {
                                   "${_archiveReadMeName}")
 }
 
+# Outputs the user's name, which USER does not have everywhere (e.g. in a container).
+
+_archiveUser() {
+    local user="${USER:-}"
+    [[ -n ${user} ]] || user="${ id -un 2> /dev/null; }" || user='valt' # it fails, but outputs the number, for one with no name
+    echo "${user}"
+}
+
 _publicReadMe() {
     _renderArchiveReadMe "archive-readme-public.tmpl" "$1" "$2" "$3" "$4" "${5:-}"
 }
@@ -697,7 +705,7 @@ _renderArchiveReadMe() {
     local valtVersion; valtVersion=${ gawk -F"'" '/^projectVersion=/{print $2}' "${valtHome}/rayvn.pkg"; }
     local ageVersion; ageVersion=${ age --version 2>&1 | gsed 's/^v//'; }
     local minisignVersion; minisignVersion=${ minisign -v 2>&1 | gawk '{print $2}'; }
-    local author; author="${USER}@${ hostname -s; }"
+    local author; author="${ _archiveUser; }@${ hostname -s; }"
 
     local notesSection=''
     if [[ -n ${userText} ]]; then
@@ -863,12 +871,12 @@ _archiveRestoreArgs() {
     return 0
 }
 
-# Outputs the flake app that a manifest names to restore it with Nix, if any; but if a signer is given, the latest valt
+# Outputs the flake app that a manifest names to restore it with Nix, if any; but if a signer is given, the latest release
 # rather than release 0.10 or earlier, which do not take --from. Args: manifestFile [signerFile]
 
 _archiveRestoreNix() {
     local nix; nix="${ jq -r '.restore.nix // empty' "$1"; }"
-    [[ -n ${2:-} && ${nix} =~ ^github:phoggy/valt/v0\.([0-9]|10)\. ]] && nix='github:phoggy/valt'
+    [[ -n ${2:-} && ${nix} =~ ^github:phoggy/valt/v0\.([0-9]|10)\. ]] && nix='github:phoggy/valt/release'
     echo "${nix}"
 }
 
@@ -1138,9 +1146,10 @@ _innerDirSizeMb() {
 _makeInnerDir() {
     local archiveFile="$1"
     local -n dirRef_=$2
-    local isRamBacked
-    makeSecureTempDir dirRef_ isRamBacked "${ _innerDirSizeMb "${archiveFile}"; }"
-    (( isRamBacked )) || warn "Could not create secure RAM backed temp storage: the archive is decrypted" nl \
+    local isRamBacked sizeMb; sizeMb="${ _innerDirSizeMb "${archiveFile}"; }"
+    makeSecureTempDir dirRef_ isRamBacked ${sizeMb}
+    (( isRamBacked )) && return 0
+    local shortage; shortage="${ secureTempShortage ${sizeMb}; }"
+    warn "Could not create secure RAM backed temp storage${shortage:+ (${shortage})}: the archive is decrypted" nl \
         "in a temporary directory on disk, deleted on exit, which is not quite as secure as RAM."
-    return 0
 }

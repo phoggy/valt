@@ -58,8 +58,9 @@ readConfirmedPassword() {
 #                               key, at Age's default scrypt work factor).
 #   [threatLevel] (string)      Guessing power to judge the strength verdict against: 'casual', 'motivated',
 #                               'professional', or 'nation-state' (default: 'professional').
-#   [timeout] (int)             Seconds to wait for input (default: the prompts' own, the rayvn promptTimeout setting,
-#                               when input is hidden; else 30).
+#   [timeout] (int)             Seconds to wait for a key press (default: the rayvn promptTimeout setting, if set, else
+#                               300: a passphrase may have to be fetched, e.g. from a password manager). The setting is
+#                               also used if it is longer than the timeout given.
 #
 # · ENV VARS
 #
@@ -70,6 +71,7 @@ readConfirmedPassword() {
 #
 #   0  password accepted (with a warning shown if known breaches could not be checked)
 #   1  password is unsafe: too weak, or found in a known breach
+#   124, 130  when input is hidden: nothing was entered in time, or cancelled (ESC, or nothing entered)
 
 readPassword() {
     withTerminal _readPasswordAtTerminal "$@" # even when output is redirected, e.g. 'valt decrypt FILE -o - > out'
@@ -223,7 +225,12 @@ _readConfirmedPassword() {
     local prompt="$1" useCase="${2:-}" threatLevel="${3:-}" timeout="${4:-}"
     local password confirmed
     local confirmPrompt; confirmPrompt="${ padString "Confirm" ${#prompt} before; }"
-    readPassword "${prompt}" password "${useCase}" "${threatLevel}" "${timeout}" || return 1
+    readPassword "${prompt}" password "${useCase}" "${threatLevel}" "${timeout}"
+    case $? in
+        0) ;;
+        1) return 1 ;;
+        *) fail "cancelled" ;; # timed out, ESC, or nothing entered
+    esac
     [[ ${password} == '' ]] && fail "cancelled"
     readPassword "${confirmPrompt}" confirmed '' '' "${timeout}" || fail
     [[ -n ${confirmed} ]] || fail "cancelled"
@@ -237,6 +244,15 @@ _strengthReportJson() {
     printf '%s\n' "$1" | mrld --verbose --use-case "$2" --threat-level "$3"
 }
 
+# Says, on the terminal, that a password prompt gave up waiting, and what to do. Args: seconds
+
+_showPasswordTimeout() {
+    local time; time="${ plural $1 second; }"
+    (( $1 >= 120 && $1 % 60 == 0 )) && time="$(( $1 / 60 )) minutes"
+    show "Nothing was typed for ${time}. Run the command again when you have it to hand; to be given longer, first run" nl \
+         "   " bold blue "export RAYVN_PROMPT_TIMEOUT=900" "(the seconds to wait)." >&${ttyFd}
+}
+
 # As readPassword, with the terminal functions, and ttyFd, using the terminal.
 
 _readPasswordAtTerminal() {
@@ -246,7 +262,12 @@ _readPasswordAtTerminal() {
     local -n resultRef_="$2"
     local testUseCase_="${3:-}"
     local testThreatLevel_="${4:-}"
-    local timeout_="${5:-}"
+    local timeout_="${5:-}" timedOut_=0
+    if [[ ${ configValueSource -p rayvn promptTimeout; } == default ]]; then
+        timeout_=${timeout_:-300}
+    elif [[ -z ${timeout_} ]] || (( timeout_ < _defaultPromptTimeout )); then
+        timeout_=${_defaultPromptTimeout}
+    fi
     local -i cancelled_=0
     local -i visible_=1
     local -i show_=1
@@ -263,7 +284,12 @@ _readPasswordAtTerminal() {
     esac
 
     if (( ! visible_ )); then
-        secureRequest "${prompt_}" result_ true "${timeout_}" || return $?
+        secureRequest "${prompt_}" result_ true "${timeout_}" || {
+            resultCode_=$?
+            (( resultCode_ == 124 )) && _showPasswordTimeout ${timeout_}
+            (( resultCode_ == 1 )) && resultCode_=130 # nothing entered: cancelled, not unsafe
+            return ${resultCode_}
+        }
         [[ -z ${testUseCase_} ]] && cursorUpToColumn 1 $(( _promptCol + ${#_promptPlainHint} + 3 ))  # back to the prompt line
     else
         _readPassword
@@ -291,6 +317,7 @@ _readPasswordAtTerminal() {
         (( resultCode_ == 2 )) && resultCode_=0 # strong enough; the summary warns that breaches were not checked
     else
         echo >&${ttyFd} # complete the line
+        (( timedOut_ )) && _showPasswordTimeout ${timeout_}
     fi
 
     # Return the result if not canceled and either unchecked or safe to use
@@ -324,10 +351,10 @@ _readPassword() {
     echo -n "${prompt_}" >&${ttyFd}
     while :; do
         (( visible_ )) && echo -n "${mask_}" >&${ttyFd}
-        IFS= read -s -n 1 -t ${timeout_:-30} key_ <&${ttyFd}
+        IFS= read -s -n 1 -t ${timeout_} key_ <&${ttyFd}
 
         if (( $? >= 128  )); then                # timeout
-            cancelled_=1
+            cancelled_=1 timedOut_=1
             break
         elif [[ ${key_} =~ [[:print:]] ]]; then  # valid character
             count_=$(( count_+1 ))

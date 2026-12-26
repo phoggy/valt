@@ -72,6 +72,10 @@
         timeZones = "${pkgs.tzdata}/share/zoneinfo";
         timeZoneArgs = pkgs.lib.optionalString pkgs.stdenv.isLinux ''--set-default TZDIR "${timeZones}"'';
 
+        # The date of the commit being built, for --version
+        commitDate = let date = self.lastModifiedDate or "19700101"; in
+          "${builtins.substring 0 4 date}-${builtins.substring 4 2 date}-${builtins.substring 6 2 date}";
+
         # Runtime dependencies
         runtimeDeps = [
           pkgs.bash
@@ -141,20 +145,20 @@
             install -Dm644 completions/valt.bash "$out/share/bash-completion/completions/valt"
             install -Dm644 completions/valt.zsh "$out/share/zsh/site-functions/_valt"
 
-            # Install rayvn.pkg with version metadata. projectNixRun is what 'nix run' runs this build with (see valtCommand):
+            # Install rayvn.pkg, which has the version and release date (or, after a release, VERSION+ and no date), adding
+            # what was built. projectNixRun is what 'nix run' runs this build with (see valtCommand):
             # the latest, for one of a development version (its projectVersion ends with '+')
             runFlake="github:phoggy/valt/v$version"
             if grep -q "^projectVersion='.*+'" rayvn.pkg; then runFlake='github:phoggy/valt'; fi
-            sed '/^projectVersion=/d; /^projectReleaseDate=/d; /^projectFlake=/d; /^projectBuildRev=/d; /^projectNixpkgsRev=/d' \
+            sed '/^projectFlake=/d; /^projectBuildRev=/d; /^projectBuildDate=/d; /^projectNixpkgsRev=/d' \
                 rayvn.pkg > "$out/share/valt/rayvn.pkg"
             cat >> "$out/share/valt/rayvn.pkg" <<EOF
 
-# Version metadata (added by Nix build)
-projectVersion='$version'
-projectReleaseDate='$(date "+%Y-%m-%d %H:%M:%S %Z")'
-projectFlake='github:phoggy/valt/v$version'
+# What was built (added by Nix build)
+projectFlake='github:phoggy/valt/release'
 projectNixRun='$runFlake'
-projectBuildRev='${self.shortRev or "dev"}'
+projectBuildRev='${self.shortRev or self.dirtyShortRev or ""}'
+projectBuildDate='${commitDate}'
 projectNixpkgsRev='${nixpkgs.shortRev}'
 EOF
 
@@ -209,20 +213,20 @@ EOF
             cp -r etc/* "$out/share/valt/etc/"
             rm -rf "$out/share/valt/etc/fonts"
 
-            # Install rayvn.pkg with version metadata. projectNixRun is what 'nix run' runs this build with (see valtCommand):
+            # Install rayvn.pkg, which has the version and release date (or, after a release, VERSION+ and no date), adding
+            # what was built. projectNixRun is what 'nix run' runs this build with (see valtCommand):
             # the latest, for one of a development version (its projectVersion ends with '+')
             runFlake="github:phoggy/valt/v$version"
             if grep -q "^projectVersion='.*+'" rayvn.pkg; then runFlake='github:phoggy/valt'; fi
-            sed '/^projectVersion=/d; /^projectReleaseDate=/d; /^projectFlake=/d; /^projectBuildRev=/d; /^projectNixpkgsRev=/d' \
+            sed '/^projectFlake=/d; /^projectBuildRev=/d; /^projectBuildDate=/d; /^projectNixpkgsRev=/d' \
                 rayvn.pkg > "$out/share/valt/rayvn.pkg"
             cat >> "$out/share/valt/rayvn.pkg" <<EOF
 
-# Version metadata (added by Nix build)
-projectVersion='$version'
-projectReleaseDate='$(date "+%Y-%m-%d %H:%M:%S %Z")'
-projectFlake='github:phoggy/valt/v$version'
+# What was built (added by Nix build)
+projectFlake='github:phoggy/valt/release'
 projectNixRun='$runFlake#recover'
-projectBuildRev='${self.shortRev or "dev"}'
+projectBuildRev='${self.shortRev or self.dirtyShortRev or ""}'
+projectBuildDate='${commitDate}'
 projectNixpkgsRev='${nixpkgs.shortRev}'
 EOF
 

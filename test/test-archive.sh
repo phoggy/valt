@@ -81,6 +81,7 @@ main() {
 
     # Included files, in archives made by valt 0.3.6
     testShowIncludedFiles
+    testArchiveNameWithoutUser
     testDiskTempWarns
 
     # Validation
@@ -791,7 +792,7 @@ testExtractIgnoresUnknownKeywords() {
 
 testRestoreNixForSigner() {
     local file; file="${ makeTempFile; }"
-    local -A expected=([v0.10.0]='' [v0.9.1]='' [v0.11.0]=/v0.11.0 [v1.0.0]=/v1.0.0) tag
+    local -A expected=([v0.10.0]=/release [v0.9.1]=/release [v0.11.0]=/v0.11.0 [v1.0.0]=/v1.0.0) tag
     for tag in "${!expected[@]}"; do
         echo "{\"tool\": \"valt\", \"restore\": {\"nix\": \"github:phoggy/valt/${tag}\"}}" > "${file}" || fail
         assertEqual "github:phoggy/valt${expected[${tag}]}" "${ _archiveRestoreNix "${file}" alex.pub; }"
@@ -868,6 +869,15 @@ testMissingInputFails() {
     return 0
 }
 
+# With no USER, as in a container, an archive is still named after the user
+
+testArchiveNameWithoutUser() {
+    local archive; archive="${ unset USER; newSecureArchive -C "${testInputDir}" file1.txt -i "${keyFile}" -R "${pubFile}" \
+        -o "${ makeTempDir; }" 2> /dev/null; }" || fail "creating the archive failed"
+    assertContains "/${ id -un; }-20" "${archive}"
+    assertEqual 'valt' "${ unset USER; id() { echo 1234; return 1; }; _archiveUser; }" "a user with only a number has no name"
+}
+
 # Verifying or extracting without RAM-backed temp storage warns that the archive is decrypted on disk
 
 testDiskTempWarns() {
@@ -883,6 +893,16 @@ testDiskTempWarns() {
         fail "both extract and verify must warn: ${output}"
     output="${ extractSecureArchive -i "${keyFile}" -o "${ makeTempDir; }" "${archive}" 2>&1 > /dev/null; }"
     [[ ${output} != *'on disk'* ]] || fail "RAM-backed storage must not warn"
+
+    # The reason is given when it is too little space
+
+    output="${ rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}" bash -c '
+        rayvnTest_ModifiableFunctions=1; source rayvn.up "valt/archive"
+        makeSecureTempDir() { local -n _dirRef=$1 _ramRef=$2; _dirRef="${ makeTempDir; }"; _ramRef=0; }
+        secureTempShortage() { echo "it needs $1 MB"; }
+        verifySecureArchive -i "$1" "$2"
+    ' - "${keyFile}" "${archive}" 2>&1; }" || fail "${output}"
+    assertContains 'temp storage (it needs 66 MB): the archive is decrypted' "${output}"
 }
 
 # ─── Included files ──────────────────────────────────────────────────────────

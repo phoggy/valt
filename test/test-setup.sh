@@ -122,7 +122,7 @@ testSetupWithKeyKeepsIt() {
     assertEqual 0 $? "setup must succeed: ${output}"
     assertContains "Welcome back" "${output}"
     assertContains "Your default key is ~/.config/valt/alex.key." "${output}"
-    assertContains "To create another key pair, run valt keys." "${output}"
+    assertContains "To create another key pair, run valt keys --name NAME" "${output}"
     assertEqual "${before}" "${ cat "${testHome}/.config/valt/alex.key"; }" "the key must not change"
 }
 

@@ -10,6 +10,7 @@ main() {
     testReadConfirmedPasswordReturnsOnWeak
     testVisibleEntryCancelled
     testVisibleEntryTimesOut
+    testPasswordTimeouts
     testVisibleConfirmCancelled
     testGeneratePassphrase
     testGeneratePassword
@@ -100,6 +101,40 @@ testVisibleEntryTimesOut() {
     local passwordVisibility='hide' password='before'
     eval "_readPasswordAtTerminal 'Enter password' password '' '' 1 ${ttyFd}< <(printf abc; sleep 3)" 2> /dev/null
     assertEqual '' "${password}" "a timeout must cancel"
+}
+
+# A passphrase may have to be fetched, so a prompt waits for 5 minutes, unless the prompts' timeout is set, or one is
+# given. When it gives up, it says what to do
+
+testPasswordTimeouts() {
+    local password waited=''
+    waitedFor() {
+        ( secureRequest() { waited="$4"; return 124; }; eval "_readPasswordAtTerminal 'Enter' password '' '' '$1' ${ttyFd}>&1"; echo "status $?, waited ${waited}" )
+    }
+    local output; output="${ waitedFor ''; }"
+    assertContains 'status 124, waited 300' "${output}"
+    assertContains 'Nothing was typed for 5 minutes. Run the command again' "${ stripAnsi "${output}"; }"
+    assertContains 'export RAYVN_PROMPT_TIMEOUT=900' "${ stripAnsi "${output}"; }"
+    output="${ waitedFor 90; }"
+    assertContains 'waited 90' "${output}"
+    assertContains 'Nothing was typed for 90 seconds' "${ stripAnsi "${output}"; }"
+    output="${ RAYVN_PROMPT_TIMEOUT=600 bash -c 'rayvnTest_ModifiableFunctions=1; source rayvn.up "valt/password"
+        withTerminal() { "$@"; }; secureRequest() { echo "waited $4"; return 1; }
+        readPassword Enter password' 2>&1; }"
+    assertContains 'waited 600' "${output}"
+    output="${ RAYVN_PROMPT_TIMEOUT=600 bash -c 'rayvnTest_ModifiableFunctions=1; source rayvn.up "valt/password"
+        withTerminal() { "$@"; }; secureRequest() { echo "waited $4"; return 1; }
+        readPassword Enter password "" "" 300' 2>&1; }"
+    assertContains 'waited 600' "${output}" "the setting must win over a shorter time, such as setup's"
+
+    # Giving up is not a weak password
+
+    local status
+    for status in 1 124 130; do # nothing entered, timed out, ESC
+        output="${ ( secureRequest() { return ${status}; }; readConfirmedPassword 'Enter' password file || echo weak ) 2>&1; }"
+        assertContains 'cancelled' "${output}"
+        [[ ${output} != *weak* ]] || fail "status ${status} is not a weak password: ${output}"
+    done
 }
 
 testVisibleConfirmCancelled() {

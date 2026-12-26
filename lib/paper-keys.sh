@@ -432,7 +432,9 @@ _initSecureTempDir() {
     local resultVarName="$1"
     local isRamBacked
     makeSecureTempDir "${resultVarName}" isRamBacked
-    (( isRamBacked )) || warn "Secure temp storage unavailable; passphrase will be written to disk temporarily."
+    (( isRamBacked )) && return 0
+    local shortage; shortage="${ secureTempShortage; }"
+    warn "Secure temp storage unavailable${shortage:+ (${shortage})}; passphrase will be written to disk temporarily."
 }
 
 # Exits, saying what it still needs and how to fill it in, unless the key info file is complete.

@@ -17,6 +17,8 @@ main() {
     testUpdateSigningRejectsCreationOptions
     testFailedKeygenLeavesNothing
     testUnwritablePublicKeyLeavesNothing
+    testExistingKeySuggestsName
+    testUncheckedKeySaysWhatIsLeft
 
     return 0
 }
@@ -269,6 +271,36 @@ testUnwritablePublicKeyLeavesNothing() {
     assertNotEqual 0 $?
     assertContains "could not write" "${output}"
     assertEqual 'test.pub' "${ ls -A "${dir}"; }" "only the directory made here may be there"
+}
+
+testExistingKeySuggestsName() {
+    local dir output; dir="${ makeTempDir; }"
+    touch "${dir}/work.key"
+    output="${ rayvnTest_ValtKeyPassphrase="${strongPassphrase}" valt keys -o "${dir}" -n work -q --no-pdf 2>&1; }"
+    assertNotEqual 0 $?
+    assertContains 'give it a name of its own with --name' "${output}"
+}
+
+# If the check of a new key stops (here, as minisign fails then), the key is kept, and what is left to do is said
+
+testUncheckedKeySaysWhatIsLeft() {
+    local dir bin output; dir="${ makeTempDir; }"; bin="${ makeTempDir; }"
+    printf '%s\n' '#!/usr/bin/env bash' '[[ $1 == --decrypt || $1 == -d ]] && exit 1' "exec ${ type -P age; } \"\$@\"" > "${bin}/age"
+    chmod +x "${bin}/age"
+    output="${ PATH="${bin}:${PATH}" rayvnTest_ValtKeyPassphrase="${strongPassphrase}" \
+        valt keys -o "${dir}" -n work --no-advice --default 2>&1; }"
+    assertNotEqual 0 $? "${output}"
+    assertFile "${dir}/work.key"
+    output="${ stripAnsi "${output}"; }"
+    assertContains 'The key was made, but the rest was not done' "${output}"
+    assertContains "valt default-key ${dir}/work.key" "${output}"
+    assertContains "valt verify -i ${dir}/work.key" "${output}"
+    assertContains "valt paper ${dir}/work.key" "${output}"
+
+    output="${ PATH="${bin}:${PATH}" rayvnTest_ValtKeyPassphrase="${strongPassphrase}" \
+        valt keys -o "${dir}" -n other --no-advice --no-default --no-pdf 2>&1; }"
+    assertContains 'valt verify -i' "${output}"
+    [[ ${output} != *'valt default-key'* && ${output} != *'valt paper'* ]] || fail "only what was asked for is left: ${output}"
 }
 
 source rayvn.up 'rayvn/test' 'valt/keys'
