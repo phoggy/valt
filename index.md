@@ -42,9 +42,9 @@ That goal shapes the design:
 
 ```bash
 valt setup                         # the guide, then your key pair: USER.key and USER.pub, and its paper key
-valt keys                          # create another key pair (and the paper key, if your key info is complete)
-valt encrypt taxes.pdf             # writes taxes.pdf.age and taxes.pdf.age.minisig2
-valt decrypt taxes.pdf.age         # verifies the signature, writes taxes.pdf
+valt keys --name work              # create another key pair, work.key and work.pub, and its paper key
+valt encrypt taxes.pdf             # writes taxes.pdf.age and taxes.pdf.age.minisig2, and keeps taxes.pdf
+valt decrypt taxes.pdf.age -o t.pdf  # verifies the signature, writes t.pdf (without -o: taxes.pdf, if it is gone)
 valt archive create -C ~/docs .    # writes USER-TIMESTAMP.valt and a shareable .valt.pub
 valt decrypt USER-TIMESTAMP.valt   # verifies and extracts into the current directory
 valt pass-check -u file            # rates a passphrase and checks it against known breaches
@@ -84,7 +84,7 @@ Homebrew installs formulae from taps other than its own only once you trust them
 Or with [Nix](https://nixos.org/download/):
 
 ```bash
-nix profile add github:phoggy/valt
+nix profile add github:phoggy/valt/release
 ```
 
 See the [README](https://github.com/phoggy/valt#installation) for installing Nix, upgrading and other options.
