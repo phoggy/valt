@@ -69,6 +69,9 @@ valt backup bitwarden 2fas         # backs up a Bitwarden vault and 2FAS tokens 
 
 See the [CLI reference](/valt/cli/) for every command and option.
 
+**valt handles your most valuable secrets, so be wary of it.** [Is valt safe?](/valt/safety/) says what it can see, what it
+does with that, how to try it with nothing at stake, and how to check it yourself.
+
 ## Install
 
 With [Homebrew](https://brew.sh):
