@@ -263,12 +263,12 @@ testFailedKeygenLeavesNothing() {
 
 testUnwritablePublicKeyLeavesNothing() {
     local dir; dir="${ makeTempDir; }"
-    ln -s missing/test.pub "${dir}/test.pub" # so that it cannot be written
+    mkdir "${dir}/test.pub" # so that it cannot be written
     local output; output="${ rayvnTest_ValtKeyPassphrase="${strongPassphrase}" bash -c \
         'source rayvn.up "valt/keys"; newValtKeys test "$1"' - "${dir}" 2>&1; }"
     assertNotEqual 0 $?
     assertContains "could not write" "${output}"
-    assertEqual '' "${ ls -A "${dir}"; }"
+    assertEqual 'test.pub' "${ ls -A "${dir}"; }" "only the directory made here may be there"
 }
 
 source rayvn.up 'rayvn/test' 'valt/keys'

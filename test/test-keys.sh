@@ -4,6 +4,7 @@ main() {
     init "$@"
 
     testNewValtKeys
+    testInterruptedNewKeyLeavesNothing
     testNewValtKeysDefaultName
     testAdviceCounterInValtConfigDir
     testVerifyValtKeys
@@ -70,6 +71,40 @@ testNewValtKeysDefaultName() {
 
 testAdviceCounterInValtConfigDir() {
     assertEqual "${HOME}/.config/valt/advice.count" "${_adviceCounterFile}"
+}
+
+# Interrupted while the private key is encrypted, no file may be left: an empty key file would be taken for a key
+
+testInterruptedNewKeyLeavesNothing() {
+    command -v expect > /dev/null || { echo "expect is not installed: skipped"; return 0; }
+    local dir; dir="${ makeTempDir; }"
+    mkdir "${dir}/bin" "${dir}/keys" || fail
+    # lint-skip-start (scripts for other programs to run)
+    cat > "${dir}/bin/age" << 'EOF'
+#!/usr/bin/env bash
+[[ $1 == --encrypt ]] && { echo started > /dev/tty; exec sleep 20; }
+exit 1
+EOF
+    cat > "${dir}/new.sh" << 'EOF'
+source rayvn.up 'valt/keys'
+rayvnTest_ValtKeyPassphrase=test skipKeyPassphraseAdvice=1
+newValtKeys test "$1"
+EOF
+    cat > "${dir}/interrupt.exp" << 'EOF'
+set timeout 60
+spawn -noecho bash [lindex $argv 0] [lindex $argv 1]
+expect {
+    started { send "\x03"; exp_continue }
+    eof { puts "ended" }
+    timeout { puts "TIMED OUT" }
+}
+EOF
+    # lint-skip-end
+    chmod +x "${dir}/bin/age" || fail
+    local output; output="${ PATH="${dir}/bin:${PATH}" expect "${dir}/interrupt.exp" "${dir}/new.sh" "${dir}/keys" 2>&1; }"
+    assertContains "started" "${output}"
+    assertContains "ended" "${output}"
+    assertEqual '' "${ ls -A "${dir}/keys"; }" "nothing may be left: ${output}"
 }
 
 testVerifyValtKeys() {

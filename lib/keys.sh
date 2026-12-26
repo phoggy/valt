@@ -744,19 +744,19 @@ _newValtKeys() {
     plainPrivate+=('#')
     plainPrivate+=("${agePrivateKey[@]}")
 
-    # Encrypt the private key directly to the key file
+    # Encrypt the private key and write the public key in a hidden directory, then put both in place, so that an interrupt
+    # leaves neither: an empty key file would be taken for a key
 
-    printf "%s\n" "${plainPrivate[@]}" | _age --encrypt --passphrase-var newKeyPassphrase > "${keyFile}" \
-        || { rm -f "${keyFile}"; eraseVars newKeyPassphrase; fail; }
-    eraseVars newKeyPassphrase
-    chmod 600 "${keyFile}" 2> /dev/null
-
-    # Write public key
-
-    if ! printf '%s\n' "${valtPubKey[@]}" > "${publicKeyFile}"; then
-        rm -f "${keyFile}" "${publicKeyFile}"
-        fail "could not write" path "${publicKeyFile}"
-    fi
+    local newDir; _newOutputDir newDir "${keyFile}" || { eraseVars newKeyPassphrase plainPrivate; fail; }
+    printf "%s\n" "${plainPrivate[@]}" | _age --encrypt --passphrase-var newKeyPassphrase > "${newDir}/key" \
+        || { rm -rf "${newDir}"; eraseVars newKeyPassphrase plainPrivate; fail; }
+    eraseVars newKeyPassphrase plainPrivate
+    chmod 600 "${newDir}/key" 2> /dev/null
+    printf '%s\n' "${valtPubKey[@]}" > "${newDir}/pub" &&
+        _placeOutputs "${newDir}/key" "${keyFile}" "${newDir}/pub" "${publicKeyFile}"
+    local status=$?
+    rm -rf "${newDir}"
+    (( status == 0 )) || fail "could not write the new key files in" path "${keyDir}"
 
     REPLY="${keyDir}/${keyName}"
 }
