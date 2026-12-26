@@ -17,3 +17,24 @@ Only the latest release. To upgrade, run `brew upgrade valt` or `nix profile upg
 valt's encryption and signing are done by [age](https://age-encryption.org/) and
 [minisign](https://jedisct1.github.io/minisign/), and its command-line tools come from
 [rayvn](https://github.com/phoggy/rayvn). If you cannot tell where a problem is, report it here.
+
+## Checking who made a release
+
+The tag of every release after 0.10.0 is signed with the maintainer's key, whose fingerprint is:
+
+```
+SHA256:ErAkumj15oZ7Fca6uchd7OIM7HN1SWI7o+wO7eCyxQA
+```
+
+The [valt site](https://rayvn.ink/valt/) shows it too: the two should match. To check a release, put its version in place of
+`VERSION`:
+
+```bash
+git clone https://github.com/phoggy/valt
+cd valt
+echo 'phynix@phoggy.me ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMdhqok8jQdMwNgG1iDQMLDddxtH3JIwMYGx7UGgyIit' > ../release-signers
+git -c gpg.ssh.allowedSignersFile=../release-signers tag -v vVERSION
+```
+
+It should say `Good "git" signature for phynix@phoggy.me`, with that fingerprint. Homebrew and Nix do not check this
+signature when they install valt.
