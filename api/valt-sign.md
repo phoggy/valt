@@ -19,6 +19,8 @@ See [Signature Files](#signature-files) below for details.
 | [**signFile**](#signfile) | Sign a file using a valt private key, creating a detached signature file. |
 | [**verifyFileSignature**](#verifyfilesignature) | Verify the signature of a file using a valt key. |
 | [**isSignedWithKey**](#issignedwithkey) | Succeeds if a signature was made with a valt key, public or private, going by the key's id in it. |
+| [**assertSignedWithKey**](#assertsignedwithkey) | Fails, saying what to do, unless a signature was made with a valt key, going by the key's id in it (see isSignedWithKey). |
+| [**assertSignerFile**](#assertsignerfile) | Fails unless a file can be given as a signer (the --from option): a valt public key file, with a signing key. |
 | [**findSignatureFile**](#findsignaturefile) | Outputs the path of a file's signature file, FILE.minisig2 or FILE.minisig, preferring the first if both exist. |
 | [**removeSignatureFiles**](#removesignaturefiles) | Removes a file's signature files, of either kind, if any. |
 | [**minisignAlgorithm**](#minisignalgorithm) | Outputs the algorithm of a minisign public key, secret key or signature file. |
@@ -52,7 +54,7 @@ signature was made with another key, or the file has changed since.
 
 *usage*
 
-`verifyFileSignature keyFile targetFile [signatureFile]`
+`verifyFileSignature keyFile targetFile [signatureFile] [shownFile]`
 {: .usage-signature}
 
 | | |
@@ -60,6 +62,7 @@ signature was made with another key, or the file has changed since.
 | `keyFile` *(string)* | Path to a valt .pub or .key file. |
 | `targetFile` *(string)* | Path to the file to verify. |
 | `signatureFile` *(string)* | Optional path to the signature file (default: the one findSignatureFile finds). |
+| `shownFile` *(string)* | Optional path to show in messages, if targetFile is a copy (default: targetFile). |
 {: .usage-table}
 
 ### isSignedWithKey()
@@ -78,6 +81,37 @@ the signature: see verifyFileSignature.
 | `keyFile` *(string)* | Path to a valt .pub or .key file. |
 | `signatureFile` *(string)* | Path to the signature file. |
 {: .usage-table}
+
+### assertSignedWithKey()
+
+Fails, saying what to do, unless a signature was made with a valt key, going by the key's id in it (see
+isSignedWithKey): someone else may have made the file, whose public key is then needed (the --from option).
+
+
+*usage*
+
+`assertSignedWithKey keyFile signatureFile file [signerGiven]`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `keyFile` *(string)* | Path to a valt .pub or .key file. |
+| `signatureFile` *(string)* | Path to the signature file. |
+| `file` *(string)* | Path to the signed file or archive, as it should be shown. |
+| `signerGiven` *(int)* | 1 if keyFile is a signer's public key that the user gave with `--from` (default: 0). |
+{: .usage-table}
+
+### assertSignerFile()
+
+Fails unless a file can be given as a signer (the --from option): a valt public key file, with a signing key.
+
+
+*args*
+
+| | |
+|---|---|
+| `file` *(file)* | The file to check. |
+{: .args-table}
 
 ### findSignatureFile()
 

@@ -34,6 +34,8 @@ See [Backup sources](#backup-sources) below for details.
 | [**sourceEntryValue**](#sourceentryvalue) | Outputs a value from the running source's manifest entry (see sourceEntry). |
 | [**sourceRestoreDir**](#sourcerestoredir) | For a source's Restore and Note hooks. |
 | [**sourceKeyFile**](#sourcekeyfile) | For a source's hooks. |
+| [**sourceSignerFile**](#sourcesignerfile) | For a source's Restore hook. |
+| [**sourceRecipientArgs**](#sourcerecipientargs) | For a source's Collect hook. |
 | [**sourceAssumeYes**](#sourceassumeyes) | For a source's hooks: returns 0 if the run was told to answer yes to its questions (valt backup --yes), else 1. |
 | [**sourceName**](#sourcename) | For a source's hooks, and the library functions they call: outputs the running source's full name, PROJECT/NAME. |
 | [**sourceBackupName**](#sourcebackupname) | For a source's Restore and Note hooks. |
@@ -265,6 +267,24 @@ For a source's hooks: outputs the private key file the backup or restore uses, t
 its .pub) encrypt to. In a backup, its passphrase is asked for after every source's Open, so only Collect and later
 may sign or decrypt with it; in a restore, before anything else.
 
+### sourceSignerFile()
+
+For a source's Restore hook: outputs the key file, public or private, to verify the backup's signatures with: the
+public key of whoever made the backup, if given (valt restore --from), else the private key (see sourceKeyFile).
+
+### sourceRecipientArgs()
+
+For a source's Collect hook: sets the named array to the encrypt function's options for the backup's recipients
+(see valt/encrypt), for data that a source encrypts itself. Returns 1 if the only one is the key it is made with.
+
+
+*args*
+
+| | |
+|---|---|
+| `argsRef` *(arrayRef)* | Name of the array to set. |
+{: .args-table}
+
 ### sourceAssumeYes()
 
 For a source's hooks: returns 0 if the run was told to answer yes to its questions (valt backup --yes), else 1.
@@ -312,13 +332,14 @@ checked first, offering to install any that are missing (see the Requires hook).
 
 *usage*
 
-`restoreSourceBackup ARCHIVE -i KEY [-o DIR] [SOURCE...]`
+`restoreSourceBackup ARCHIVE -i KEY [--from PUBLIC_KEY] [-o DIR] [SOURCE...]`
 {: .usage-signature}
 
 | | |
 |---|---|
 | `ARCHIVE` *(file)* | The backup. |
 | `-i, --identity KEY` *(file)* | The private key that opens it. |
+| `--from PUBLIC_KEY` *(file)* | The public key (.pub) of whoever made it, if not you, to verify its signatures with. |
 | `-o, --output-dir DIR` *(dir)* | Where restored files go, in a directory per source (default: ARCHIVE-restored, next to the archive, or ARCHIVE-restored-2 (-3, ...) if that exists). |
 | `SOURCE...` | The sources to restore, PROJECT/NAME or just NAME (default: all of them). |
 {: .usage-table}
@@ -363,8 +384,8 @@ function (see Snapshot sources in valt/snapshot).
                         valt is exiting early (e.g. after a ctrl-c, or a failure), and it must not use a spinner.
 
 Hooks tell valt things only with these helpers, never with output for valt to parse: sourceRequirement,
-sourceSetting, sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile
-and sourceAssumeYes. Everything else a hook outputs is shown.
+sourceSetting, sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir,
+sourceKeyFile, sourceRecipientArgs, sourceSignerFile and sourceAssumeYes. Everything else a hook outputs is shown.
 
 Collect and Restore run with a spinner after "Collecting" or "Restoring" and what the source backs up, with what they
 output (warnings too) held back; then the line becomes the source's summary and a check mark (or a cross if it

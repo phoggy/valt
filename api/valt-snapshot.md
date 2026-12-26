@@ -24,6 +24,8 @@ See [Snapshot sources](#snapshot-sources) below for details.
 | [**snapshotRestore**](#snapshotrestore) | A snapshot source's Restore hook (see Snapshot sources). |
 | [**snapshotClose**](#snapshotclose) | A snapshot source's Close hook (see Snapshot sources): nothing to do. |
 | [**snapshotRestoredFile**](#snapshotrestoredfile) | Outputs the path a snapshot source's export is restored to (see snapshotRestore), for its note. |
+| [**snapshotKeyHint**](#snapshotkeyhint) | For a snapshot source's note. |
+| [**snapshotOpenCommand**](#snapshotopencommand) | For a snapshot source's note. |
 | [**compactTimeEpoch**](#compacttimeepoch) | For a snapshot source's Find hook. |
 | [**snapshotTransferHint**](#snapshottransferhint) | For a snapshot source's how-to text and note. |
 {: .list-table}
@@ -55,8 +57,9 @@ took, else the stored one.
 ### snapshotCollect()
 
 A snapshot source's Collect hook (see Snapshot sources): stores the export its Open took, if any (see Snapshot
-sources); then copies the stored export and signature into the backup, after checking the signature, and records
-the file and when it was exported.
+sources); then, after checking the stored export's signature, copies both into the backup, or, if that has other
+recipients, encrypts the export again for them all and signs it. Records the file, when it was exported, and whether
+it is shared.
 
 
 *args*
@@ -95,6 +98,16 @@ A snapshot source's Close hook (see Snapshot sources): nothing to do.
 
 Outputs the path a snapshot source's export is restored to (see snapshotRestore), for its note.
 
+### snapshotKeyHint()
+
+For a snapshot source's note: outputs which key opens the restored export, to follow 'Open it with': that of the
+backup, but for one that someone else made with valt 0.10 or earlier, which encrypted it only to their own key.
+
+### snapshotOpenCommand()
+
+For a snapshot source's note: outputs the command that opens the restored export, wherever it is run: with the valt
+that is running, even if that is not installed (see valtCommand), and with the key, unless it is the default one.
+
 ### compactTimeEpoch()
 
 For a snapshot source's Find hook: outputs the epoch seconds of a compact local time, YYYYMMDDHHMMSS, as some apps
@@ -130,7 +143,8 @@ your key, signed, in a store between backups, `~/valt-sources/PROJECT/NAME/`, wh
   copy older than snapshotMaxAge days (a setting, 90 if not set; see 'valt config'). Then, once your key's passphrase
   has been asked for, snapshotCollect encrypts a taken export to your key, signs it, checks that it decrypts to the
   export, deletes the exports found (see above) and all but the last 3 copies in the store, and adds the new copy to
-  the backup. The others are only kept in case the new one is not really newer (its name says when it was made, but
+  the backup: if that has other recipients, encrypted again to them all, so that whoever can open the backup can open
+  it. The others are only kept in case the new one is not really newer (its name says when it was made, but
   not in which time zone), or is no good: to go back to one, delete those after it, with their signatures.
 - The stored copy's name holds the time of its export, which is the time used: a file's own time is lost when the store
   is copied to another computer, say. Times are compared as written, since those in exports' names have no zone.

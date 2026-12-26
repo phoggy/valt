@@ -30,6 +30,8 @@ See [Design Notes](#design-notes) below for details.
 | [**armorKeyFile**](#armorkeyfile) | Outputs an ASCII-armored PEM-style encoding of a key file to stdout, in age's armor format. |
 | [**assertCompatibleRecipients**](#assertcompatiblerecipients) | Fail if the recipients mix post-quantum (age1pq1...) and classic age keys, which age refuses to encrypt to (the file would be open to quantum computers). |
 | [**valtReleaseTag**](#valtreleasetag) | Outputs the tag of the valt release current when this valt was built (e.g. v0.1.1), for recovery commands pinned to it (nix run github:phoggy/valt/TAG#recover ...). |
+| [**valtCommand**](#valtcommand) | Output the command that runs valt here, for instructions. |
+| [**valtDecryptCommand**](#valtdecryptcommand) | Output the command that decrypts a file, for instructions, as typed in a shell, wherever it is run. |
 | [**defaultValtKeyFile**](#defaultvaltkeyfile) | Output the path of the default valt private key file, used when no key is specified. |
 | [**isDefaultValtKey**](#isdefaultvaltkey) | Succeeds if keyFile is the default valt private key (see defaultValtKeyFile), by whatever path either is given. |
 | [**defaultValtKeyFileSource**](#defaultvaltkeyfilesource) | Output where the default valt private key file comes from (see defaultValtKeyFile). |
@@ -304,6 +306,34 @@ commit may not be published. Outputs nothing if the version is neither.
 | | |
 |---|---|
 | `[pkgFile]` *(file)* | The rayvn.pkg to read the version from (default: valt's own). |
+{: .args-table}
+
+### valtCommand()
+
+Output the command that runs valt here, for instructions: 'valt', or, when Nix is running it without it being
+installed (e.g. the recovery tool), the 'nix run' command that does so again.
+
+
+*args*
+
+| | |
+|---|---|
+| `[pkgFile]` *(file)* | valt's rayvn.pkg file, in which a Nix build puts what runs it (default: that of the running valt). |
+{: .args-table}
+
+### valtDecryptCommand()
+
+Output the command that decrypts a file, for instructions, as typed in a shell, wherever it is run: with the valt
+that is running, even if that is not installed (see valtCommand).
+
+
+*args*
+
+| | |
+|---|---|
+| `file` *(file)* | The encrypted file. |
+| `[keyFile]` *(string)* | The private key file, left out if it is the default one, or a placeholder such as KEY_FILE. |
+| `[signerFile]` *(file)* | The public key file of whoever made it, if not the key's owner. |
 {: .args-table}
 
 ### defaultValtKeyFile()

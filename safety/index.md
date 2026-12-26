@@ -40,10 +40,13 @@ this.
 | What | What valt does with it |
 |---|---|
 | Your key's passphrase | Asks for it, uses it to open your private key, and never stores it. |
-| Your private key | Stored only encrypted with your passphrase, on your computer and in the paper key you print. While valt signs, the signing key is decrypted into temporary storage in memory; if there is none, on disk, with a warning. |
+| Your private key | Stored only encrypted with your passphrase, on your computer and in the paper key you print. While valt signs, the signing key is decrypted only in memory. While it makes a new key, the signing key is in temporary storage in memory; if there is none, on disk, with a warning. |
 | Your vault, during a backup | Exported to temporary storage in memory, encrypted to your key, then removed. If no such storage is available, valt asks before using the disk. |
 | Backups and encrypted files | Written where you choose. valt uploads nothing: where copies go is up to you. |
 | Your name and contacts, for the paper key | Kept in a file on your computer, and printed on your paper key. |
+
+On a Mac, valt makes that storage in memory each time it needs it, which rarely fails. To have it always ready instead, if
+you installed valt with Homebrew, run `rayvn-tmp install` once: see [the README](https://github.com/phoggy/valt#optional-ram-backed-temp-storage).
 
 There is no valt account or server, and valt has no telemetry. (Homebrew, if you install with it, has its own analytics,
 which you can turn off.)

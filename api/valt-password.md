@@ -80,7 +80,7 @@ Interactively prompts for a password, storing the result in resultVarRef.
 | `resultVarRef` *(stringRef)* | Name of the variable to receive the entered password. |
 | `[strengthUseCase]` *(string)* | If provided, estimates password strength and breach status; either 'account' (online/offline attacks against a service whose password hashing you don't control) or 'file' (offline attacks against an Age-encrypted file or private key, at Age's default scrypt work factor). |
 | `[threatLevel]` *(string)* | Guessing power to judge the strength verdict against: 'casual', 'motivated', 'professional', or 'nation-state' (default: 'professional'). |
-| `[timeout]` *(int)* | Seconds to wait for input (default: the prompts' own, the rayvn promptTimeout setting, when input is hidden; else 30). |
+| `[timeout]` *(int)* | Seconds to wait for a key press (default: the rayvn promptTimeout setting, if set, else 300: a passphrase may have to be fetched, e.g. from a password manager). The setting is also used if it is longer than the timeout given. |
 {: .args-table}
 
 *env vars*
@@ -97,6 +97,7 @@ Interactively prompts for a password, storing the result in resultVarRef.
 |---|---|
 | `0` | password accepted (with a warning shown if known breaches could not be checked) |
 | `1` | password is unsafe: too weak, or found in a known breach |
+| `124,` | 130  when input is hidden: nothing was entered in time, or cancelled (ESC, or nothing entered) |
 {: .args-table}
 
 ### passwordStrength()

@@ -238,12 +238,14 @@ A key with its own key info file always uses it, for its paper key too.
 Verify a key pair, and optionally files encrypted or archived with it. You will be prompted for the
 passphrase that protects the private key, once.
 
-Usage: valt verify [FILE...] [-i IDENTITY]
+Usage: valt verify [FILE...] [--from FROM] [-i IDENTITY]
 
     FILE...                  Public keys (.pub) to check against the private key, and encrypted
                              files (e.g. .age) and secure archives (.valt) to verify.
     -i, --identity IDENTITY  The private key file (default: the default key; see 'valt
                              default-key').
+    --from FROM              If someone else made the encrypted files and archives, their public key
+                             file (.pub), to check their signatures with.
     -h, --help               Print this help message.
 
 The private key must decrypt with its passphrase. Each public key must match it: the keys it
@@ -327,11 +329,13 @@ Usage: valt encrypt FILE [-a] [--delete] [-f] [-i IDENTITY] [--no-self] [--no-si
 Decrypt an encrypted file, or verify and extract a secure archive (.valt). You will be prompted for
 the passphrase that protects the private key.
 
-Usage: valt decrypt FILE [--extract] [-f] [-i IDENTITY] [-o OUTPUT]
+Usage: valt decrypt FILE [--extract] [-f] [--from FROM] [-i IDENTITY] [-o OUTPUT]
 
     FILE                     The encrypted file (.age) or secure archive (.valt).
     -i, --identity IDENTITY  The private key file (default: the default key; see 'valt
                              default-key').
+    --from FROM              If someone else made it, their public key file (.pub), to check their
+                             signature with (default: it must be signed with your own key).
     -o, --output OUTPUT      For a file, the output file ('-' for standard output; default: FILE
                              without .age). For an archive, the existing directory to extract into
                              (default: the current directory).
@@ -343,9 +347,9 @@ Usage: valt decrypt FILE [--extract] [-f] [-i IDENTITY] [-o OUTPUT]
 
 If a signature file (FILE.minisig2, or FILE.minisig from a key made by valt 0.5 or earlier) is
 present, it is verified before decrypting and decryption stops if it does not match. A warning
-is shown if there is no signature, or if minisign is too old to check it. Archives always contain
-signatures, which are verified before extracting. An archive made by another program can say what it
-is and how to restore it: valt then offers to restore it with that
+is shown if there is no signature, or if minisign is too old to check it; with --from, it stops then
+too. Archives always contain signatures, which are verified before extracting. An archive made by
+another program can say what it is and how to restore it: valt then offers to restore it with that
 program (installed, or with Nix or Homebrew), rather than extracting its files.
 ```
 
@@ -358,9 +362,9 @@ encryption, so that the contents can still be verified if the outer signature is
 ### valt archive create
 
 ```
-Create a signed, encrypted secure archive (.valt) from files and directories, and its public
-companion (.valt.pub). Your own public key is always a recipient unless --no-self is given. You will
-be prompted for the passphrase that protects your private key.
+Create a signed, encrypted secure archive (.valt) from files and directories. Its public companion
+(.valt.pub) is created with it. Your own public key is always a recipient unless --no-self is given.
+You will be prompted for the passphrase that protects your private key.
 
 Usage: valt archive create [INPUT...] [-f] [-i IDENTITY] [-n NAME] [--no-mac-metadata] [--no-self]
                            [-o OUTPUT-DIR] [-r RECIPIENT]... [-R RECIPIENT-FILE]... [-u USER-TEXT]
@@ -405,11 +409,13 @@ archive replaced by one signed with another key would not match it.
 Verify both signatures of a secure archive (.valt) without extracting it. The inner signature is
 checked after decrypting, so you will be prompted for the passphrase that protects your private key.
 
-Usage: valt archive verify ARCHIVE [-i IDENTITY]
+Usage: valt archive verify ARCHIVE [--from FROM] [-i IDENTITY]
 
     ARCHIVE                  The secure archive (.valt).
     -i, --identity IDENTITY  Your private key file (default: the default key; see 'valt
                              default-key').
+    --from FROM              If someone else made it, their public key file (.pub), to check their
+                             signatures with.
     -h, --help               Print this help message.
 ```
 
@@ -418,11 +424,13 @@ Usage: valt archive verify ARCHIVE [-i IDENTITY]
 ```
 Verify and extract a secure archive (.valt). Same as 'valt decrypt ARCHIVE'.
 
-Usage: valt archive extract ARCHIVE [--extract] [-f] [-i IDENTITY] [-o OUTPUT-DIR]
+Usage: valt archive extract ARCHIVE [--extract] [-f] [--from FROM] [-i IDENTITY] [-o OUTPUT-DIR]
 
     ARCHIVE                      The secure archive (.valt).
     -i, --identity IDENTITY      Your private key file (default: the default key; see 'valt
                                  default-key').
+    --from FROM                  If someone else made it, their public key file (.pub), to check
+                                 their signatures with.
     -o, --output-dir OUTPUT-DIR  The existing directory to extract into (default: the current
                                  directory).
     -f, --force                  Overwrite files that already exist in the directory.
@@ -496,13 +504,15 @@ Environment Variables
 ```
 Restore a backup made with 'valt backup': every source in it, or those named.
 
-Usage: valt restore ARCHIVE [SOURCE...] [-i IDENTITY] [-o OUTPUT-DIR]
+Usage: valt restore ARCHIVE [SOURCE...] [--from FROM] [-i IDENTITY] [-o OUTPUT-DIR]
 
     ARCHIVE                      The backup (.valt).
     SOURCE...                    The sources to restore, PROJECT/NAME or just NAME (default: all of
                                  them).
     -i, --identity IDENTITY      Your private key file (default: the default key; see 'valt
                                  default-key').
+    --from FROM                  If someone else made it, their public key file (.pub), to check
+                                 their signature with.
     -o, --output-dir OUTPUT-DIR  The existing directory to put restored files in, one directory per
                                  source (default: ARCHIVE-restored next to the backup, or
                                  ARCHIVE-restored-2 and so on if that exists).

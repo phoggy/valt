@@ -72,13 +72,14 @@ and the inner payload signature (requires decryption with the private key), and 
 
 *usage*
 
-`verifySecureArchive ARCHIVE -i PATH [--manifest-handler FN]`
+`verifySecureArchive ARCHIVE -i PATH [--from PATH] [--manifest-handler FN]`
 {: .usage-signature}
 
 | | |
 |---|---|
 | `ARCHIVE` | Path to the .valt archive file. |
-| `-i, --identity PATH` | The valt private key file used to decrypt and verify signatures. |
+| `-i, --identity PATH` | The valt private key file used to decrypt, and to verify signatures. |
+| `--from PATH` | The public key file (.pub) of whoever made the archive, if not you, to verify signatures with. |
 | `--manifest-handler FN` | A function to call with the path of the archive's verified manifest, if it has one. |
 {: .usage-table}
 
@@ -91,13 +92,14 @@ they were archived with; directories that already exist keep theirs. If anything
 
 *usage*
 
-`extractSecureArchive -i PATH [-o DIR] [-f] [--manifest-handler FN] ARCHIVE`
+`extractSecureArchive -i PATH [--from PATH] [-o DIR] [-f] [--manifest-handler FN] ARCHIVE`
 {: .usage-signature}
 
 | | |
 |---|---|
 | `ARCHIVE` *(file)* | The secure archive file to extract. |
-| `-i, --identity PATH` *(file)* | The valt key file used to decrypt and verify signatures. |
+| `-i, --identity PATH` *(file)* | The valt key file used to decrypt, and to verify signatures. |
+| `--from PATH` *(file)* | The public key file (.pub) of whoever made the archive, if not you, to verify signatures with. |
 | `-o, --output-dir DIR` *(dir)* | Directory to extract contents into (default: ${PWD}). |
 | `-f, --force` | Replace files that already exist in the output directory. |
 | `--manifest-handler FN` | A function to call with the path of the archive's verified manifest, if it has one (see Manifests below), before extracting: extracting goes ahead only if it succeeds. |
@@ -154,6 +156,7 @@ restoring program's status.
 | `pathway` *(string)* | 'installed', 'nix' or 'brew' (for a formula from a third-party tap, taps and trusts the tap first). |
 | `archiveFile` *(file)* | The archive to restore. |
 | `keyFile` *(file)* | The private key file to restore it with. |
+| `[signerFile]` *(file)* | The public key file of whoever made the archive, if given, to pass on to valt (`--from`). |
 {: .args-table}
 
 ### showArchiveRestoreCommands()
@@ -171,6 +174,7 @@ the Homebrew commands tap and trust it first.
 | `archive` *(string)* | The archive's path or name, as shown in the commands. |
 | `keyFile` *(string)* | The private key file's path, or a placeholder such as '<private-key-file>'. |
 | `[indent]` *(int)* | Spaces to indent by (default: 0). |
+| `[signerFile]` *(string)* | The public key file of whoever made the archive, if given, to pass on to valt (`--from`). |
 {: .args-table}
 
 ### showIncludedFiles()
@@ -186,6 +190,8 @@ open it. Shows nothing if the directory has no included files.
 |---|---|
 | `dir` *(dir)* | The directory holding the included files, e.g. an extracted archive's included/. |
 | `[intro]` *(string)* | Text to show after the header, e.g. where the files are. |
+| `[keyFile]` *(file)* | The private key file that opened the archive, for the commands that open them. |
+| `[signerFile]` *(file)* | The public key file of whoever made the archive, if someone else. |
 {: .args-table}
 
 ## Secure Archives
