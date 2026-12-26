@@ -59,11 +59,12 @@ signFile() {
 #
 # · USAGE
 #
-#   verifyFileSignature keyFile targetFile [signatureFile]
+#   verifyFileSignature keyFile targetFile [signatureFile] [shownFile]
 #
 #   keyFile        (string)  Path to a valt .pub or .key file.
 #   targetFile     (string)  Path to the file to verify.
 #   signatureFile  (string)  Optional path to the signature file (default: the one findSignatureFile finds).
+#   shownFile      (string)  Optional path to show in messages, if targetFile is a copy (default: targetFile).
 
 verifyFileSignature() {
     assertFile "$1"
@@ -71,6 +72,7 @@ verifyFileSignature() {
     local keyFile="$1"
     local targetFile="$2"
     local signatureFile="${3:-}"
+    local shownFile="${4:-${targetFile}}"
     if [[ -z ${signatureFile} ]]; then
         signatureFile="${ findSignatureFile "${targetFile}"; }" || fail "no signature file for" path "${targetFile}"
     fi
@@ -89,7 +91,7 @@ verifyFileSignature() {
     # Verify signature (minisign -q says nothing if it is wrong)
 
     minisign -V -p "${signingPublicKeyFile}" -x "${signatureFile}" -m "${targetFile}" -q ||
-        fail "the signature does not verify for" path "${targetFile}" glue error \
+        fail "the signature does not verify for" path "${shownFile}" glue error \
              ": the file, or its signature, has changed since it was signed."
 
     # Remove the extracted signing key file

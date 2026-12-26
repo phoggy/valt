@@ -2112,10 +2112,11 @@ verifyCmd() {
         show "Public key" path "${file}" "matches the private key. ${successCheckMark}"
     done
 
-    local signatureVerified
+    local signatureVerified checkedFile
     for file in "${encryptedFiles[@]}"; do
-        verifySignatureIfPresent "${file}" "${keyFile}" signatureVerified
-        decrypt -i "${keyFile}" -o /dev/null "${file}" || fail
+        verifySignatureIfPresent "${file}" "${keyFile}" signatureVerified checkedFile
+        decrypt -i "${keyFile}" -o /dev/null "${checkedFile}" || fail
+        removeCheckedCopy "${checkedFile}" "${file}"
         if (( signatureVerified )); then
             show "Encrypted file" path "${file}" "decrypts with the private key, and its signature verifies:" \
                  "made with ${ signerDescription "${keyFile}"; }. ${successCheckMark}"
@@ -2534,17 +2535,18 @@ decryptFile() {
 
     local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
     findSignatureFile "${file}" > /dev/null && _prepareKey "${keyFile}"
-    local signatureVerified
-    verifySignatureIfPresent "${file}" "${keyFile}" signatureVerified
+    local signatureVerified checkedFile
+    verifySignatureIfPresent "${file}" "${keyFile}" signatureVerified checkedFile
 
     if [[ ${output} == '-' ]]; then
         (( signatureVerified )) && showSignatureVerified "${keyFile}" >&2
-        decrypt -i "${keyFile}" "${file}" || fail
+        decrypt -i "${keyFile}" "${checkedFile}" || fail
     else
         (( signatureVerified )) && showSignatureVerified "${keyFile}"
-        decrypt -i "${keyFile}" -o "${output}" "${file}" || fail
+        decrypt -i "${keyFile}" -o "${output}" "${checkedFile}" || fail
         show "Decrypted" path "${file}" "to" path "${output}"
     fi
+    removeCheckedCopy "${checkedFile}" "${file}"
 }
 
 # Checks the --from option, if given, and sets _signerArgs to the args that pass it on to the library functions.
@@ -2573,12 +2575,15 @@ showSignatureVerified() {
 }
 
 # Verifies a single file's detached signature, failing on mismatch, and warning if it cannot be checked, or failing if
-# --from was given. Sets the named var to 1 if it was verified, else 0. Args: file keyFile verifiedRef
+# --from was given. Sets the first named var to 1 if it was verified, else 0, and the second to the file to decrypt: if
+# verified, a private copy, if there is space, which is what was checked, so that it cannot be replaced by another file in
+# between. Remove that with removeCheckedCopy. Args: file keyFile verifiedRef checkedFileRef
 
 verifySignatureIfPresent() {
     local file="$1" signerFile="${_opts['from']:-$2}"
-    local -n verifiedRef_=$3
+    local -n verifiedRef_=$3 checkedFileRef_=$4
     verifiedRef_=0
+    checkedFileRef_="${file}"
     local signatureFile; signatureFile="${ findSignatureFile "${file}"; }"
     local path; path="${ tildePath "${file}"; }"
     if [[ -z ${signatureFile} ]]; then
@@ -2590,12 +2595,23 @@ verifySignatureIfPresent() {
              "it is post-quantum (SLH-DSA), which needs minisign 2.0 or later, and this is minisign ${ minisignVersion; }."
     else
         assertSignedWithKey "${signerFile}" "${signatureFile}" "${file}" ${_opts['from']:+1}
-        ( verifyFileSignature "${signerFile}" "${file}" "${signatureFile}" ) || # which says why
+        [[ -r ${file} ]] || fail "no permission to read" path "${path}"
+        _newPrivateCopy checkedFileRef_ "${file}" ||
+            warn "There is not enough temporary space for a private copy of" path "${path}" glue warning \
+                ", so it is checked, then opened again to decrypt it:" nl \
+                "make sure that no one else can change it in between."
+        ( verifyFileSignature "${signerFile}" "${checkedFileRef_}" "${signatureFile}" "${file}" ) || # which says why
             fail "Signature verification failed for" path "${path}" glue error "."
         verifiedRef_=1
     fi
     (( verifiedRef_ )) || [[ -z ${_opts['from']} ]] ||
         fail "could not check that" path "${path}" error "was signed with" path "${signerFile}" glue error "."
+}
+
+# Removes the copy that verifySignatureIfPresent made, if it did. Args: checkedFile file
+
+removeCheckedCopy() {
+    [[ $1 == "$2" ]] || _removeTree "${1%/*}"
 }
 
 # Verifies and extracts a secure archive into destDir, replacing existing files only if force is 1.

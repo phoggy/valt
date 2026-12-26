@@ -16,6 +16,7 @@ main() {
     testVerifyFileForAnotherKey
     testVerifyFileWithBadSignature
     testVerifyChangedFile
+    testVerifyDecryptsWhatItChecked
     testVerifyUncheckedSignature
     testVerifyUncheckedArchive
     testVerifyChangedArchive
@@ -174,6 +175,25 @@ testVerifyChangedFile() {
     output="${ stripAnsi "${output}"; }"
     assertContains "has changed since it was signed" "${output}"
     assertContains "Signature verification failed" "${output}"
+}
+
+# If the file is replaced once its signature is checked, e.g. by one that cannot be decrypted, that must not matter
+
+testVerifyDecryptsWhatItChecked() {
+    local file; newEncryptedFile file "${pubFile}" signed.age
+    signFile "${keyFile}" "${file}"
+    local shimDir; shimDir="${ makeTempDir; }"
+    cat > "${shimDir}/minisign" << EOF
+#!/usr/bin/env bash
+"${ command -v minisign; }" "\$@"; status=\$?
+[[ " \$* " == *" -V "*signed.age* ]] && echo replaced > "${file}"
+exit \${status}
+EOF
+    chmod +x "${shimDir}/minisign"
+    local output; output="${ PATH="${shimDir}:${PATH}" valt verify -i "${keyFile}" "${file}" 2>&1; }"
+    assertEqual 0 $? "it must succeed: ${output}"
+    assertEqual 'replaced' "${ cat "${file}"; }" "it must have been replaced, or this tests nothing"
+    assertContains "its signature verifies" "${ stripAnsi "${output}" | tr '\n' ' '; }"
 }
 
 # minisign 0.12 cannot check a post-quantum signature, here one that is wrong, so valt must not say that it verifies

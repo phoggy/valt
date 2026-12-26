@@ -11,6 +11,8 @@ main() {
     testDecryptToStandardOutput
     testDecryptRequiresOutputForOtherNames
     testDecryptVerifiesSignature
+    testDecryptsWhatWasVerified
+    testDecryptsWithoutSpaceForCopy
     testDecryptFailsOnForeignSignature
     testDecryptFromSomeoneElse
     testDecryptFromRefusesOtherSigners
@@ -142,6 +144,55 @@ testDecryptVerifiesSignature() {
     local output; output="${ valt decrypt -i "${keyFile}" "${file}" 2>&1; }"
     assertEqual 0 $? "decrypt must succeed with a valid signature: ${output}"
     [[ ${output} != *"No signature found"* ]] || fail "signed file must not warn about a missing signature"
+    assertEqual 'secret content' "${ cat "${file%.age}"; }"
+}
+
+# If the file is replaced once its signature is checked, what is decrypted must still be what was checked
+
+testDecryptsWhatWasVerified() {
+    local file; newEncryptedFile file
+    signFile "${keyFile}" "${file}"
+    local dir="${file%/*}" tmp; tmp="${ makeTempDir; }"
+    echo 'replacement' > "${dir}/other.txt"
+    encrypt "${dir}/other.txt" -R "${pubFile}" -o "${dir}/other.age" || fail
+    local shimDir; shimDir="${ makeTempDir; }"
+    cat > "${shimDir}/minisign" << EOF
+#!/usr/bin/env bash
+"${ command -v minisign; }" "\$@"; status=\$?
+[[ " \$* " == *" -V "* ]] && { cp "${dir}/other.age" "${file}"; touch "${dir}/swapped"; }
+exit \${status}
+EOF
+    chmod +x "${shimDir}/minisign"
+    local output; output="${ TMPDIR="${tmp}" PATH="${shimDir}:${PATH}" valt decrypt -i "${keyFile}" "${file}" 2>&1; }"
+    assertEqual 0 $? "decrypt must succeed: ${output}"
+    assertFile "${dir}/swapped" # or this tests nothing
+    assertEqual 'secret content' "${ cat "${file%.age}"; }"
+    assertEqual '' "${ find "${tmp}" -name '.valt-*'; }" "no copy may be left"
+
+    # A changed file is refused with its own name, not that of the copy
+
+    output="${ TMPDIR="${tmp}" valt decrypt -f -i "${keyFile}" "${file}" 2>&1; }" && fail "a changed file must be refused"
+    assertContains "does not verify for" "${output}"
+    [[ ${output} != *".valt-"* ]] || fail "the copy must not be shown: ${output}"
+    assertEqual '' "${ find "${tmp}" -name '.valt-*'; }" "no copy may be left after a failure"
+}
+
+# Without temporary space for a copy, a signed file must still be decrypted, with a warning
+
+testDecryptsWithoutSpaceForCopy() {
+    local file; newEncryptedFile file
+    signFile "${keyFile}" "${file}"
+    local shimDir tmp; shimDir="${ makeTempDir; }"; tmp="${ makeTempDir; }"
+    cat > "${shimDir}/mktemp" << EOF
+#!/usr/bin/env bash
+[[ "\$*" == *"/var/tmp/.valt-"* || "\$*" == *"${tmp}/.valt-"* ]] && exit 1
+exec "${ command -v mktemp; }" "\$@"
+EOF
+    chmod +x "${shimDir}/mktemp"
+    local output; output="${ TMPDIR="${tmp}" PATH="${shimDir}:${PATH}" valt decrypt -i "${keyFile}" "${file}" 2>&1; }"
+    assertEqual 0 $? "decrypt must succeed: ${output}"
+    assertContains "not enough temporary space" "${output}"
+    [[ ${output} != *"could not write in"* ]] || fail "it must say only that: ${output}"
     assertEqual 'secret content' "${ cat "${file%.age}"; }"
 }
 

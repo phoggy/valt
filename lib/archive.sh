@@ -272,7 +272,10 @@ newSecureArchive() {
         (
             trap '' INT TERM HUP
             local previous="${outputDir}/previous"
-            if [[ -e ${archiveFile} || -L ${archiveFile} ]]; then mv -f "${archiveFile}" "${previous}" || exit 1; fi
+            if [[ -e ${archiveFile} || -L ${archiveFile} ]]; then
+                _recordReplacing "${previous}"
+                mv -f "${archiveFile}" "${previous}" || exit 1
+            fi
             mv -f "${outputDir}/${archiveName}" "${archiveFile}" &&
                 { (( ! createPublic )) || mv -f "${outputDir}/${archivePubName}" "${archivePubFile}"; } && exit 0
             rm -f "${archiveFile}"

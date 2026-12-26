@@ -12,6 +12,15 @@ main() {
     testFailedDecryptKeepsExisting
     testFailedEncryptLeavesNothing
     testInterruptedWriteLeavesNothing
+    testKilledWriteIsRemovedLater
+    testKilledWriteIsRemovedWhenItCanBe
+    testKilledReplacementIsKept
+    testKilledWhileKeepingCopy
+    testUnreadableRecordIsKept
+    testKilledArchiveReplacementIsKept
+    testKilledExtractIsRemoved
+    testRecordsOfOthersAreKept
+    testLoadsWithoutConfigDir
     testWriteFileKeepsPermissions
     testWriteFileKeepsLinks
     testWriteFileToDevice
@@ -174,6 +183,179 @@ EOF
             fi
         done
     done
+}
+
+# Runs a script that uses valt/decrypt in its own bash, and must end by killing itself. Args: script args...
+
+runKilled() {
+    local script="source rayvn.up 'valt/decrypt' 'valt/archive'; $1"; shift
+    env HOME="${killedHome}" rayvnTest_ModifiableFunctions=1 bash -c "${script}; exit 0" bash "$@" &> /dev/null
+    assertEqual 137 $? "it must have been killed"
+}
+
+# Runs the next command that uses valt/decrypt: loading it is enough. Outputs what it says.
+
+runNext() {
+    env HOME="${killedHome}" bash -c "source rayvn.up 'valt/decrypt'; echo loaded" 2>&1
+}
+
+# Writes half a file with _writeFile, then is killed. Args: dir
+
+runKilledWrite() {
+    runKilled 'half() { echo secret; kill -KILL $$; sleep 1; }; _writeFile "$1/file" half' "$1"
+    assertContains '.valt-' "${ ls -A "$1"; }" "it must have been left hidden, or this tests nothing"
+}
+
+# What was decrypted when killed cannot be removed then, so the next command must
+
+testKilledWriteIsRemovedLater() {
+    local dir; dir="${ makeTempDir; }"
+    declare -g killedHome; killedHome="${ makeTempDir; }"
+    runKilledWrite "${dir}"
+    assertEqual 'loaded' "${ runNext; }" "it must be removed silently"
+    assertEqual '' "${ ls -A "${dir}"; }" "the next command must remove it"
+    assertEqual '' "${ find "${killedHome}" -path '*unfinished*'; }" "nothing may stay noted"
+}
+
+# What is on a disk that is not there, or is read only, is removed once it can be
+
+testKilledWriteIsRemovedWhenItCanBe() {
+    local parent; parent="${ makeTempDir; }"
+    local dir="${parent}/disk"
+    declare -g killedHome; killedHome="${ makeTempDir; }"
+    mkdir "${dir}" || fail
+    runKilledWrite "${dir}"
+    mv "${dir}" "${parent}/away" || fail
+    assertEqual 'loaded' "${ runNext; }"
+    mkdir "${dir}" || fail # where it is mounted can be there without it
+    assertEqual 'loaded' "${ runNext; }"
+    rmdir "${dir}" && mv "${parent}/away" "${dir}" || fail
+    if (( EUID )); then # nothing is read only to root
+        chmod 500 "${dir}"
+        assertEqual 'loaded' "${ runNext; }" "it must say nothing if it cannot be removed yet"
+        chmod 700 "${dir}"
+    fi
+    assertContains '.valt-' "${ ls -A "${dir}"; }"
+    assertEqual 'loaded' "${ runNext; }"
+    assertEqual '' "${ ls -A "${dir}"; }" "it must be removed once it can be"
+}
+
+# If killed while replacing a file, what the file had may be only in the hidden directory
+
+testKilledReplacementIsKept() {
+    local dir output previous; dir="${ makeTempDir; }"
+    declare -g killedHome; killedHome="${ makeTempDir; }"
+    echo 'before' > "${dir}/file"
+    # The second cat is the one that writes to the file
+    runKilled 'n=0; cat() { (( ++n == 2 )) && kill -KILL $$ ${BASHPID}; command cat "$@"; }; _writeFile "$1/file" echo after' \
+        "${dir}"
+    previous="${ find "${dir}" -name 'output.previous'; }"
+    assertEqual 'before' "${ cat "${previous}"; }" "it must have been killed while replacing it, or this tests nothing"
+    output="${ runNext; }"
+    assertContains "stopped while it was replacing a file" "${output}"
+    assertEqual 'before' "${ cat "${previous}"; }" "what the file had must be kept"
+    assertEqual 'loaded' "${ runNext; }" "it must be said only once"
+}
+
+# If killed while it copies what a file has, before replacing it, the subshell that does so goes on: if the next command
+# removes the hidden directory meanwhile, it must stop without touching the file
+
+testKilledWhileKeepingCopy() {
+    local dir; dir="${ makeTempDir; }"
+    declare -g killedHome; killedHome="${ makeTempDir; }"
+    echo 'before' > "${dir}/file"
+    # The first cat is the one that copies the file
+    runKilled 'n=0; dir="$1"
+        cat() {
+            (( ++n == 1 )) || { command cat "$@"; return; }
+            kill -KILL $$
+            while [[ ! -e ${dir}/go ]]; do sleep 0.1; done
+            command cat "$@"
+        }
+        fail() { echo "$*" > "${dir}/stopped"; exit 1; }
+        _writeFile "$1/file" echo after' "${dir}"
+    assertContains '.valt-' "${ ls -A "${dir}"; }" "it must have been left hidden, or this tests nothing"
+    assertEqual 'loaded' "${ runNext; }"
+    touch "${dir}/go"
+    local i
+    for (( i = 0; i < 100; i++ )); do [[ -s ${dir}/stopped ]] && break; sleep 0.1; done
+    assertContains "could not keep a copy" "${ cat "${dir}/stopped"; }"
+    assertEqual 'before' "${ cat "${dir}/file"; }" "the file must not be touched"
+}
+
+# A record that cannot be read, e.g. one made as root, must not be taken for an empty one
+
+testUnreadableRecordIsKept() {
+    (( EUID )) || return 0 # root can read it anyway
+    local dir record; dir="${ makeTempDir; }"
+    declare -g killedHome; killedHome="${ makeTempDir; }"
+    runKilledWrite "${dir}"
+    record="${ find "${killedHome}" -path '*/unfinished/*'; }"
+    chmod 000 "${record}" || fail
+    assertEqual 'loaded' "${ runNext; }" "it must be left silently"
+    chmod 600 "${record}" || fail "it must be kept"
+    assertEqual 'loaded' "${ runNext; }"
+    assertEqual '' "${ ls -A "${dir}"; }"
+}
+
+# As testKilledReplacementIsKept, for an archive, which is moved rather than copied
+
+testKilledArchiveReplacementIsKept() {
+    local dir output previous; dir="${ makeTempDir; }"
+    declare -g killedHome; killedHome="${ makeTempDir; }"
+    echo 'content' > "${dir}/input"
+    # Killed once the existing archive has been moved. Its name has the time in it, so make it when the new one's is known.
+    runKilled 'mv() { command mv "$@" || return 1; [[ ${!#} != */previous ]] || kill -KILL $$ ${BASHPID}; }
+        export rayvnTest_ValtKeyPassphrase="$4"
+        outDir="$1"
+        _publicReadMe() { echo readme > "$1"; echo before > "${outDir}/$2"; }
+        newSecureArchive -C "$1" input -i "$2" -R "$3" -n test -o "$1"' \
+        "${dir}" "${keyFile}" "${pubFile}" "${rayvnTest_ValtKeyPassphrase}"
+    previous="${ find "${dir}" -path '*/.valt-*/previous'; }"
+    assertEqual 'before' "${ cat "${previous}"; }" "it must have been killed while replacing it, or this tests nothing"
+    output="${ runNext; }"
+    assertContains "stopped while it was replacing a file" "${output}"
+    assertEqual 'before' "${ cat "${previous}"; }" "the archive that was there must be kept"
+}
+
+# Files being extracted can have any names, and must not be taken for ones being replaced
+
+testKilledExtractIsRemoved() {
+    local dir; dir="${ makeTempDir; }"
+    declare -g killedHome; killedHome="${ makeTempDir; }"
+    runKilled '_newOutputDir new "$1/"; echo a > "${new}/notes"; echo b > "${new}/notes.previous"; kill -KILL $$' "${dir}"
+    assertContains '.valt-' "${ ls -A "${dir}"; }"
+    assertEqual 'loaded' "${ runNext; }"
+    assertEqual '' "${ ls -A "${dir}"; }"
+}
+
+# The hidden directories of commands that may be running must be left: here, or in another container or computer
+
+testRecordsOfOthersAreKept() {
+    local dir table; dir="${ makeTempDir; }"
+    declare -g killedHome; killedHome="${ makeTempDir; }"
+    local records="${killedHome}/.config/valt/unfinished"
+    table="${ _processTableId; }"
+    assertNotEqual 'unknown' "${table}"
+    mkdir -p "${dir}/.valt-running" "${dir}/.valt-elsewhere" "${dir}/.valt-old" "${dir}/other" "${records}" || fail
+    printf '%s\0' "${dir}/.valt-running" > "${records}/${table}-$$-1"
+    printf '%s\0' "${dir}/.valt-elsewhere" > "${records}/another-99999999-1"
+    printf '%s\0' "${dir}/.valt-old" "${dir}/other" > "${records}/another-99999999-2"
+    touch -t 202601010000 "${records}/another-99999999-2"
+    assertEqual 'loaded' "${ runNext; }"
+    assertEqual '.valt-elsewhere .valt-running other ' "${ ls -A "${dir}" | env LC_ALL=C sort | tr '\n' ' '; }"
+}
+
+# Loading the library must not need a config directory that can be made
+
+testLoadsWithoutConfigDir() {
+    (( EUID )) || return 0 # root can make it anyway
+    declare -g killedHome; killedHome="${ makeTempDir; }"
+    mkdir -p "${killedHome}/.config/rayvn" || fail
+    chmod 500 "${killedHome}/.config"
+    local output; output="${ runNext; }"
+    chmod 700 "${killedHome}/.config"
+    assertEqual 'loaded' "${output}"
 }
 
 # Fails unless a file has the permissions. Args: mode file [message]

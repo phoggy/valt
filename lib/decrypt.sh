@@ -72,7 +72,9 @@ PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/encrypt' PRIVA
 _init_valt_decrypt() {
     require 'valt/password' 'rayvn/terminal'
     declare -gr _outputDirsList='valt-output-dirs' # in the session temp dir, see _newOutputDir
+    declare -gr _outputDirsRecordId="$$-${EPOCHREALTIME//[^0-9]/}" # see _outputDirsRecord
     addExitHandler _removeOutputDirs
+    _removeAbandonedOutputDirs
     declare -gr _weakPassphraseMessage="Passphrase rejected as unsafe to protect a private key. Generate a strong one with 'valt passphrase', or see 'valt keys --help'."
 }
 
@@ -101,8 +103,8 @@ _writeFile() {
 }
 
 # Makes a hidden directory next to an output file, to make it in before putting it in place, setting the named var to its
-# path. The caller must remove it, but if interrupted it is removed at exit, even if made in a subshell. Returns 1, after
-# a message, if it cannot be made. Args: dirRef output
+# path. The caller must remove it, but if interrupted it is removed at exit, even if made in a subshell, or if killed, by
+# the next command. Returns 1, after a message, if it cannot be made. Args: dirRef output
 
 _newOutputDir() {
     local -n dirRef_=$1
@@ -112,6 +114,55 @@ _newOutputDir() {
     dirRef_="${ mktemp -d "${parent_}.valt-XXXXXXXX" 2> /dev/null; }" ||
         { error "could not write in" path "${parent_}"; return 1; }
     printf '%s\0' "${dirRef_}" >> "${ tempDirPath "${_outputDirsList}"; }"
+    _recordOutputDir "${dirRef_}"
+}
+
+# Notes a hidden directory in a file for this process that outlives it, so that if it is killed a later command can remove
+# the directory (see _removeAbandonedOutputDirs). Does nothing if that cannot be written. Args: dir
+
+_recordOutputDir() {
+    (
+        record="${ _outputDirsRecord; }" && mkdir -p -m 700 "${record%/*}" && printf '%s\0' "$1" >> "${record}"
+    ) 2> /dev/null || true
+}
+
+# Notes that a file is about to be replaced, and that what it had is in a hidden directory, which must then not be removed
+# if this process is killed, as that may be the only copy. Args: previous
+
+_recordReplacing() {
+    (
+        record="${ _outputDirsRecord; }" && [[ -f ${record} ]] || exit 0
+        printf '=%s\0' "$1" >> "${record}" || rm -f "${record}" # so that nothing is removed
+    ) 2> /dev/null || true
+}
+
+# Outputs the path of this process's file of hidden directories. Its name says which processes its id is one of.
+
+_outputDirsRecord() {
+    local records; records="${ _outputDirsRecordsDir; }" || return 1
+    echo "${records}/${ _processTableId; }-${_outputDirsRecordId}"
+}
+
+# Outputs the path of the directory of those files, or returns 1 if there can be none. In a subshell since configDirPath
+# exits if it cannot make the config directory.
+
+_outputDirsRecordsDir() {
+    ( configDirPath -p valt 'unfinished' ) 2> /dev/null
+}
+
+# Outputs an id for the processes that can be seen from here, which differs between computers, containers, and restarts
+# of either; or 'unknown'.
+
+_processTableId() {
+    local boot='' space=''
+    if (( onMacOS )); then
+        boot="${ /usr/sbin/sysctl -n kern.bootsessionuuid 2> /dev/null; }"
+    elif { read -r boot < /proc/sys/kernel/random/boot_id; } 2> /dev/null; then
+        space="${ readlink /proc/self/ns/pid 2> /dev/null; }" || boot=''
+    fi
+    [[ -n ${boot} ]] || { echo 'unknown'; return 0; }
+    boot+="${space}"
+    echo "${boot//[^0-9A-Za-z]/}"
 }
 
 # Returns 1, after a message, if files cannot be made in a directory, e.g. because it is on a disk that is read only.
@@ -130,17 +181,24 @@ _canWriteIn() {
 
 _placeOutputs() {
     (
-        local made="$1" output="$2" i status=0; shift 2
+        local made="$1" output="$2" i status=0 replacing=0; shift 2
         [[ -e ${output} && ! -w ${output} ]] && fail "no permission to write" path "${output}"
         for (( i = 2; i <= $#; i += 2 )); do
             [[ -d ${!i} ]] && fail "is a directory:" path "${!i}"
         done
         if [[ -e ${output} ]]; then
-            cat "${output}" > "${made}.previous" || fail "could not keep a copy of" path "${output}" error \
-                "to put back if it cannot be replaced; is there enough space?"
+            # If the main process is killed, this can go on while the next command removes the directory: say first that it
+            # has a copy, name that only once complete, and do not touch the output unless all is still there
+            replacing=1
+            _recordReplacing "${made}.previous"
+            cat "${output}" > "${made}.saving" && mv -f -- "${made}.saving" "${made}.previous" ||
+                fail "could not keep a copy of" path "${output}" error \
+                    "to put back if it cannot be replaced; is there enough space?"
         fi
 
         trap '' INT TERM HUP
+        [[ -f ${made} ]] && { (( ! replacing )) || [[ -f ${made}.previous ]]; } ||
+            fail "what was to be written is gone, so nothing was changed:" path "${output}"
         if [[ -e ${output} || -L ${output} ]]; then
             cat "${made}" > "${output}" || status=1
         else
@@ -158,6 +216,8 @@ _placeOutputs() {
                 mv -f -- "${made}.previous" "${kept}"
                 fail "could not write" path "${output}" glue error ", nor put back what it had, which is now in" path "${kept}"
             fi
+        elif (( replacing )); then
+            : # never remove what was there
         elif [[ -L ${output} && -e ${output} ]]; then
             rm -f -- "${ realpath "${output}"; }" # only the link was there
         elif [[ ! -L ${output} ]]; then
@@ -168,11 +228,110 @@ _placeOutputs() {
 }
 
 _removeOutputDirs() {
-    local list dir; list="${ tempDirPath "${_outputDirsList}"; }"
+    local list dir record left=0; list="${ tempDirPath "${_outputDirsList}"; }"
     [[ -f ${list} ]] || return 0
     while IFS= read -r -d '' dir; do
         [[ -d ${dir} ]] && _removeTree "${dir}"
+        [[ -d ${dir} ]] && left=1
     done < "${list}"
+    (( left )) && return 0 # keep its record, for a later command to try again
+    record="${ _outputDirsRecord; }" || return 0
+    rm -f "${record}" 2> /dev/null
+    rmdir "${record%/*}" 2> /dev/null || true # unless another command is using it
+}
+
+# Removes the hidden output directories of commands that were killed, or stopped by a power failure: they can hold
+# decrypted files. Those of commands that may be running, here or elsewhere with this home directory, are left.
+
+_removeAbandonedOutputDirs() {
+    local records record name table
+    records="${ _outputDirsRecordsDir; }" && [[ -d ${records} ]] || return 0
+    table="${ _processTableId; }"
+    for record in "${records}"/*; do
+        name="${record##*/}"
+        [[ -f ${record} && -O ${record} && -r ${record} && ${name} =~ ^([0-9A-Za-z]+)-([0-9]+)-[0-9]+$ ]] || continue
+        if [[ ${BASH_REMATCH[1]} == "${table}" && ${table} != 'unknown' ]]; then
+            _isProcessGone "${BASH_REMATCH[2]}" || continue
+        else
+            # From before a restart, or from another computer or container, whose processes cannot be seen from here
+            [[ -n ${ find "${record}" -mmin +1440 2> /dev/null; } ]] || continue
+        fi
+        _removeRecordedOutputDirs "${record}"
+    done
+    rmdir "${records}" 2> /dev/null || true
+}
+
+# Removes the hidden output directories noted in a file, then the file. A directory that has what a file held before it
+# was being replaced is left, saying so. One that is not there, since its disk may not be, or that cannot be removed, stays
+# noted, for up to a year. Args: record
+
+_removeRecordedOutputDirs() {
+    local record="$1" entry dir previous
+    local -a dirs=() remaining=()
+    local -A previousIn=()
+    [[ -r ${record} ]] || return 0 # e.g. another command has just removed it
+    while IFS= read -r -d '' entry; do
+        case ${entry} in
+            =/*/.valt-*/* | =/.valt-*/*) previous="${entry:1}"; previousIn["${previous%/*}"]="${previous}" ;;
+            /*/.valt-* | /.valt-*) dirs+=("${entry}") ;;
+        esac
+    done < "${record}"
+
+    for dir in "${dirs[@]}"; do
+        previous="${previousIn["${dir}"]:-}"
+        if [[ -d ${dir} && ! -L ${dir} && -O ${dir} ]]; then
+            if [[ -n ${previous} && ( -e ${previous} || -L ${previous} ) ]]; then
+                warn "A valt command was stopped while it was replacing a file in" path "${dir%/*}/" glue warning \
+                    ", which may now be missing or incomplete." nl "What it had is in" path "${previous}" glue warning \
+                    ", and what was to replace it may be there too." nl \
+                    "Once the file is as you want it, delete" path "${dir}" glue warning "."
+                continue
+            fi
+            _removeTree "${dir}" 2> /dev/null
+            [[ -d ${dir} ]] || continue
+        fi
+        remaining+=("${dir}")
+        [[ -n ${previous} ]] && remaining+=("=${previous}")
+    done
+
+    if (( ${#remaining[@]} )) && [[ -z ${ find "${record}" -mtime +365 2> /dev/null; } ]]; then
+        # Keep the file's time, which says how old it is
+        printf '%s\0' "${remaining[@]}" > "${record}.new" && touch -r "${record}" "${record}.new" &&
+            mv -f "${record}.new" "${record}" || rm -f "${record}.new"
+    else
+        rm -f "${record}"
+    fi 2> /dev/null
+}
+
+# Succeeds only if there is no such process: being refused, e.g. in a sandbox, does not mean that. Args: pid
+
+_isProcessGone() {
+    kill -0 "$1" 2> /dev/null && return 1
+    if [[ -d /proc/self ]]; then
+        [[ ! -d /proc/$1 ]]
+    else
+        [[ ${ kill -0 "$1" 2>&1; } == *'No such process'* ]]
+    fi
+}
+
+# Copies a file to a private directory, setting the named var to the copy's path, so that what is checked and what is then
+# used are the same even if someone replaces the file in between. The copy is on disk, as the file can be large, and takes
+# no space there if the file system can share it. The caller must remove its directory, as for _newOutputDir. Returns 1,
+# setting the var to the file itself, if there is no space for a copy. Args: copyRef file
+
+_newPrivateCopy() {
+    local -n copyRef_=$1
+    local dir_ base_
+    for base_ in "${TMPDIR:-/tmp}" /var/tmp; do
+        [[ -d ${base_} && -w ${base_} ]] || continue
+        _newOutputDir dir_ "${base_}/" 2> /dev/null || continue
+        copyRef_="${dir_}/${2##*/}"
+        (( onMacOS )) && /bin/cp -c -- "$2" "${copyRef_}" 2> /dev/null && return 0
+        cp -- "$2" "${copyRef_}" 2> /dev/null && return 0
+        _removeTree "${dir_}"
+    done
+    copyRef_="$2"
+    return 1
 }
 
 # Removes a directory and all in it, even if extracted from an archive with permissions, or on macOS locks or access
