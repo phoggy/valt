@@ -93,9 +93,9 @@ newKeyInfoDraft() {
     local existing='{}'
     [[ -f ${keyInfoFile} ]] && captureSecret existing _keyInfoObject "${keyInfoFile}"
     local page; captureSecret page _pageKeyInfoJson "${keyInfoFile}" || fail
-    jq --argjson page "${page}" "${_keyInfoJq}"'
+    jq --slurpfile pages <(printf '%s' "${page}") "${_keyInfoJq}"' # not an argument, which other users can see
         def orPlaceholder($placeholder): if text then . else $placeholder end;
-        $page + del(.greeting, .closing, .author, .authorShortName, .contacts, .notes)
+        $pages[0] + del(.greeting, .closing, .author, .authorShortName, .contacts, .notes)
         | .greeting |= orPlaceholder("<e.g. Greetings,>")
         | .closing |= orPlaceholder("<e.g. I hope you never need this!>")
         | .author |= orPlaceholder("<your full name, e.g. Bob Barker>")
@@ -263,11 +263,11 @@ importKeyInfo() {
     local existing='{}'
     [[ -f ${keyInfoFile} ]] && captureSecret existing _keyInfoObject "${keyInfoFile}"
     local temp="${keyInfoFile}.new"
-    jq --argjson existing "${existing:-{\}}" "${_keyInfoJq}"'
+    jq --slurpfile existing <(printf '%s' "${existing:-{\}}") "${_keyInfoJq}"' # not an argument, which other users can see
         (normalized | {greeting, closing, author}
                       + (if (.authorShortName // "") | text then {authorShortName: (.authorShortName | oneLine)} else {} end)
                       + {contacts, notes})
-        + ($existing | del(.greeting, .closing, .author, .authorShortName, .contacts, .notes))
+        + ($existing[0] | del(.greeting, .closing, .author, .authorShortName, .contacts, .notes))
     ' "${jsonFile}" > "${temp}" || fail "could not write ${temp}"
     chmod 600 "${temp}" && mv "${temp}" "${keyInfoFile}" || fail "could not write" path "${keyInfoFile}"
 }
@@ -468,21 +468,23 @@ _legacyKeyInfoJson() (
     (( ${#_names[@]} )) && unset -v "${_names[@]}"
     sourceConfigFile "${_file}"
 
-    # Each value as JSON: arrays as lists (notes always one), others as strings, leaving out 'completed'
+    # Each value as JSON: arrays as lists (notes always one), others as strings, leaving out 'completed'. jq gets them in
+    # pipes, since other users can see its arguments
 
     local _json='{}' _value
     for _name in "${_names[@]}"; do
         [[ ${_name} == completed || ! -v ${_name} ]] && continue
         local -n _valueRef="${_name}"
         if [[ ${_valueRef@a} == *a* ]]; then
-            captureSecret _value jq -n '$ARGS.positional' --args "${_valueRef[@]}" || return 1
+            captureSecret _value jq -Rs 'split("\u0000")[:-1]' \
+                < <( (( ${#_valueRef[@]} )) && printf '%s\0' "${_valueRef[@]}") || return 1
         elif [[ ${_name} == notes ]]; then
-            captureSecret _value jq -n --arg note "${_valueRef}" 'if $note == "" then [] else [$note] end' || return 1
+            captureSecret _value jq -Rs 'if . == "" then [] else [.] end' < <(printf '%s' "${_valueRef}") || return 1
         else
-            captureSecret _value jq -n --arg value "${_valueRef}" '$value' || return 1
+            captureSecret _value jq -Rs . < <(printf '%s' "${_valueRef}") || return 1
         fi
         unset -n _valueRef
-        captureSecret _json jq --arg name "${_name}" --argjson value "${_value}" '.[$name] = $value' \
+        captureSecret _json jq --arg name "${_name}" --slurpfile value <(printf '%s' "${_value}") '.[$name] = $value[0]' \
             < <(printf '%s' "${_json}") || return 1
     done
 

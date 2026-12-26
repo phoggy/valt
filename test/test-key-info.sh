@@ -13,6 +13,7 @@ main() {
     testProblems
     testMigrateLegacyKeyInfo
     testLegacyKeyInfoRunsNothing
+    testKeyInfoNotInArguments
     testMigrateLeavesOutSamples
     testMigrateKeepsExistingFile
     testImportRoundTrip
@@ -263,6 +264,26 @@ INFO
     assertTrue "a converted complete key.info must be complete" isKeyInfoComplete "${info}"
     local mode; mode="${ stat -c '%a' "${info}" 2> /dev/null || stat -f '%Lp' "${info}"; }" # GNU first: its -f means something else
     assertEqual 600 "${mode}"
+}
+
+# Other users can see a program's arguments, so key info must not be in jq's
+
+testKeyInfoNotInArguments() {
+    local dir; dir="${ makeTempDir; }"
+    printf '%s\n' '#!/usr/bin/env bash' "printf '%s\\n' \"\$@\" >> '${dir}/args'" "exec '${ command -v jq; }' \"\$@\"" > "${dir}/jq"
+    chmod +x "${dir}/jq" || fail
+    printf '%s\n' "greeting='Dear PRIVATE'" "contacts=('Aunt PRIVATE' \"it's PRIVATE\")" "notes='in the PRIVATE safe'" \
+        > "${dir}/key.info" || fail
+    local json; json="${ PATH="${dir}:${PATH}"; hash -r; _legacyKeyInfoJson "${dir}/key.info"; }"
+    hash -r
+    assertEqual 'Dear PRIVATE' "${ jq -r .greeting <<< "${json}"; }"
+    assertEqual '["in the PRIVATE safe"]' "${ jq -c .notes <<< "${json}"; }"
+    assertEqual 2 "${ jq '.contacts | length' <<< "${json}"; }"
+    printf '%s\n' "${json}" > "${dir}/key-info.json" || fail
+    ( PATH="${dir}:${PATH}"; hash -r; newKeyInfoDraft "${dir}/key-info.json" "${dir}/draft" ) || fail "could not make a draft"
+    assertInFile 'Dear PRIVATE' "${dir}/draft"
+    assertFile "${dir}/args"
+    ! grep -q PRIVATE "${dir}/args" || fail "key info in jq's arguments: ${ grep PRIVATE "${dir}/args"; }"
 }
 
 # The old format is bash: nothing in it may run, nor change what reads it.

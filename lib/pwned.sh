@@ -34,10 +34,15 @@ hasNotBeenPwned() {
         return 1  # Unable to check
     fi
 
-    local match_; captureSecret match_ grep -m 1 "^${suffix_}:" < <(echo "${results_}") # each line is SUFFIX:COUNT
-    if [[ -n ${match_} ]]; then
-        local count_; count_=${ trim "${match_#*:}"; }
-        count_=$(( 10#${count_} )) # only digits, see _isPwnedReply
+    # Each line is SUFFIX:COUNT. Matched here, since other users can see the arguments of a program such as grep
+
+    local rest_ count_=''
+    while IFS=: read -r rest_ count_; do
+        [[ ${rest_} == "${suffix_}" ]] && break
+        count_=''
+    done < <(printf '%s\n' "${results_}")
+    if [[ -n ${count_} ]]; then
+        count_=$(( 10#${count_%$'\r'} )) # only digits, see _isPwnedReply
         if (( count_ > 0 )); then
             breachCountRef_=${count_}
             return 2  # has been pwned

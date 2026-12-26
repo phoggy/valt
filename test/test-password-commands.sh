@@ -31,6 +31,7 @@ main() {
     testBreachOnlyApiError
     testBreachOnlyUnexpectedReplies
     testBreachOnlyHttpError
+    testHashNotInArguments
     testPassCheckNoInput
     testPassCheckOneUseCase
 
@@ -269,6 +270,25 @@ testBreachOnlyUnexpectedReplies() {
     printf '%s' "${hash:5}:010" > "${rangeFile}" # no end of line, and not octal
     output="${ echo "${secret}" | valt pass-check -b 2>&1; }"
     assertContains "Found in 10 breaches" "${output}"
+}
+
+# Other users can see a program's arguments, so the part of the hash that is not sent must not be in any
+
+testHashNotInArguments() {
+    local dir; dir="${ makeTempDir; }"
+    local secret='arguments-secret' hash name
+    hash="${ printf '%s' "${secret}" | sha1sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]'; }"
+    mkdir -p "${dir}/api/range" "${dir}/bin" || fail
+    printf '%s\n' '0000000000000000000000000000000000A:7' "${hash:5}:12" > "${dir}/api/range/${hash:0:5}" || fail
+    for name in grep gawk cut tr sha1sum; do
+        printf '%s\n' '#!/usr/bin/env bash' "printf '%s\\n' \"\$*\" >> '${dir}/args'" "exec '${ command -v ${name}; }' \"\$@\"" \
+            > "${dir}/bin/${name}" && chmod +x "${dir}/bin/${name}" || fail
+    done
+    local output; output="${ echo "${secret}" | PATH="${dir}/bin:${PATH}" rayvnTest_PwnedApiUrl="file://${dir}/api" \
+        valt pass-check -b 2>&1; }"
+    assertContains "Found in 12 breaches" "${output}"
+    assertFile "${dir}/args"
+    ! grep -q "${hash:5}" "${dir}/args" || fail "the hash is in an argument"
 }
 
 # An HTTP error, whatever its body says, must not count as "not found"
