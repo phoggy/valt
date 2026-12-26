@@ -117,6 +117,43 @@ isSignedWithKey() {
     return ${status}
 }
 
+# ◇ Fails, saying what to do, unless a signature was made with a valt key, going by the key's id in it (see
+#   isSignedWithKey): someone else may have made the file, whose public key is then needed (the --from option).
+#
+# · USAGE
+#
+#   assertSignedWithKey keyFile signatureFile file [signerGiven]
+#
+#   keyFile        (string)  Path to a valt .pub or .key file.
+#   signatureFile  (string)  Path to the signature file.
+#   file           (string)  Path to the signed file or archive, as it should be shown.
+#   signerGiven    (int)     1 if keyFile is a signer's public key that the user gave with --from (default: 0).
+
+assertSignedWithKey() {
+    local keyFile="$1" signatureFile="$2" file="$3" signerGiven="${4:-0}"
+    isSignedWithKey "${keyFile}" "${signatureFile}" && return 0
+    (( signerGiven )) && fail "not signed with" path "${keyFile}" glue error ", so nothing shows that it is from them:" \
+        path "${file}"
+    fail "not signed with your key" path "${keyFile}" glue error ":" path "${file}" nl \
+        error "If someone else made it, get their public key file (.pub) from them in a way you trust, then run this again" \
+        "with" bold "--from THEIR.pub" glue error "." "If you made it with another key of yours, use that one (-i)."
+}
+
+# ◇ Fails unless a file can be given as a signer (the --from option): a valt public key file, with a signing key.
+#
+# · ARGS
+#
+#   file (file)  The file to check.
+
+assertSignerFile() {
+    local file="$1"
+    local type; type="${ keyType "${file}"; }"
+    [[ ${type} == "${valtPublicKeySuffix}" ]] ||
+        fail "--from needs the signer's public key file (.pub), and this is a private key:" path "${file}"
+    local -a publicSigningKey=()
+    _signingKeyLines "${file}" pub publicSigningKey || fail "no public signing key in" path "${file}"
+}
+
 # ◇ Outputs the path of a file's signature file, FILE.minisig2 or FILE.minisig, preferring the first if both exist.
 #   Returns 1 if there is neither.
 #

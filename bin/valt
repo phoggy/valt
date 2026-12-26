@@ -258,17 +258,18 @@ declare -gA cliSpec=(
     # for the passphrase that protects the private key.
     #   FILE        The encrypted file (.age) or secure archive (.valt).
     #   --identity  The private key file (default: the default key; see 'valt default-key').
+    #   --from      If someone else made it, their public key file (.pub), to check their signature with (default: it must be signed with your own key).
     #   --output    For a file, the output file ('-' for standard output; default: FILE without .age). For an archive, the existing directory to extract into (default: the current directory).
     #   --force     Overwrite an existing output file or, for an archive, files that already exist in the directory.
     #   --extract   For an archive made by another program that says how to restore it, extract its files instead of restoring it.
     #
     # If a signature file (FILE.minisig2, or FILE.minisig from a key made by valt 0.5 or earlier) is
     # present, it is verified before decrypting and decryption stops if it does not match. A warning
-    # is shown if there is no signature, or if minisign is too old to check it. Archives always contain
-    # signatures, which are verified before extracting. An archive made by another program can say what it
-    # is and how to restore it: valt then offers to restore it with that
+    # is shown if there is no signature, or if minisign is too old to check it; with --from, it stops then
+    # too. Archives always contain signatures, which are verified before extracting. An archive made by
+    # another program can say what it is and how to restore it: valt then offers to restore it with that
     # program (installed, or with Nix or Homebrew), rather than extracting its files.
-    ['decrypt']='decrypt(file --identity|-i:file --output|-o:str --force|-f --extract --help|-h)'
+    ['decrypt']='decrypt(file --identity|-i:file --from:file --output|-o:str --force|-f --extract --help|-h)'
 
     # Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig2). Your own
     # public key is always a recipient unless --no-self is given. Use 'valt archive create' for
@@ -328,8 +329,9 @@ declare -gA cliSpec=(
     #   ARCHIVE       The backup (.valt).
     #   SOURCE...     The sources to restore, PROJECT/NAME or just NAME (default: all of them).
     #   --identity    Your private key file (default: the default key; see 'valt default-key').
+    #   --from        If someone else made it, their public key file (.pub), to check their signature with.
     #   --output-dir  The existing directory to put restored files in, one directory per source (default: ARCHIVE-restored next to the backup, or ARCHIVE-restored-2 and so on if that exists).
-    ['restore']='restore(file --identity|-i:file --output-dir|-o:dir --help|-h *)'
+    ['restore']='restore(file --identity|-i:file --from:file --output-dir|-o:dir --help|-h *)'
 
     # List the backup sources of rayvn projects, with what each backs up.
     #   PROJECT...  The projects (default: every rayvn project found from the PATH, checked out or installed).
@@ -340,15 +342,17 @@ declare -gA cliSpec=(
     # protects your private key.
     #   ARCHIVE     The secure archive (.valt).
     #   --identity  Your private key file (default: the default key; see 'valt default-key').
-    ['archive verify']='archiveVerify(file --identity|-i:file --help|-h)'
+    #   --from      If someone else made it, their public key file (.pub), to check their signatures with.
+    ['archive verify']='archiveVerify(file --identity|-i:file --from:file --help|-h)'
 
     # Verify and extract a secure archive (.valt). Same as 'valt decrypt ARCHIVE'.
     #   ARCHIVE       The secure archive (.valt).
     #   --identity    Your private key file (default: the default key; see 'valt default-key').
+    #   --from        If someone else made it, their public key file (.pub), to check their signatures with.
     #   --output-dir  The existing directory to extract into (default: the current directory).
     #   --force       Overwrite files that already exist in the directory.
     #   --extract     For an archive made by another program that says how to restore it, extract its files instead of restoring it.
-    ['archive extract']='archiveExtract(file --identity|-i:file --output-dir|-o:dir --force|-f --extract --help|-h)'
+    ['archive extract']='archiveExtract(file --identity|-i:file --from:file --output-dir|-o:dir --force|-f --extract --help|-h)'
 
     # Generate random passphrases. Passphrases are made of words chosen at random from a list of
     # 17,576, so they are much easier to remember than random passwords of similar strength. Use
@@ -384,6 +388,7 @@ declare -gA cliSpec=(
     # passphrase that protects the private key, once.
     #   FILE...     Public keys (.pub) to check against the private key, and encrypted files (e.g. .age) and secure archives (.valt) to verify.
     #   --identity  The private key file (default: the default key; see 'valt default-key').
+    #   --from      If someone else made the encrypted files and archives, their public key file (.pub), to check their signatures with.
     #
     # The private key must decrypt with its passphrase. Each public key must match it: the keys it
     # contains must be the private key's, a file encrypted to it must decrypt with the private key,
@@ -393,7 +398,7 @@ declare -gA cliSpec=(
     # Each encrypted file must decrypt with the private key (nothing is written), and its signature
     # (FILE.minisig2 or FILE.minisig) must verify if it has one; a warning is shown if it does not.
     # Each secure archive must have both of its signatures verify, as with 'valt archive verify'.
-    ['verify']='verify(--identity|-i:file --help|-h *)'
+    ['verify']='verify(--identity|-i:file --from:file --help|-h *)'
 
     # Recreate the public key file (.pub) for a private key, e.g. if it was lost. The private key contains
     # everything in the public key file, so the result is identical to the one made with the key. You will be
@@ -585,11 +590,13 @@ parseArchiveExtractArgs() {
             --extract=*) fail "--extract does not accept a value" ;;
             --force | -f) _opts+=(['force']="1"); shift ;;
             --force=*) fail "--force does not accept a value" ;;
+            --from) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--from|--output-dir|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --from"; assertFile "$2"; _opts+=(['from']="$2"); shift 2 ;;
+            --from=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --from"; assertFile "${value_}"; _opts+=(['from']="${value_}"); shift ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--output-dir|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
+            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--from|--output-dir|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
             --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
-            --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--output-dir|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
+            --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--extract|--from|--output-dir|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
             --output-dir=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output-dir"; assertDirectory "${value_}"; _opts+=(['output-dir']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
@@ -608,11 +615,13 @@ archiveExtractCmdUsage() {
     echo
     show bold "Verify and extract a secure archive (.valt). Same as 'valt decrypt ARCHIVE'."
     echo
-    show "Usage:" bold blue "valt archive extract" "ARCHIVE [--extract] [-f] [-i IDENTITY] [-o OUTPUT-DIR]"
+    show "Usage:" bold blue "valt archive extract" "ARCHIVE [--extract] [-f] [--from FROM] [-i IDENTITY] [-o OUTPUT-DIR]"
     echo
     showOption "ARCHIVE" "The secure archive (.valt)." 33
     showOption "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 33
     showOption "" "default-key')." 33
+    showOption "--from FROM" "If someone else made it, their public key file (.pub), to check" 33
+    showOption "" "their signatures with." 33
     showOption "-o, --output-dir OUTPUT-DIR" "The existing directory to extract into (default: the current" 33
     showOption "" "directory)." 33
     showOption "-f, --force" "Overwrite files that already exist in the directory." 33
@@ -629,9 +638,11 @@ parseArchiveVerifyArgs() {
     local argIndex_=0 value_
     while (( $# > 0 )); do
         case "$1" in
+            --from) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--from|--identity|-h|-i|--help)$ ) ]] && fail "missing value for --from"; assertFile "$2"; _opts+=(['from']="$2"); shift 2 ;;
+            --from=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --from"; assertFile "${value_}"; _opts+=(['from']="${value_}"); shift ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--identity|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
+            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--from|--identity|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
             --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
@@ -651,11 +662,13 @@ archiveVerifyCmdUsage() {
     show bold "Verify both signatures of a secure archive (.valt) without extracting it. The inner signature is"
     show bold "checked after decrypting, so you will be prompted for the passphrase that protects your private key."
     echo
-    show "Usage:" bold blue "valt archive verify" "ARCHIVE [-i IDENTITY]"
+    show "Usage:" bold blue "valt archive verify" "ARCHIVE [--from FROM] [-i IDENTITY]"
     echo
     showOption "ARCHIVE" "The secure archive (.valt)." 29
     showOption "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 29
     showOption "" "default-key')." 29
+    showOption "--from FROM" "If someone else made it, their public key file (.pub), to check their" 29
+    showOption "" "signatures with." 29
     showOption "-h, --help" "Print this help message." 29
     declare -F archiveVerifyCmdUsageExtra > /dev/null && archiveVerifyCmdUsageExtra
     bye "$@"
@@ -785,11 +798,13 @@ parseDecryptArgs() {
             --extract=*) fail "--extract does not accept a value" ;;
             --force | -f) _opts+=(['force']="1"); shift ;;
             --force=*) fail "--force does not accept a value" ;;
+            --from) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output|--extract|--from|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --from"; assertFile "$2"; _opts+=(['from']="$2"); shift 2 ;;
+            --from=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --from"; assertFile "${value_}"; _opts+=(['from']="${value_}"); shift ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output|--extract|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
+            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output|--extract|--from|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
             --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
-            --output | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output|--extract|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --output"; _opts+=(['output']="$2"); shift 2 ;;
+            --output | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output|--extract|--from|--identity|-f|-o|-h|-i|--help|--force)$ ) ]] && fail "missing value for --output"; _opts+=(['output']="$2"); shift 2 ;;
             --output=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output"; _opts+=(['output']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
@@ -809,11 +824,13 @@ decryptCmdUsage() {
     show bold "Decrypt an encrypted file, or verify and extract a secure archive (.valt). You will be prompted for"
     show bold "the passphrase that protects the private key."
     echo
-    show "Usage:" bold blue "valt decrypt" "FILE [--extract] [-f] [-i IDENTITY] [-o OUTPUT]"
+    show "Usage:" bold blue "valt decrypt" "FILE [--extract] [-f] [--from FROM] [-i IDENTITY] [-o OUTPUT]"
     echo
     showOption "FILE" "The encrypted file (.age) or secure archive (.valt)." 29
     showOption "-i, --identity IDENTITY" "The private key file (default: the default key; see 'valt" 29
     showOption "" "default-key')." 29
+    showOption "--from FROM" "If someone else made it, their public key file (.pub), to check their" 29
+    showOption "" "signature with (default: it must be signed with your own key)." 29
     showOption "-o, --output OUTPUT" "For a file, the output file ('-' for standard output; default: FILE" 29
     showOption "" "without .age). For an archive, the existing directory to extract into" 29
     showOption "" "(default: the current directory)." 29
@@ -825,9 +842,9 @@ decryptCmdUsage() {
     echo
     echo "If a signature file (FILE.minisig2, or FILE.minisig from a key made by valt 0.5 or earlier) is"
     echo "present, it is verified before decrypting and decryption stops if it does not match. A warning"
-    echo "is shown if there is no signature, or if minisign is too old to check it. Archives always contain"
-    echo "signatures, which are verified before extracting. An archive made by another program can say what it"
-    echo "is and how to restore it: valt then offers to restore it with that"
+    echo "is shown if there is no signature, or if minisign is too old to check it; with --from, it stops then"
+    echo "too. Archives always contain signatures, which are verified before extracting. An archive made by"
+    echo "another program can say what it is and how to restore it: valt then offers to restore it with that"
     echo "program (installed, or with Nix or Homebrew), rather than extracting its files."
     declare -F decryptCmdUsageExtra > /dev/null && decryptCmdUsageExtra
     bye "$@"
@@ -1400,11 +1417,13 @@ parseRestoreArgs() {
     local argIndex_=0 value_
     while (( $# > 0 )); do
         case "$1" in
+            --from) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--from|--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --from"; assertFile "$2"; _opts+=(['from']="$2"); shift 2 ;;
+            --from=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --from"; assertFile "${value_}"; _opts+=(['from']="${value_}"); shift ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
+            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--from|--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
             --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
-            --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
+            --output-dir | -o) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--from|--output-dir|--identity|-o|-h|-i|--help)$ ) ]] && fail "missing value for --output-dir"; assertDirectory "$2"; _opts+=(['output-dir']="$2"); shift 2 ;;
             --output-dir=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --output-dir"; assertDirectory "${value_}"; _opts+=(['output-dir']="${value_}"); shift ;;
             --) shift
                 while (( $# > 0 )); do
@@ -1423,13 +1442,15 @@ restoreCmdUsage() {
     echo
     show bold "Restore a backup made with 'valt backup': every source in it, or those named."
     echo
-    show "Usage:" bold blue "valt restore" "ARCHIVE [SOURCE...] [-i IDENTITY] [-o OUTPUT-DIR]"
+    show "Usage:" bold blue "valt restore" "ARCHIVE [SOURCE...] [--from FROM] [-i IDENTITY] [-o OUTPUT-DIR]"
     echo
     showOption "ARCHIVE" "The backup (.valt)." 33
     showOption "SOURCE..." "The sources to restore, PROJECT/NAME or just NAME (default: all of" 33
     showOption "" "them)." 33
     showOption "-i, --identity IDENTITY" "Your private key file (default: the default key; see 'valt" 33
     showOption "" "default-key')." 33
+    showOption "--from FROM" "If someone else made it, their public key file (.pub), to check" 33
+    showOption "" "their signature with." 33
     showOption "-o, --output-dir OUTPUT-DIR" "The existing directory to put restored files in, one directory per" 33
     showOption "" "source (default: ARCHIVE-restored next to the backup, or" 33
     showOption "" "ARCHIVE-restored-2 and so on if that exists)." 33
@@ -1502,9 +1523,11 @@ parseVerifyArgs() {
     local value_
     while (( $# > 0 )); do
         case "$1" in
+            --from) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--from|--identity|-h|-i|--help)$ ) ]] && fail "missing value for --from"; assertFile "$2"; _opts+=(['from']="$2"); shift 2 ;;
+            --from=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --from"; assertFile "${value_}"; _opts+=(['from']="${value_}"); shift ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--identity|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
+            --identity | -i) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--from|--identity|-h|-i|--help)$ ) ]] && fail "missing value for --identity"; assertFile "$2"; _opts+=(['identity']="$2"); shift 2 ;;
             --identity=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --identity"; assertFile "${value_}"; _opts+=(['identity']="${value_}"); shift ;;
             --) shift; _args+=("$@"); break ;;
             -[!0-9]*) fail "unknown option: $1" ;;
@@ -1519,12 +1542,14 @@ verifyCmdUsage() {
     show bold "Verify a key pair, and optionally files encrypted or archived with it. You will be prompted for the"
     show bold "passphrase that protects the private key, once."
     echo
-    show "Usage:" bold blue "valt verify" "[FILE...] [-i IDENTITY]"
+    show "Usage:" bold blue "valt verify" "[FILE...] [--from FROM] [-i IDENTITY]"
     echo
     showOption "FILE..." "Public keys (.pub) to check against the private key, and encrypted" 29
     showOption "" "files (e.g. .age) and secure archives (.valt) to verify." 29
     showOption "-i, --identity IDENTITY" "The private key file (default: the default key; see 'valt" 29
     showOption "" "default-key')." 29
+    showOption "--from FROM" "If someone else made the encrypted files and archives, their public key" 29
+    showOption "" "file (.pub), to check their signatures with." 29
     showOption "-h, --help" "Print this help message." 29
     echo
     echo "The private key must decrypt with its passphrase. Each public key must match it: the keys it"
@@ -1768,6 +1793,7 @@ paperCmd() {
 
 decryptCmd() {
     setupIfNeeded
+    checkSigner
     local file="${_args[0]}"
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
@@ -1877,17 +1903,19 @@ archiveCreateCmd() {
 
 archiveVerifyCmd() {
     setupIfNeeded
+    checkSigner
     require 'valt/archive'
     local archive="${_args[0]}"
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
     show "Verifying secure archive" path "${archive}"
-    verifySecureArchive "${archive}" -i "${keyFile}" --manifest-handler showArchiveManifest || fail
-    show "Signatures verified for" path "${archive}"
+    verifySecureArchive "${archive}" -i "${keyFile}" "${_signerArgs[@]}" --manifest-handler showArchiveManifest || fail
+    show "Signatures verified for" path "${archive}" glue ":" "made with ${ signerDescription "${keyFile}"; }."
 }
 
 archiveExtractCmd() {
     setupIfNeeded
+    checkSigner
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
     extractArchive "${_args[0]}" "${keyFile}" "${_opts['output-dir']:-${PWD}}" ${_opts['force']}
@@ -1951,10 +1979,11 @@ backupWardnVariable() {
 
 restoreCmd() {
     setupIfNeeded
+    checkSigner
     require 'valt/source'
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
-    local -a args=("${_args[0]}" -i "${keyFile}")
+    local -a args=("${_args[0]}" -i "${keyFile}" "${_signerArgs[@]}")
     [[ -n ${_opts['output-dir']} ]] && args+=(-o "${_opts['output-dir']}")
     restoreSourceBackup "${args[@]}" "${_args[@]:1}"
 }
@@ -2045,6 +2074,7 @@ publicKeyCmd() {
 
 verifyCmd() {
     setupIfNeeded
+    checkSigner
     local keyFile; keyFile="${ identityKeyFile; }"
     assertFile "${keyFile}" "private key file"
     local -a publicKeyFiles=() encryptedFiles=() archiveFiles=()
@@ -2084,7 +2114,8 @@ verifyCmd() {
         verifySignatureIfPresent "${file}" "${keyFile}" signatureVerified
         decrypt -i "${keyFile}" -o /dev/null "${file}" || fail
         if (( signatureVerified )); then
-            show "Encrypted file" path "${file}" "decrypts with the private key, and its signature verifies. ${successCheckMark}"
+            show "Encrypted file" path "${file}" "decrypts with the private key, and its signature verifies:" \
+                 "made with ${ signerDescription "${keyFile}"; }. ${successCheckMark}"
         elif findSignatureFile "${file}" > /dev/null; then
             show "Encrypted file" path "${file}" "decrypts with the private key, but its signature was not checked."
         else
@@ -2095,8 +2126,8 @@ verifyCmd() {
     if (( ${#archiveFiles[@]} )); then
         require 'valt/archive'
         for file in "${archiveFiles[@]}"; do
-            verifySecureArchive "${file}" -i "${keyFile}" || fail
-            show "Signatures verified for" path "${file}" "${successCheckMark}"
+            verifySecureArchive "${file}" -i "${keyFile}" "${_signerArgs[@]}" || fail
+            show "Signatures verified for" path "${file}" glue ":" "made with ${ signerDescription "${keyFile}"; }. ${successCheckMark}"
         done
     fi
 }
@@ -2481,22 +2512,50 @@ decryptFile() {
 
     local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
     findSignatureFile "${file}" > /dev/null && _prepareKey "${keyFile}"
-    verifySignatureIfPresent "${file}" "${keyFile}"
+    local signatureVerified
+    verifySignatureIfPresent "${file}" "${keyFile}" signatureVerified
 
     if [[ ${output} == '-' ]]; then
+        (( signatureVerified )) && showSignatureVerified "${keyFile}" >&2
         decrypt -i "${keyFile}" "${file}" || fail
     else
+        (( signatureVerified )) && showSignatureVerified "${keyFile}"
         decrypt -i "${keyFile}" -o "${output}" "${file}" || fail
         show "Decrypted" path "${file}" "to" path "${output}"
     fi
 }
 
-# Verifies a single file's detached signature, failing on mismatch and warning if it cannot be checked. Sets the named
-# var, if given, to 1 if it was verified, else 0. Args: file keyFile [verifiedRef]
+# Checks the --from option, if given, and sets _signerArgs to the args that pass it on to the library functions.
+
+checkSigner() {
+    declare -ga _signerArgs=()
+    [[ -n ${_opts['from']} ]] || return 0
+    assertSignerFile "${_opts['from']}"
+    _signerArgs=(--from "${_opts['from']}")
+}
+
+# Outputs what signatures were verified with, for messages. Args: keyFile
+
+signerDescription() {
+    if [[ -n ${_opts['from']} ]]; then
+        show "the key of" path "${_opts['from']}"
+    else
+        show "your key" path "$1"
+    fi
+}
+
+# Says that a signature was verified, and whose it is. Args: keyFile
+
+showSignatureVerified() {
+    show "Signature verified: made with ${ signerDescription "$1"; }."
+}
+
+# Verifies a single file's detached signature, failing on mismatch, and warning if it cannot be checked, or failing if
+# --from was given. Sets the named var to 1 if it was verified, else 0. Args: file keyFile verifiedRef
 
 verifySignatureIfPresent() {
-    local file="$1" keyFile="$2" unused_
-    local -n verifiedRef_="${3:-unused_}"
+    local file="$1" signerFile="${_opts['from']:-$2}"
+    local -n verifiedRef_=$3
     verifiedRef_=0
     local signatureFile; signatureFile="${ findSignatureFile "${file}"; }"
     local path; path="${ tildePath "${file}"; }"
@@ -2508,10 +2567,13 @@ verifySignatureIfPresent() {
         warn "The signature for" path "${path}" warning "was not verified:" nl \
              "it is post-quantum (SLH-DSA), which needs minisign 2.0 or later, and this is minisign ${ minisignVersion; }."
     else
-        ( verifyFileSignature "${keyFile}" "${file}" "${signatureFile}" ) || # which says why
+        assertSignedWithKey "${signerFile}" "${signatureFile}" "${file}" ${_opts['from']:+1}
+        ( verifyFileSignature "${signerFile}" "${file}" "${signatureFile}" ) || # which says why
             fail "Signature verification failed for" path "${path}" glue error "."
         verifiedRef_=1
     fi
+    (( verifiedRef_ )) || [[ -z ${_opts['from']} ]] ||
+        fail "could not check that" path "${path}" error "was signed with" path "${signerFile}" glue error "."
 }
 
 # Verifies and extracts a secure archive into destDir, replacing existing files only if force is 1.
@@ -2523,7 +2585,7 @@ extractArchive() {
     require 'valt/archive'
     show "Verifying and extracting secure archive" path "${file}"
     declare -g _manifestArchiveFile="${file}" _manifestKeyFile="${keyFile}" _manifestExtract=0
-    extractSecureArchive "${file}" -i "${keyFile}" -o "${destDir}" --manifest-handler handleArchiveManifest \
+    extractSecureArchive "${file}" -i "${keyFile}" "${_signerArgs[@]}" -o "${destDir}" --manifest-handler handleArchiveManifest \
                          "${forceArgs[@]}" || fail
     if (( _manifestExtract )); then
         show "Extracted to" path "${destDir}"
@@ -2542,7 +2604,8 @@ extractArchive() {
 # restore; a manifest that discourages extracting gets a warning first. Without a terminal, shows the commands instead.
 
 handleArchiveManifest() {
-    local manifestFile="$1"
+    local manifestFile="$1" signerFile="${_opts['from']}"
+    showSignatureVerified "${_manifestKeyFile}"
     local about; about="${ _archiveManifestAbout "${manifestFile}"; }"
     local discouraged=0
     [[ ${ jq -r '.extract // "allowed"' "${manifestFile}"; } == discouraged ]] && discouraged=1
@@ -2569,13 +2632,15 @@ handleArchiveManifest() {
             show nl "Neither ${tool}, Nix nor Homebrew is on this computer." nl \
                  "Install one (see" url "https://nixos.org/download" "or" url "https://brew.sh" glue "), then run one of:" nl
         fi
-        showArchiveRestoreCommands "${manifestFile}" "${_manifestArchiveFile}" "${ tildePath "${_manifestKeyFile}"; }" 4
+        showArchiveRestoreCommands "${manifestFile}" "${_manifestArchiveFile}" "${ tildePath "${_manifestKeyFile}"; }" 4 \
+                                   "${signerFile:+${ tildePath "${signerFile}"; }}"
         show nl "Or, to extract its files instead, add" bold "--extract" glue "."
         return 1
     fi
     if [[ ! -t 0 || ! -t 1 ]]; then
         show nl "To restore it, run one of:" nl
-        showArchiveRestoreCommands "${manifestFile}" "${_manifestArchiveFile}" "${ tildePath "${_manifestKeyFile}"; }" 4
+        showArchiveRestoreCommands "${manifestFile}" "${_manifestArchiveFile}" "${ tildePath "${_manifestKeyFile}"; }" 4 \
+                                   "${signerFile:+${ tildePath "${signerFile}"; }}"
         show nl "Or, to extract its files instead, add" bold "--extract" glue "."
         return 1
     fi
@@ -2620,7 +2685,7 @@ handleArchiveManifest() {
         cancel) return 1 ;;
     esac
     echo
-    runArchiveRestore "${manifestFile}" "${actions[choice]}" "${_manifestArchiveFile}" "${_manifestKeyFile}" ||
+    runArchiveRestore "${manifestFile}" "${actions[choice]}" "${_manifestArchiveFile}" "${_manifestKeyFile}" "${signerFile}" ||
         fail "${tool} could not restore" path "${_manifestArchiveFile}"
     return 1
 }

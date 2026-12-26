@@ -119,7 +119,9 @@ snapshotCollect() {
     local stored; stored="${ _snapshotStored; }"
     [[ -n ${stored} ]] || fail "${ sourceName; }: no export is stored"
     local keyFile; keyFile="${ sourceKeyFile; }"
-    local signature; signature="${ findSignatureFile "${stored}"; }" || fail "no signature for" path "${stored}"
+    local signature; signature="${ findSignatureFile "${stored}"; }" ||
+        fail "no signature for the stored export" path "${stored}" glue error ", so it cannot be backed up." nl \
+             "Make a new export, delete that file, then run the backup again."
     _snapshotAssertSigner "${stored}" "${keyFile}"
     verifyFileSignature "${keyFile}" "${stored}" "${signature}"
     [[ -v _snapshotFound[${name}] ]] && _snapshotDeleteExports "${name}" "${stored}" "${keyFile}"
@@ -141,9 +143,8 @@ snapshotCollect() {
 snapshotRestore() {
     local part="$1"
     local file; file="${ sourceEntryValue file; }" || fail
-    local keyFile; keyFile="${ sourceKeyFile; }"
     local signature; signature="${ findSignatureFile "${part}/${file}"; }" || fail "no signature for" path "${file}"
-    verifyFileSignature "${keyFile}" "${part}/${file}" "${signature}"
+    verifyFileSignature "${ sourceSignerFile; }" "${part}/${file}" "${signature}"
     local dir; dir="${ sourceRestoreDir; }"
     cp -p "${part}/${file}" "${signature}" "${dir}/" || fail
     sourceSummary "saved, still encrypted, as ${ tildePath "${dir}/${file}"; }"
@@ -163,6 +164,17 @@ snapshotClose() {
 
 snapshotRestoredFile() {
     echo "${ sourceRestoreDir; }/${ sourceEntryValue file; }"
+}
+
+# ◇ For a snapshot source's note: outputs which key opens the restored export, to follow 'Open it with': an export is
+#   encrypted only to the key that the backup was made with, even if others can open the backup.
+
+snapshotKeyHint() {
+    if [[ ${ sourceSignerFile; } == "${ sourceKeyFile; }" ]]; then
+        echo "the same key as the backup"
+    else
+        echo "the key of whoever made the backup, since only that one can"
+    fi
 }
 
 # ◇ For a snapshot source's Find hook: outputs the epoch seconds of a compact local time, YYYYMMDDHHMMSS, as some apps
@@ -280,13 +292,16 @@ _snapshotFindExport() {
     local description; description="${ callSourceHook "${ sourceName; }" Describe; }"
     local storeDir; storeDir="${ _snapshotStoreDir; }"
 
-    # An export no newer than the stored copy never replaces it
+    # An export no newer than the stored copy never replaces it, except the one it was made from if it has no signature:
+    # storing it was interrupted (by valt 0.10 or earlier), and it could not be backed up
 
     local previous; previous="${ _snapshotStored; }"
     if [[ -n ${previous} ]]; then
         local newestStamp; newestStamp="${ _snapshotTimeStamp "${newestEpoch}"; }"
         newestStamp="${newestStamp%_*}" # without its zone, which is only this computer's
-        if [[ ! ${newestStamp} > "${ _snapshotStoredStamp "${previous}"; }" ]]; then
+        local previousStamp; previousStamp="${ _snapshotStoredStamp "${previous}"; }"
+        if [[ ! ${newestStamp} > "${previousStamp}" ]] &&
+           { [[ ${newestStamp} != "${previousStamp}" ]] || findSignatureFile "${previous}" > /dev/null; }; then
             _snapshotOfferDelete "${name}" "${description}" "${previous}" exports
             return 0
         fi
@@ -375,10 +390,20 @@ _snapshotStoreExport() {
     assertFile "${publicKey}" "public key file"
 
     [[ -d ${storeDir} ]] || mkdir -p -m 700 "${storeDir}" || fail "could not make" path "${storeDir}"
-    encrypt "${newest}" -R "${publicKey}" -o "${output}" || fail "could not encrypt" path "${newest}"
-    touch -t "${ _snapshotTouchTime "${newestEpoch}"; }" "${output}" || fail # the copy's time is the export's, as in its name
-    signFile "${keyFile}" "${output}"
-    _snapshotVerify "${newest}" "${output}" "${keyFile}"
+
+    # Make the copy and its signature in a hidden directory, then put both in place once checked, so that an interrupt
+    # does not leave a copy without a signature, which could not be backed up
+
+    local newDir; _newOutputDir newDir "${output}" || fail
+    local made="${newDir}/${output##*/}" # the same name, as the signature says it
+    encrypt "${newest}" -R "${publicKey}" -o "${made}" || fail "could not encrypt" path "${newest}"
+    touch -t "${ _snapshotTouchTime "${newestEpoch}"; }" "${made}" || fail # the copy's time is the export's, as in its name
+    signFile "${keyFile}" "${made}"
+    _snapshotVerify "${newest}" "${made}" "${keyFile}"
+    local signature; signature="${ findSignatureFile "${made}"; }" || fail
+    findSignatureFile "${output}" > /dev/null || rm -f "${output}" # one left unsigned: see _snapshotFindExport
+    _placeOutputs "${made}" "${output}" "${signature}" "${storeDir}/${signature##*/}" || fail
+    rm -rf "${newDir}"
     show "Encrypted it as" path "${output}"
 
     local -a copies; mapfile -t copies < <(_snapshotStoredCopies)
@@ -391,16 +416,15 @@ _snapshotStoreExport() {
     return 0
 }
 
-# Fails, removing the output and its signature, unless it decrypts to the source. Args: source output keyFile
+# Fails unless a new copy decrypts to the source. Args: source copy keyFile
 
 _snapshotVerify() {
-    local source="$1" output="$2" keyFile="$3"
+    local source="$1" copy="$2" keyFile="$3"
     local dir isRamBacked
     makeSecureTempDir dir isRamBacked
-    if ! decrypt -i "${keyFile}" -o "${dir}/check" "${output}" || ! cmp -s "${source}" "${dir}/check"; then
-        rm -f "${output}" "${dir}/check"
-        removeSignatureFiles "${output}"
-        fail "removed" path "${output}" glue error ", since it does not decrypt to" path "${source}"
+    if ! decrypt -i "${keyFile}" -o "${dir}/check" "${copy}" || ! cmp -s "${source}" "${dir}/check"; then
+        rm -f "${dir}/check"
+        fail "the encrypted copy does not decrypt to" path "${source}" glue error ", so it was not kept."
     fi
     rm -f "${dir}/check"
 }

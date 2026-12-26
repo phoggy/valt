@@ -296,18 +296,20 @@ newSecureArchive() {
 #
 # · USAGE
 #
-#   verifySecureArchive ARCHIVE -i PATH [--manifest-handler FN]
+#   verifySecureArchive ARCHIVE -i PATH [--from PATH] [--manifest-handler FN]
 #
 #   ARCHIVE                Path to the .valt archive file.
-#   -i, --identity PATH    The valt private key file used to decrypt and verify signatures.
+#   -i, --identity PATH    The valt private key file used to decrypt, and to verify signatures.
+#   --from PATH            The public key file (.pub) of whoever made the archive, if not you, to verify signatures with.
 #   --manifest-handler FN  A function to call with the path of the archive's verified manifest, if it has one.
 
 verifySecureArchive() {
-    local archiveFile keyFile manifestHandler=''
+    local archiveFile keyFile signerFile='' manifestHandler=''
 
     while (( $# )); do
         case "$1" in
             -i | --identity) shift; _assertValtKey "$1"; keyFile="$1" ;;
+            --from) shift; assertSignerFile "$1"; signerFile="$1" ;;
             --manifest-handler) shift; manifestHandler="$1" ;;
             *) [[ -z ${archiveFile} ]] || invalidArgs "unexpected argument: $1"
                assertFile "$1"; archiveFile="$1" ;;
@@ -331,7 +333,9 @@ verifySecureArchive() {
 
     # Verify outer signature
 
-    _verifyArchivePart "${keyFile}" "${outerDir}/${_archiveEncryptedName}" "${archiveFile}"
+    _assertArchiveSigner "${signerFile:-${keyFile}}" "${outerDir}/${_archiveEncryptedName}" "${archiveFile}" \
+        ${signerFile:+1}
+    _verifyArchivePart "${signerFile:-${keyFile}}" "${outerDir}/${_archiveEncryptedName}" "${archiveFile}"
 
     # Decrypt and expand inner archive to a secure temp dir
 
@@ -341,9 +345,9 @@ verifySecureArchive() {
 
     # Verify inner payload signature, and the manifest's
 
-    _verifyArchivePart "${keyFile}" "${innerDir}/${_archivePayloadName}" "${archiveFile}"
+    _verifyArchivePart "${signerFile:-${keyFile}}" "${innerDir}/${_archivePayloadName}" "${archiveFile}"
     [[ ! -f ${innerDir}/${_archiveManifestName} ]] ||
-        _verifyArchivePart "${keyFile}" "${innerDir}/${_archiveManifestName}" "${archiveFile}"
+        _verifyArchivePart "${signerFile:-${keyFile}}" "${innerDir}/${_archiveManifestName}" "${archiveFile}"
     if [[ -n ${manifestHandler} && -f ${innerDir}/${_archiveManifestName} ]]; then
         _updateArchiveManifest "${innerDir}/${_archiveManifestName}"
         "${manifestHandler}" "${innerDir}/${_archiveManifestName}"
@@ -357,21 +361,23 @@ verifySecureArchive() {
 #
 # · USAGE
 #
-#   extractSecureArchive -i PATH [-o DIR] [-f] [--manifest-handler FN] ARCHIVE
+#   extractSecureArchive -i PATH [--from PATH] [-o DIR] [-f] [--manifest-handler FN] ARCHIVE
 #
 #   ARCHIVE (file)               The secure archive file to extract.
-#   -i, --identity PATH (file)   The valt key file used to decrypt and verify signatures.
+#   -i, --identity PATH (file)   The valt key file used to decrypt, and to verify signatures.
+#   --from PATH (file)           The public key file (.pub) of whoever made the archive, if not you, to verify signatures with.
 #   -o, --output-dir DIR (dir)   Directory to extract contents into (default: ${PWD}).
 #   -f, --force                  Replace files that already exist in the output directory.
 #   --manifest-handler FN        A function to call with the path of the archive's verified manifest, if it has one
 #                                (see Manifests below), before extracting: extracting goes ahead only if it succeeds.
 
 extractSecureArchive() {
-    local archiveFile keyFile destDir="${PWD}" manifestHandler='' force=0
+    local archiveFile keyFile signerFile='' destDir="${PWD}" manifestHandler='' force=0
 
     while (( $# )); do
         case "$1" in
             -i | --identity) shift; _assertValtKey "$1"; keyFile="$1" ;;
+            --from) shift; assertSignerFile "$1"; signerFile="$1" ;;
             --manifest-handler) shift; manifestHandler="$1" ;;
             -o | --output-dir) shift; assertDirectory "$1"; destDir="$1" ;;
             -f | --force) force=1 ;;
@@ -397,7 +403,9 @@ extractSecureArchive() {
 
     # Verify outer signature
 
-    _verifyArchivePart "${keyFile}" "${outerDir}/${_archiveEncryptedName}" "${archiveFile}"
+    _assertArchiveSigner "${signerFile:-${keyFile}}" "${outerDir}/${_archiveEncryptedName}" "${archiveFile}" \
+        ${signerFile:+1}
+    _verifyArchivePart "${signerFile:-${keyFile}}" "${outerDir}/${_archiveEncryptedName}" "${archiveFile}"
 
     # Decrypt and expand inner archive to a secure temp dir
 
@@ -407,9 +415,9 @@ extractSecureArchive() {
 
     # Verify inner payload signature, and the manifest's
 
-    _verifyArchivePart "${keyFile}" "${innerDir}/${_archivePayloadName}" "${archiveFile}"
+    _verifyArchivePart "${signerFile:-${keyFile}}" "${innerDir}/${_archivePayloadName}" "${archiveFile}"
     [[ ! -f ${innerDir}/${_archiveManifestName} ]] ||
-        _verifyArchivePart "${keyFile}" "${innerDir}/${_archiveManifestName}" "${archiveFile}"
+        _verifyArchivePart "${signerFile:-${keyFile}}" "${innerDir}/${_archiveManifestName}" "${archiveFile}"
 
     # A manifest handler decides whether to extract, e.g. restoring with the program that made the archive instead
 
@@ -486,15 +494,16 @@ archiveRestorePathways() {
 #                        tap first).
 #   archiveFile (file)   The archive to restore.
 #   keyFile (file)       The private key file to restore it with.
+#   [signerFile] (file)  The public key file of whoever made the archive, if given, to pass on to valt (--from).
 
 runArchiveRestore() {
-    local manifestFile="$1" pathway="$2" archiveFile="$3" keyFile="$4"
+    local manifestFile="$1" pathway="$2" archiveFile="$3" keyFile="$4" signerFile="${5:-}"
     local -a args=()
-    _archiveRestoreArgs "${manifestFile}" "${archiveFile}" "${keyFile}" args
+    _archiveRestoreArgs "${manifestFile}" "${archiveFile}" "${keyFile}" args "${signerFile}"
     local tool; tool="${ jq -r '.tool' "${manifestFile}"; }"
     case ${pathway} in
         installed) "${tool}" "${args[@]}" ;;
-        nix) nix run "${ jq -r '.restore.nix' "${manifestFile}"; }" -- "${args[@]}" ;;
+        nix) nix run "${ _archiveRestoreNix "${manifestFile}" "${signerFile}"; }" -- "${args[@]}" ;;
         brew)
             local formula; formula="${ jq -r '.restore.brew' "${manifestFile}"; }"
             local tap; tap="${ _archiveBrewTap "${formula}"; }"
@@ -517,15 +526,16 @@ runArchiveRestore() {
 #   archive (string)     The archive's path or name, as shown in the commands.
 #   keyFile (string)     The private key file's path, or a placeholder such as '<private-key-file>'.
 #   [indent] (int)       Spaces to indent by (default: 0).
+#   [signerFile] (string)  The public key file of whoever made the archive, if given, to pass on to valt (--from).
 
 showArchiveRestoreCommands() {
-    local manifestFile="$1" archive="$2" keyFile="$3" indent="${4:-0}"
+    local manifestFile="$1" archive="$2" keyFile="$3" indent="${4:-0}" signerFile="${5:-}"
     local pad; pad="${ printf '%*s' "${indent}" ''; }"
     local -a args=()
-    _archiveRestoreArgs "${manifestFile}" "${archive}" "${keyFile}" args
+    _archiveRestoreArgs "${manifestFile}" "${archive}" "${keyFile}" args "${signerFile}"
     local tool nix brew command
     tool="${ jq -r '.tool' "${manifestFile}"; }"
-    nix="${ jq -r '.restore.nix // empty' "${manifestFile}"; }"
+    nix="${ _archiveRestoreNix "${manifestFile}" "${signerFile}"; }"
     brew="${ jq -r '.restore.brew // empty' "${manifestFile}"; }"
     command="${ printf '%s' "${tool}"; printf ' %s' "${args[@]}"; }"
     if ! _isPinnedArchive "${manifestFile}"; then
@@ -787,6 +797,15 @@ _verifyArchivePart() {
     ( verifyFileSignature "$1" "$2" ) || fail "could not verify the signatures of" path "$3"
 }
 
+# Fails, saying what to do, unless the outer part of an archive was signed with the key. Args: keyFile file archiveFile
+# [signerGiven]
+
+_assertArchiveSigner() {
+    local signatureFile; signatureFile="${ findSignatureFile "$2"; }" ||
+        fail "not a secure archive, or a damaged one, since it has no signature:" path "$3"
+    assertSignedWithKey "$1" "${signatureFile}" "$3" "${4:-0}"
+}
+
 # Prepares an archive's (verified) manifest for a manifest handler. For a backup made by wardn 0.2 or earlier, which later
 # versions of wardn cannot restore, nor valt, changes the ways it offers to the only one that works: the last wardn that
 # can, run by Nix. Fails if the manifest cannot be read, e.g. because jq is missing, since an archive that should be
@@ -814,12 +833,25 @@ _archiveManifestAbout() {
     jq -r '"a \(.kind)" + (if .tool then ", made with \(.tool)" + (if .version then " \(.version)" else "" end) else "" end)' "$1"
 }
 
-# Sets the named array to a manifest's restore args, with {archive} and {identity} replaced.
+# Sets the named array to a manifest's restore args, with {archive} and {identity} replaced, and --from added if a signer
+# is given and the program is valt, the only one known to take it. Args: manifestFile archive keyFile argsRef [signerFile]
+
 _archiveRestoreArgs() {
     local manifestFile="$1" archive="$2" keyFile="$3"
     local -n argsRef_=$4
     mapfile -t argsRef_ < <(jq -r --arg archive "${archive}" --arg identity "${keyFile}" \
         '.restore.args[] | gsub("\\{archive\\}"; $archive) | gsub("\\{identity\\}"; $identity)' "${manifestFile}")
+    [[ -n ${5:-} && ${ jq -r '.tool' "${manifestFile}"; } == valt ]] && argsRef_+=(--from "$5")
+    return 0
+}
+
+# Outputs the flake app that a manifest names to restore it with Nix, if any; but if a signer is given, the latest valt
+# rather than release 0.10 or earlier, which do not take --from. Args: manifestFile [signerFile]
+
+_archiveRestoreNix() {
+    local nix; nix="${ jq -r '.restore.nix // empty' "$1"; }"
+    [[ -n ${2:-} && ${nix} =~ ^github:phoggy/valt/v0\.([0-9]|10)\. ]] && nix='github:phoggy/valt'
+    echo "${nix}"
 }
 
 # Outputs the tap of a Homebrew formula named by its full name (user/tap/formula), or nothing for a formula from
@@ -863,22 +895,26 @@ _assertArchiveRecipient() {
 }
 
 # Extracts the payload into the directory. Unless force is 1, first fails, listing the first few, if that would replace
-# anything. Existing directories are fine, since their other files are kept, but not a link where the archive has a
-# directory: tar may replace it. Args: payloadFile destDir force
+# anything. Existing directories are fine, since they keep their other files and their permissions, but not a link where
+# the archive has a directory. Args: payloadFile destDir force
 
 _extractPayload() {
     local payloadFile="$1" destDir="$2" force=$3
     local names; names="${ tar tJf "${payloadFile}"; }" || fail "could not list the archive's files"
-    local -A checkedDirs=() existingModes=()
+    local -A checkedDirs=()
     local -a existing=()
-    local listed name path parent
+    local listed name path parent workParent=''
+    [[ -w ${destDir} ]] && workParent="${destDir}"
     while IFS= read -r listed; do
         [[ -n ${listed} ]] || continue
         _tarListedName "${listed}" name
         path="${destDir}/${name%/}"
         if [[ ${name} == */ && -d ${path} && ! -L ${path} ]]; then
-            existingModes["${path}"]="${ _fileMode "${path}"; }" || fail "could not get the permissions of" path "${path}"
+            [[ -z ${workParent} && -w ${path} ]] && workParent="${path}"
         elif [[ -L ${path} || -e ${path} ]]; then
+            [[ -d ${path} && ! -L ${path} && -n ${ ls -A "${path}"; } ]] &&
+                fail "nothing was extracted, since the archive has a file where there is a directory that is not empty:" \
+                     path "${path}"
             [[ -v checkedDirs["${name%/}"] ]] || existing+=("${listed}")
             checkedDirs["${name%/}"]=1
             continue
@@ -895,6 +931,7 @@ _extractPayload() {
             checkedDirs["${parent}"]=1
             path="${destDir}/${parent}"
             [[ -L ${path} || ( -e ${path} && ! -d ${path} ) ]] && existing+=("${listed}/")
+            [[ -z ${workParent} && -d ${path} && -w ${path} && ! -L ${path} ]] && workParent="${path}"
         done
     done <<< "${names}"
 
@@ -908,15 +945,114 @@ _extractPayload() {
              "${list[@]}"
     fi
 
-    # Use the archived permissions (-p) rather than those that rayvn's umask would leave, except for directories that
-    # already exist, perhaps destDir itself: opening a private one would expose the other files in it
+    # Extract into a hidden directory first, so that if that fails, e.g. because the disk is full, no incomplete file has
+    # its final name or has replaced a good one. It is in the output directory or, if that is not writable (e.g. /), in one
+    # in it that is and that the archive has files for. Use the archived permissions (-p) rather than those that rayvn's
+    # umask would leave.
 
-    local status=0
-    tar xpJf "${payloadFile}" -C "${destDir}" || status=1
-    for path in "${!existingModes[@]}"; do
-        chmod "${existingModes["${path}"]}" "${path}" || status=1
+    [[ -n ${workParent} ]] || fail "nothing was extracted, since there is no permission to write in" path "${destDir}"
+    local newDir; _newOutputDir newDir "${workParent}/" || fail "nothing was extracted"
+    local kept; kept="${workParent}/incomplete-extract-${EPOCHSECONDS}"
+    if ! tar xpJf "${payloadFile}" -C "${newDir}"; then
+        _unprotect "${newDir}"
+        _isEmptyDir "${newDir}" && fail "could not extract the archive's files. Nothing in" path "${destDir}" error "was changed."
+        mv -- "${newDir}" "${kept}" || fail
+        fail "could not extract all of the archive's files. Nothing already in" path "${destDir}" error "was changed." nl \
+             "What was extracted is in" path "${kept}" glue error ", where the last file may be cut short."
+    fi
+    _unprotect "${newDir}"
+    if ! ( trap '' INT TERM HUP; _placeExtracted "${newDir}" "${destDir}" ); then
+        mv -- "${newDir}" "${kept}" || fail
+        fail "could not put all of the archive's files in" path "${destDir}" glue error "." nl \
+             "The rest are there. Those that could not be are in" path "${kept}" glue error ", perhaps with some that are."
+    fi
+    _removeTree "${newDir}"
+}
+
+_isEmptyDir() {
+    [[ -z ${ ls -A "$1"; } ]]
+}
+
+# Moves what was extracted into a directory from a hidden one, replacing files that exist, and merging directories that
+# do: they keep their permissions, as opening a private one would expose its other files. Returns 1, after messages, if
+# any could not be moved, having moved the others. Args: fromDir toDir
+
+_placeExtracted() {
+    local from="$1" to="$2" source target status=0
+    local -a sources=()
+    mapfile -d '' -t sources < <(find "${from}" -mindepth 1 -maxdepth 1 -print0)
+    wait $! || return 1 # find's status: do not take a directory that cannot be listed for an empty one
+
+    # First what goes into directories that exist, as they may be writable, or on another volume, where this one is not
+
+    local -a moving=()
+    for source in "${sources[@]}"; do
+        target="${to}/${source##*/}"
+        if [[ -d ${source} && ! -L ${source} && -d ${target} && ! -L ${target} ]]; then
+            _unprotect "${source}"
+            _placeExtracted "${source}" "${target}" || status=1
+        else
+            moving+=("${source}")
+        fi
     done
-    (( status == 0 )) || fail "could not extract all of the archive's files to" path "${destDir}"
+    (( ${#moving[@]} )) || return ${status}
+
+    # To another volume, moving is copying, which can fail partway: copy to a hidden directory there, then move from it
+
+    if [[ ${ _deviceOf "${from}"; } != "${ _deviceOf "${to}"; }" ]]; then
+        local copyDir; _newOutputDir copyDir "${to}/" || return 1
+        cp -pPR -- "${moving[@]}" "${copyDir}/" && _placeExtracted "${copyDir}" "${to}" || status=1
+        _removeTree "${copyDir}"
+        return ${status}
+    fi
+
+    for source in "${moving[@]}"; do
+        target="${to}/${source##*/}"
+        if [[ -d ${target} && ! -L ${target} ]]; then
+            rmdir "${target}" || { status=1; continue; } # a file replaces only an empty one
+        elif [[ -L ${target} || ( -e ${target} && -d ${source} ) ]]; then
+            rm -f "${target}" || { status=1; continue; } # mv would move into a link's directory
+        fi
+        _moveExtracted "${source}" "${target}" || status=1
+    done
+    return ${status}
+}
+
+# Moves a file or directory to a new name on the same volume. If refused, first takes off what can prevent it, putting it
+# back after: a directory's permissions, and on macOS its lock and access control list, e.g. those of ~/Documents.
+# Args: from to
+
+_moveExtracted() {
+    local from="$1" to="$2" mode='' flags='' acl='' status=0
+    mv -f -- "${from}" "${to}" 2> /dev/null && return 0
+    if (( onMacOS )); then
+        flags="${ /usr/bin/stat -f %Of "${from}"; }"
+        acl="${ /bin/ls -lde "${from}" | gsed -nE 's/^ +[0-9]+: //p'; }"
+    fi
+    [[ -d ${from} && ! -L ${from} ]] && mode="${ _fileMode "${from}"; }"
+    _unprotect "${from}"
+    mv -f -- "${from}" "${to}" || { status=1; to="${from}"; }
+    [[ -n ${mode} ]] && chmod "${mode}" "${to}"
+    [[ -n ${acl} ]] && /bin/chmod -E "${to}" <<< "${acl}"
+    [[ -n ${flags} ]] && /usr/bin/chflags -h "${flags}" "${to}"
+    return ${status}
+}
+
+# Takes off what can prevent moving a file or directory, or what is in it (see _moveExtracted). Args: path
+
+_unprotect() {
+    if (( onMacOS )); then
+        /usr/bin/chflags -h 0 "$1"
+        /bin/chmod -h -N "$1"
+    fi
+    [[ -d $1 && ! -L $1 ]] && chmod u+rwx "$1"
+    return 0
+}
+
+# Outputs the id of the volume that a file is on (GNU stat, else macOS's). Args: path
+
+_deviceOf() {
+    stat -c %d "$1" 2> /dev/null || stat -f %d "$1"
 }
 
 # Sets the named var to the file name that a line of tar's list stands for: tar lists backslashes and control characters

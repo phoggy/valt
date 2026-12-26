@@ -46,7 +46,8 @@
 #                         valt is exiting early (e.g. after a ctrl-c, or a failure), and it must not use a spinner.
 #
 # Hooks tell valt things only with these helpers, never with output for valt to parse: sourceRequirement,
-# sourceSetting, sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile
+# sourceSetting, sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile,
+# sourceSignerFile
 # and sourceAssumeYes. Everything else a hook outputs is shown.
 #
 # Collect and Restore run with a spinner after "Collecting" or "Restoring" and what the source backs up, with what they
@@ -465,6 +466,13 @@ sourceKeyFile() {
     echo "${_sourceKeyFile}"
 }
 
+# ◇ For a source's Restore hook: outputs the key file, public or private, to verify the backup's signatures with: the
+#   public key of whoever made the backup, if given (valt restore --from), else the private key (see sourceKeyFile).
+
+sourceSignerFile() {
+    if [[ -n ${_sourceSignerFile} ]]; then echo "${_sourceSignerFile}"; else sourceKeyFile; fi
+}
+
 # ◇ For a source's hooks: returns 0 if the run was told to answer yes to its questions (valt backup --yes), else 1.
 
 sourceAssumeYes() {
@@ -618,20 +626,22 @@ _backupCreate() {
 #
 # · USAGE
 #
-#   restoreSourceBackup ARCHIVE -i KEY [-o DIR] [SOURCE...]
+#   restoreSourceBackup ARCHIVE -i KEY [--from PUBLIC_KEY] [-o DIR] [SOURCE...]
 #
 #   ARCHIVE (file)              The backup.
 #   -i, --identity KEY (file)   The private key that opens it.
+#   --from PUBLIC_KEY (file)    The public key (.pub) of whoever made it, if not you, to verify its signatures with.
 #   -o, --output-dir DIR (dir)  Where restored files go, in a directory per source (default: ARCHIVE-restored, next to
 #                               the archive, or ARCHIVE-restored-2 (-3, ...) if that exists).
 #   SOURCE...                   The sources to restore, PROJECT/NAME or just NAME (default: all of them).
 
 restoreSourceBackup() {
-    local archive='' keyFile='' destDir=''
+    local archive='' keyFile='' signerFile='' destDir=''
     local -a given=()
     while (( $# )); do
         case "$1" in
             -i | --identity) shift; keyFile="$1" ;;
+            --from) shift; signerFile="$1" ;;
             -o | --output-dir) shift; assertDirectory "$1"; destDir="$1" ;;
             -*) invalidArgs "unknown option: $1" ;;
             *) if [[ -z ${archive} ]]; then archive="$1"; else given+=("$1"); fi ;;
@@ -661,15 +671,21 @@ restoreSourceBackup() {
     local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}" # forgotten on return
     prepareValtKey "${keyFile}"
     _sourceKeyFile="${keyFile}"
+    _sourceSignerFile="${signerFile}"
     _sourceBackupPath="${archive}"
     local archiveMb; archiveMb="${ du -sm "${archive}" | gawk '{ print $1 + 1 }'; }"
     local workDir
     _sourceWaiting "Opening the backup" # a RAM disk, then decrypting it all, take seconds
     _sourceSecureDir workDir $(( archiveMb * 8 + 64 )) "the restored data" # the payload is compressed in the archive
     _backupManifest=''
-    extractSecureArchive -i "${keyFile}" -o "${workDir}" --manifest-handler _backupReadManifest "${archive}" ||
+    extractSecureArchive -i "${keyFile}" ${signerFile:+--from "${signerFile}"} -o "${workDir}" --manifest-handler _backupReadManifest "${archive}" ||
         fail "could not open" path "${archive}"
     _sourceStopWaiting
+    if [[ -n ${signerFile} ]]; then
+        show "Signatures verified: made with the key of" path "${signerFile}" glue "."
+    else
+        show "Signatures verified: made with your key" path "${keyFile}" glue "."
+    fi
     [[ -n ${_backupManifest} ]] || fail "not a valt backup, since it has no manifest:" path "${archive}"
     _backupRenameMoved "${workDir}"
 
@@ -748,6 +764,7 @@ _init_valt_source() {
     declare -ga _sourceSettingOrder=()   # NAME, tab, KEY, in the order declared
     declare -g _sourceCurrent=''         # the source whose hook is running
     declare -g _sourceKeyFile=''         # the key of the backup or restore running
+    declare -g _sourceSignerFile=''      # the public key of whoever made the backup being restored, if given
     declare -g _sourceRestoreRoot=''     # where restored files go
     declare -g _sourceBackupName=''      # the file name of the backup being restored
     declare -g _sourceBackupPath=''      # and its path, as given

@@ -88,6 +88,7 @@ _valt() {
                                     _arguments \
                                     '(--extract)'--extract'[For an archive made by another program that says how to restore it, extract its files instead of restoring it.]' \
                                     '(--force -f)'{--force,-f}'[Overwrite files that already exist in the directory.]' \
+                                    '(--from)'--from'[If someone else made it, their public key file (.pub), to check their signatures with.]:from:_files' \
                                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                                     '(--identity -i)'{--identity,-i}'[Your private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
                                     '(--output-dir -o)'{--output-dir,-o}'[The existing directory to extract into (default: the current directory).]:output-dir:_files -/' \
@@ -95,6 +96,7 @@ _valt() {
                                     ;;
                                 verify)
                                     _arguments \
+                                    '(--from)'--from'[If someone else made it, their public key file (.pub), to check their signatures with.]:from:_files' \
                                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                                     '(--identity -i)'{--identity,-i}'[Your private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
                                     '1:ARCHIVE:_files'
@@ -129,6 +131,7 @@ _valt() {
                     _arguments \
                     '(--extract)'--extract'[For an archive made by another program that says how to restore it, extract its files instead of restoring it.]' \
                     '(--force -f)'{--force,-f}'[Overwrite an existing output file or, for an archive, files that already exist in the directory.]' \
+                    '(--from)'--from'[If someone else made it, their public key file (.pub), to check their signature with (default: it must be signed with your own key).]:from:_files' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--identity -i)'{--identity,-i}'[The private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
                     '(--output -o)'{--output,-o}'[For a file, the output file ('\''-'\'' for standard output; default: FILE without .age). For an archive, the existing directory to extract into (default: the current directory).]:output:' \
@@ -227,6 +230,7 @@ _valt() {
                     ;;
                 restore)
                     _arguments \
+                    '(--from)'--from'[If someone else made it, their public key file (.pub), to check their signature with.]:from:_files' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--identity -i)'{--identity,-i}'[Your private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
                     '(--output-dir -o)'{--output-dir,-o}'[The existing directory to put restored files in, one directory per source (default: ARCHIVE-restored next to the backup, or ARCHIVE-restored-2 and so on if that exists).]:output-dir:_files -/' \
@@ -244,6 +248,7 @@ _valt() {
                     ;;
                 verify)
                     _arguments \
+                    '(--from)'--from'[If someone else made the encrypted files and archives, their public key file (.pub), to check their signatures with.]:from:_files' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--identity -i)'{--identity,-i}'[The private key file (default: the default key; see '\''valt default-key'\'').]:identity:_files' \
                     '*:FILE...:'

@@ -171,8 +171,21 @@ _removeOutputDirs() {
     local list dir; list="${ tempDirPath "${_outputDirsList}"; }"
     [[ -f ${list} ]] || return 0
     while IFS= read -r -d '' dir; do
-        rm -rf "${dir}"
+        [[ -d ${dir} ]] && _removeTree "${dir}"
     done < "${list}"
+}
+
+# Removes a directory and all in it, even if extracted from an archive with permissions, or on macOS locks or access
+# control lists, that prevent it. Args: dir
+
+_removeTree() {
+    rm -rf "$1" 2> /dev/null && return 0
+    if (( onMacOS )); then
+        /usr/bin/chflags -R 0 "$1"
+        /bin/chmod -R -N "$1"
+    fi
+    chmod -R u+rwX "$1"
+    rm -rf "$1"
 }
 
 # Fails, showing the strength report, if the passphrase in the named var is unsafe for protecting a file. Only warns if it

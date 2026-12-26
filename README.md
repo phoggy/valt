@@ -98,7 +98,16 @@ keep: put one in a password manager, on a USB drive or in cloud storage. Without
 computer leaves only the paper key to recover your files with.
 
 To encrypt for someone else as well, add `-r AGE_PUBLIC_KEY` or `-R their.pub` (both can be
-repeated). Use `--no-self` to leave your own key out.
+repeated). Use `--no-self` to leave your own key out. Give them your own public key file, `USER.pub`, too: they need it
+to check that the file is from you:
+
+```bash
+valt encrypt letter.txt -R bob.pub                # alex sends bob letter.txt.age and letter.txt.age.minisig2
+valt decrypt letter.txt.age --from alex.pub       # bob checks alex's signature, then decrypts it with his own key
+```
+
+`--from` works for archives and backups as well. Without it, valt opens only what you signed yourself. Get the public
+key file from the person in a way you trust: anyone could send you one and say that it is someone else's.
 
 ## Backups
 

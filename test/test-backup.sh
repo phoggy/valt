@@ -15,6 +15,9 @@ main() {
     testBackup2fasKeepsStored
     testBackup2fasWithAnotherKey
     testBackup2fasDamagedCopy
+    testBackup2fasUnsignedCopy
+    testBackup2fasSigningFails
+    testRestoreFromSomeoneElse
     testBadOptionsOpenNothing
     testUnreadableDownloadsFails
     testExportNameIsNotATime
@@ -330,6 +333,71 @@ testBackup2fasWithAnotherKey() {
 
     echo 'second' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
     output="${ valtIn "${home}" backup 2fas -y -i "${newKey}" -o "${dir}" -n three 2>&1; }" || fail "${output}"
+}
+
+# A stored copy without a signature, as an interrupt could leave with valt 0.10 or earlier, is replaced from its export
+
+testBackup2fasUnsignedCopy() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local export="${home}/Downloads/2fas-backup-20261001090000.2fas"
+    echo 'first' > "${export}"
+    local stored="${home}/valt-sources/valt/2fas/2fas-2026-10-01_09.00.00_UTC.2fas.age"
+    mkdir -p "${stored%/*}" || fail
+    encrypt "${export}" -R "${pubFile}" -o "${stored}" || fail
+    local output; output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n one 2>&1; }" ||
+        fail "the export must be stored again: ${output}"
+    assertFile "${stored}.minisig2"
+    assertEqual 'first' "${ decrypt -i "${keyFile}" "${stored}"; }"
+    assertFileDoesNotExist "${export}"
+
+    rm "${stored}.minisig2" || fail
+    output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" -n two 2>&1; }" &&
+        fail "an unsigned copy must not be backed up"
+    assertContains "Make a new export, delete that file" "${ stripAnsi "${output}"; }"
+}
+
+# If signing the copy fails, none is stored, the export is kept, and the next backup takes it
+
+testBackup2fasSigningFails() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local export="${home}/Downloads/2fas-backup-20261001090000.2fas"
+    echo 'first' > "${export}"
+    local shimDir; shimDir="${ makeTempDir; }"
+    printf '%s\n' '#!/usr/bin/env bash' '[[ $1 == -S ]] && exit 1' "exec '${ command -v minisign; }' \"\$@\"" \
+        > "${shimDir}/minisign" && chmod +x "${shimDir}/minisign" || fail
+    local output; output="${ PATH="${shimDir}:${PATH}" valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" 2>&1; }" &&
+        fail "it must fail when signing does"
+    assertEqual '' "${ ls -A "${home}/valt-sources/valt/2fas"; }" "nothing may be stored"
+    assertFile "${export}"
+    output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" 2>&1; }" || fail "the next must succeed: ${output}"
+}
+
+# A backup that someone else made, also for this key, is restored with their public key, and decrypt offers that command
+
+testRestoreFromSomeoneElse() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    local theirPub theirKey; newValtKeys 'theirs' "${ makeTempDir; }" theirPub theirKey
+    echo 'tokens' > "${home}/Downloads/2fas-backup-20261119130716.2fas"
+    valtIn "${home}" backup 2fas srcproj/thing -y -i "${theirKey}" -R "${pubFile}" -o "${dir}" > /dev/null 2>&1 ||
+        fail "backup failed"
+    local backup; backup="${ theBackup "${dir}"; }"
+    local out="${dir}/out"
+    mkdir "${out}" || fail
+    local output; output="${ valtIn "${home}" restore "${backup}" -i "${keyFile}" -o "${out}" 2>&1; }" &&
+        fail "it must need --from"
+    assertContains "--from THEIR.pub" "${ stripAnsi "${output}"; }"
+    output="${ valtIn "${home}" restore "${backup}" -i "${keyFile}" --from "${theirPub}" -o "${out}" 2>&1; }" || fail "${output}"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "Signatures verified: made with the key of ${theirPub}" "${output}"
+    assertContains "Open it with the key of whoever made the backup" "${output}"
+    assertFile "${out}/srcproj/thing/thing.txt"
+    assertFile "${out}/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
+
+    output="${ valtIn "${home}" decrypt "${backup}" -i "${keyFile}" --from "${theirPub}" 2>&1; }"
+    assertContains "-i ${keyFile} --from ${theirPub}" "${ stripAnsi "${output}"; }" "the command shown must work"
 }
 
 testBackup2fasDamagedCopy() {
@@ -660,7 +728,7 @@ EOF
     echo 'older' > "${older}"
     rm "${home}/valt-sources/valt/2fas/"*.minisig2 || fail
     output="${ answerValt "${home}" "${dir}" 'Delete it?' '\x1b\[D\r'; }"
-    assertContains "no signature for" "${output}"
+    assertContains "no signature for the stored export" "${output}"
     assertContains 'exit=1' "${output}"
     assertFile "${older}"
 }

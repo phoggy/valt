@@ -12,6 +12,9 @@ main() {
     testDecryptRequiresOutputForOtherNames
     testDecryptVerifiesSignature
     testDecryptFailsOnForeignSignature
+    testDecryptFromSomeoneElse
+    testDecryptFromRefusesOtherSigners
+    testDecryptArchiveFromSomeoneElse
     testDecryptDoesNotRemindPaperKey
     testDecryptWarnsWhenMinisignTooOld
     testDecryptVerifiesEd25519Signature
@@ -73,7 +76,7 @@ testDecryptVerifiesEd25519Signature() {
     assertFile "${dir}/old.txt.age.minisig"
     local output; output="${ valt decrypt -i "${edKey}" "${dir}/old.txt.age" 2>&1; }"
     assertEqual 0 $? "decrypt must succeed: ${output}"
-    [[ ${ stripAnsi "${output}"; } != *ignature* ]] || fail "the signature must verify quietly: ${output}"
+    assertContains "Signature verified: made with your key" "${ stripAnsi "${output}"; }"
     assertEqual 'old secret' "${ cat "${dir}/old.txt"; }"
 }
 
@@ -146,8 +149,70 @@ testDecryptFailsOnForeignSignature() {
     local file; newEncryptedFile file
     signFile "${otherKeyFile}" "${file}"
     local output; output="${ valt decrypt -i "${keyFile}" "${file}" 2>&1; }"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "not signed with your key" "${output}"
+    assertContains "--from THEIR.pub" "${output}" "it must say what to do"
+    assertFileDoesNotExist "${file%.age}"
+}
+
+# What someone else made and signed opens with their public key given, and only then
+
+testDecryptFromSomeoneElse() {
+    local file; newEncryptedFile file
+    signFile "${otherKeyFile}" "${file}"
+    local output; output="${ valt decrypt -i "${keyFile}" --from "${otherPubFile}" "${file}" 2>&1; }"
+    assertEqual 0 $? "decrypt --from must succeed: ${output}"
+    assertContains "Signature verified: made with the key of" "${ stripAnsi "${output}"; }"
+    assertContains "other.pub" "${output}"
+    assertEqual 'secret content' "${ cat "${file%.age}"; }"
+}
+
+testDecryptFromRefusesOtherSigners() {
+    local file; newEncryptedFile file
+    local output; output="${ valt decrypt -i "${keyFile}" --from "${otherPubFile}" "${file}" 2>&1; }"
+    assertNotEqual 0 $? "--from must fail for a file with no signature"
+    assertContains "could not check that" "${output}"
+    assertFileDoesNotExist "${file%.age}"
+
+    signFile "${keyFile}" "${file}"
+    output="${ valt decrypt -i "${keyFile}" --from "${otherPubFile}" "${file}" 2>&1; }"
+    assertNotEqual 0 $? "--from must fail for a file signed with another key"
+    assertContains "nothing shows that it is from them" "${output}"
+    assertFileDoesNotExist "${file%.age}"
+
+    removeSignatureFiles "${file}"
+    signFile "${otherKeyFile}" "${file}"
+    echo 'more' >> "${file}"
+    output="${ valt decrypt -i "${keyFile}" --from "${otherPubFile}" "${file}" 2>&1; }"
+    assertNotEqual 0 $? "--from must fail for a file that has changed"
     assertContains "Signature verification failed" "${output}"
     assertFileDoesNotExist "${file%.age}"
+
+    output="${ valt decrypt -i "${keyFile}" --from "${otherKeyFile}" "${file}" 2>&1; }"
+    assertNotEqual 0 $? "--from must refuse a private key"
+    assertContains "public key file (.pub)" "${output}"
+}
+
+testDecryptArchiveFromSomeoneElse() {
+    local inputDir; inputDir="${ makeTempDir; }"
+    echo 'for you' > "${inputDir}/letter.txt"
+    local archive; archive="${ newSecureArchive -C "${inputDir}" letter.txt -i "${otherKeyFile}" -R "${pubFile}" -n other \
+        -o "${ makeTempDir; }"; }" || fail
+    local destDir; destDir="${ makeTempDir; }"
+    local output; output="${ valt decrypt -i "${keyFile}" -o "${destDir}" "${archive}" 2>&1; }"
+    assertNotEqual 0 $? "an archive that someone else made must need --from"
+    assertContains "--from THEIR.pub" "${output}"
+    assertEqual '' "${ ls -A "${destDir}"; }" "nothing may be extracted"
+
+    output="${ valt decrypt -i "${keyFile}" --from "${otherPubFile}" -o "${destDir}" "${archive}" 2>&1; }"
+    assertEqual 0 $? "decrypt --from must extract it: ${output}"
+    assertContains "Signature verified: made with the key of" "${ stripAnsi "${output}"; }"
+    assertEqual 'for you' "${ cat "${destDir}/letter.txt"; }"
+
+    output="${ valt archive verify -i "${keyFile}" --from "${otherPubFile}" "${archive}" 2>&1; }"
+    assertEqual 0 $? "archive verify --from must succeed: ${output}"
+    output="${ valt archive verify -i "${keyFile}" --from "${pubFile}" "${archive}" 2>&1; }"
+    assertNotEqual 0 $? "archive verify --from must fail for another signer"
 }
 
 # Decrypting is what heirs do (often via the recover package, which cannot run 'valt paper'), so no reminder.

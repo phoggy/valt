@@ -51,8 +51,9 @@ __valtComplete() {
             local relIdx_=$(( cword - 3 ))
             ;;
         "archive extract")
-            [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--extract --force --help --identity --output-dir -f -h -i -o" -- "${cur}")); return; }
+            [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--extract --force --from --help --identity --output-dir -f -h -i -o" -- "${cur}")); return; }
             case "${prev}" in
+                --from) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                 --identity|-i) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                 --output-dir|-o) COMPREPLY=($(compgen -d -- "${cur}")); return ;;
             esac
@@ -60,8 +61,9 @@ __valtComplete() {
             (( relIdx_ == 0 )) && { COMPREPLY=($(compgen -f -- "${cur}")); return; }
             ;;
         "archive verify")
-            [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help --identity -h -i" -- "${cur}")); return; }
+            [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--from --help --identity -h -i" -- "${cur}")); return; }
             case "${prev}" in
+                --from) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                 --identity|-i) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
             esac
             local relIdx_=$(( cword - 3 ))
@@ -83,8 +85,9 @@ __valtComplete() {
                     local relIdx_=$(( cword - 2 ))
                     ;;
                 decrypt)
-                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--extract --force --help --identity --output -f -h -i -o" -- "${cur}")); return; }
+                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--extract --force --from --help --identity --output -f -h -i -o" -- "${cur}")); return; }
                     case "${prev}" in
+                        --from) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                         --identity|-i) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                     esac
                     local relIdx_=$(( cword - 2 ))
@@ -152,8 +155,9 @@ __valtComplete() {
                     (( relIdx_ == 0 )) && { COMPREPLY=($(compgen -f -- "${cur}")); return; }
                     ;;
                 restore)
-                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help --identity --output-dir -h -i -o" -- "${cur}")); return; }
+                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--from --help --identity --output-dir -h -i -o" -- "${cur}")); return; }
                     case "${prev}" in
+                        --from) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                         --identity|-i) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                         --output-dir|-o) COMPREPLY=($(compgen -d -- "${cur}")); return ;;
                     esac
@@ -169,8 +173,9 @@ __valtComplete() {
                     (( relIdx_ >= 0 )) && { COMPREPLY=($(compgen -W "$(__rayvnCompletionProjects)" -- "${cur}")); return; }
                     ;;
                 verify)
-                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help --identity -h -i" -- "${cur}")); return; }
+                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--from --help --identity -h -i" -- "${cur}")); return; }
                     case "${prev}" in
+                        --from) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                         --identity|-i) COMPREPLY=($(compgen -f -- "${cur}")); return ;;
                     esac
                     local relIdx_=$(( cword - 2 ))

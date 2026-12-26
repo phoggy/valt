@@ -50,6 +50,15 @@ main() {
     testExtractSecureArchiveCustomOutputDir
     testExtractSecureArchiveFailsOnTamperedOuter
     testExtractKeepsExistingFiles
+    testFailedExtractReplacesNothing
+    testExtractMovesProtectedEntries
+    testExtractMergesProtectedDirectories
+    testExtractIntoUnwritableParent
+    testExtractKeepsFullDirectory
+    testFailedPlacingKeepsTheRest
+    testPlaceOnAnotherVolume
+    testFailedCopyToAnotherVolume
+    testRestoreNixForSigner
     testExtractFindsExistingOddNames
     testExtractKeepsPermissions
     testExtractKeepsExistingDirPermissions
@@ -571,6 +580,200 @@ testExtractFindsExistingOddNames() {
     destDir="${ makeTempDir; }"
     extractSecureArchive "${archive}" -i "${keyFile}" -o "${destDir}" > /dev/null || fail "extracting to an empty directory failed"
     assertEqual 'archived' "${ cat "${destDir}/${names[0]}"; }"
+}
+
+# If extracting fails partway, e.g. because the disk is full, no incomplete file may have its final name, nor replace a
+# good one. The stand-in tar extracts a cut short file, then fails.
+
+testFailedExtractReplacesNothing() {
+    local destDir; destDir="${ makeTempDir; }"
+    echo 'good copy' > "${destDir}/file1.txt" || fail
+    local shimDir; shimDir="${ makeTempDir; }"
+    printf '%s\n' '#!/usr/bin/env bash' \
+        'if [[ $1 == xpJf ]]; then echo hel > "$4/file1.txt"; echo "disk full" >&2; exit 1; fi' \
+        "exec '${ command -v tar; }' \"\$@\"" > "${shimDir}/tar" && chmod +x "${shimDir}/tar" || fail
+    local output; output="${ ( PATH="${shimDir}:${PATH}"; extractSecureArchive "${archiveFile}" -i "${keyFile}" \
+        -o "${destDir}" --force ) 2>&1; }"
+    assertNotEqual 0 $? "it must fail"
+    assertContains "could not extract all of the archive's files" "${output}"
+    assertEqual 'good copy' "${ cat "${destDir}/file1.txt"; }" "the good copy must be kept"
+    local kept; kept="${ ls -Ad "${destDir}"/incomplete-extract-*; }"
+    assertEqual 'hel' "${ cat "${kept}/file1.txt"; }" "what was extracted must be kept, elsewhere"
+    assertContains "${kept##*/}" "${output}" "and it must say where"
+    assertEqual 2 "${ ls -A "${destDir}" | wc -l | tr -d ' '; }" "nothing else may be left"
+}
+
+# Directories that cannot simply be renamed: without write permission and, on macOS, locked or with an access control
+# list that denies deleting them, as ~/Documents has
+
+testExtractMovesProtectedEntries() {
+    local inputDir; inputDir="${ makeTempDir; }"
+    mkdir "${inputDir}/readonly" "${inputDir}/Documents" || fail
+    echo 'in readonly' > "${inputDir}/readonly/file" || fail
+    echo 'in documents' > "${inputDir}/Documents/file" || fail
+    echo 'locked' > "${inputDir}/locked" || fail
+    chmod 555 "${inputDir}/readonly" || fail
+    if (( onMacOS )); then
+        /bin/chmod +a 'group:everyone deny delete' "${inputDir}/Documents" || fail
+        /usr/bin/chflags uchg "${inputDir}/locked" || fail
+    fi
+    local archive; archive="${ newSecureArchive -C "${inputDir}" readonly Documents locked -i "${keyFile}" -R "${pubFile}" \
+        -n protected -o "${ makeTempDir; }"; }" || fail "could not make the archive"
+    local destDir; destDir="${ makeTempDir; }"
+    extractSecureArchive "${archive}" -i "${keyFile}" -o "${destDir}" || fail "extract failed"
+    assertEqual 'in readonly' "${ cat "${destDir}/readonly/file"; }"
+    assertEqual 'in documents' "${ cat "${destDir}/Documents/file"; }"
+    assertMode 555 "${destDir}/readonly"
+    assertEqual 3 "${ ls -A "${destDir}" | wc -l | tr -d ' '; }" "no hidden directory may be left"
+    if (( onMacOS )); then
+        assertContains 'deny delete' "${ /bin/ls -lde "${destDir}/Documents"; }" "its access control list must be kept"
+        assertContains 'uchg' "${ /bin/ls -lO "${destDir}/locked"; }" "its lock must be kept"
+        assertEqual 'locked' "${ cat "${destDir}/locked"; }"
+    fi
+    local dir
+    for dir in "${inputDir}" "${destDir}"; do
+        _removeTree "${dir}" || fail "could not remove" path "${dir}"
+        assertFileDoesNotExist "${dir}"
+    done
+}
+
+# The output directory need not be writable if those in it that the archive has files for are, e.g. for / or /Users
+
+testExtractIntoUnwritableParent() {
+    local inputDir; inputDir="${ makeTempDir; }"
+    mkdir -p "${inputDir}/alex" "${inputDir}/bob" && echo 'mine' > "${inputDir}/alex/file" || fail
+    local archive; archive="${ newSecureArchive -C "${inputDir}" alex/file -i "${keyFile}" -R "${pubFile}" -n parent \
+        -o "${ makeTempDir; }"; }" || fail "could not make the archive"
+    local destDir; destDir="${ makeTempDir; }"
+    mkdir "${destDir}/alex" && chmod 555 "${destDir}" || fail
+    local output; output="${ ( extractSecureArchive "${archive}" -i "${keyFile}" -o "${destDir}" ) 2>&1; }"
+    local status=$?
+    chmod 755 "${destDir}" || fail
+    assertEqual 0 ${status} "it must extract: ${output}"
+    assertEqual 'mine' "${ cat "${destDir}/alex/file"; }"
+    assertEqual 'file' "${ ls -A "${destDir}/alex"; }" "nothing else may be left"
+}
+
+# Directories are merged into those that exist, even if archived locked, or read only
+
+testExtractMergesProtectedDirectories() {
+    local inputDir; inputDir="${ makeTempDir; }"
+    mkdir "${inputDir}/readonly" "${inputDir}/locked" || fail
+    echo 'one' > "${inputDir}/readonly/file" || fail
+    echo 'two' > "${inputDir}/locked/file" || fail
+    chmod 555 "${inputDir}/readonly" || fail
+    (( onMacOS )) && { /usr/bin/chflags uchg "${inputDir}/locked" || fail; }
+    local archive; archive="${ newSecureArchive -C "${inputDir}" readonly locked -i "${keyFile}" -R "${pubFile}" -n merged \
+        -o "${ makeTempDir; }"; }" || fail "could not make the archive"
+    local destDir; destDir="${ makeTempDir; }"
+    mkdir "${destDir}/readonly" "${destDir}/locked" || fail
+    extractSecureArchive "${archive}" -i "${keyFile}" -o "${destDir}" || fail "extract failed"
+    assertEqual 'one' "${ cat "${destDir}/readonly/file"; }"
+    assertEqual 'two' "${ cat "${destDir}/locked/file"; }"
+    assertEqual 2 "${ ls -A "${destDir}" | wc -l | tr -d ' '; }" "no hidden directory may be left"
+    _removeTree "${inputDir}" || fail
+}
+
+# A file cannot replace a directory that has others in it: nothing may be extracted, even with --force
+
+testExtractKeepsFullDirectory() {
+    local destDir; destDir="${ makeTempDir; }"
+    mkdir "${destDir}/file2.txt" || fail
+    echo 'other work' > "${destDir}/file2.txt/other" || fail
+    echo 'newer work' > "${destDir}/file1.txt" || fail
+    local output; output="${ ( extractSecureArchive "${archiveFile}" -i "${keyFile}" -o "${destDir}" --force ) 2>&1; }"
+    assertNotEqual 0 $? "it must fail"
+    assertContains "a directory that is not empty" "${output}"
+    assertEqual 'newer work' "${ cat "${destDir}/file1.txt"; }"
+    assertEqual 'other work' "${ cat "${destDir}/file2.txt/other"; }"
+}
+
+# If a file cannot be put in place, the others are, and it is kept, even if the archive's own directory is protected
+
+testFailedPlacingKeepsTheRest() {
+    local inputDir; inputDir="${ makeTempDir; }"
+    mkdir "${inputDir}/closed" || fail
+    echo 'open' > "${inputDir}/open.txt" || fail
+    echo 'new' > "${inputDir}/closed/file" || fail
+    (( onMacOS )) && { /bin/chmod +a 'group:everyone deny delete' "${inputDir}" || fail; }
+    local archive; archive="${ newSecureArchive -C "${inputDir}" . -i "${keyFile}" -R "${pubFile}" -n closed \
+        -o "${ makeTempDir; }"; }" || fail "could not make the archive"
+    local destDir; destDir="${ makeTempDir; }"
+    mkdir "${destDir}/closed" && echo 'old' > "${destDir}/closed/file" && chmod 555 "${destDir}/closed" || fail
+    local output; output="${ ( extractSecureArchive "${archive}" -i "${keyFile}" -o "${destDir}" --force ) 2>&1; }"
+    local status=$?
+    chmod 755 "${destDir}/closed" || fail
+    if (( EUID )); then # root can write in it
+        assertNotEqual 0 ${status} "it must fail"
+        assertContains "could not put all of the archive's files in" "${output}"
+        assertEqual 'old' "${ cat "${destDir}/closed/file"; }"
+        assertEqual 'open' "${ cat "${destDir}/open.txt"; }"
+        local -a kept=("${destDir}"/incomplete-extract-*)
+        assertEqual 'new' "${ cat "${kept[0]}/closed/file"; }" "the file that could not be put in place must be kept"
+    fi
+    _removeTree "${inputDir}" || fail
+}
+
+# Files are copied, then renamed, into a directory on another volume (where the two temp directories are on different ones)
+
+testPlaceOnAnotherVolume() {
+    local to; to="${ makeTempDir; }"
+    local from; from="${ mktemp -d "${TMPDIR:-/tmp}/valt-test-XXXXXX"; }" || fail
+    [[ ${ _deviceOf "${from}"; } != "${ _deviceOf "${to}"; }" ]] || echo "only one volume to test with"
+    mkdir "${from}/dir" "${to}/dir" || fail
+    echo 'new' > "${from}/dir/file" || fail
+    echo 'old' > "${to}/dir/file" || fail
+    ln -s missing "${from}/link" || fail
+    chmod 640 "${from}/dir/file" || fail
+    _placeExtracted "${from}" "${to}" || { rm -rf "${from}"; fail "it must succeed"; }
+    assertEqual 'new' "${ cat "${to}/dir/file"; }"
+    assertMode 640 "${to}/dir/file"
+    assertEqual 'missing' "${ readlink "${to}/link"; }"
+    assertEqual 2 "${ ls -A "${to}" | wc -l | tr -d ' '; }" "nothing else may be left"
+    rm -rf "${from}"
+}
+
+# If copying to another volume fails partway, e.g. because it is full, the good file there is kept. A directory above it
+# that is on yet another volume, and not writable, does not matter if nothing goes directly into it. Volumes, and a full
+# one, are pretended.
+
+testFailedCopyToAnotherVolume() {
+    local from to; from="${ makeTempDir; }"; to="${ makeTempDir; }"
+    mkdir -p "${from}/home/alex" "${to}/home/alex" || fail
+    echo 'new and longer' > "${from}/home/alex/file" || fail
+    echo 'good' > "${to}/home/alex/file" || fail
+    chmod 555 "${to}/home" || fail
+    local script='
+        rayvnTest_ModifiableFunctions=1
+        source rayvn.up "valt/archive"
+        _deviceOf() { [[ $1 == "${toDir}" || $1 == "${toDir}/home" ]] && echo 3 || echo 2; }
+        if [[ -n ${full} ]]; then
+            _deviceOf() { [[ $1 == "${toDir}"* ]] && echo 3 || echo 2; }
+            cp() { echo cut > "${@: -1}/file"; return 1; }
+        fi
+        _placeExtracted "${fromDir}" "${toDir}"'
+    local output; output="${ full=1 fromDir="${from}" toDir="${to}" bash -c "${script}" 2>&1; }"
+    assertNotEqual 0 $? "it must fail when the copy does"
+    assertEqual 'good' "${ cat "${to}/home/alex/file"; }" "the good file must be kept"
+    assertEqual 'file' "${ ls -A "${to}/home/alex"; }" "no partial copy may be left"
+    assertEqual 'new and longer' "${ cat "${from}/home/alex/file"; }" "what was extracted must be kept"
+
+    output="${ full='' fromDir="${from}" toDir="${to}" bash -c "${script}" 2>&1; }"
+    assertEqual 0 $? "a directory that nothing goes into need not be writable: ${output}"
+    assertEqual 'new and longer' "${ cat "${to}/home/alex/file"; }"
+    chmod 755 "${to}/home" || fail
+}
+
+# Restoring with --from needs a valt that has it, so not the release that made the backup if that is older
+
+testRestoreNixForSigner() {
+    local file; file="${ makeTempFile; }"
+    local -A expected=([v0.10.0]='' [v0.9.1]='' [v0.11.0]=/v0.11.0 [v1.0.0]=/v1.0.0) tag
+    for tag in "${!expected[@]}"; do
+        echo "{\"tool\": \"valt\", \"restore\": {\"nix\": \"github:phoggy/valt/${tag}\"}}" > "${file}" || fail
+        assertEqual "github:phoggy/valt${expected[${tag}]}" "${ _archiveRestoreNix "${file}" alex.pub; }"
+        assertEqual "github:phoggy/valt/${tag}" "${ _archiveRestoreNix "${file}"; }"
+    done
 }
 
 # rayvn's umask (0077) must not take the group's and others' permissions from the files extracted

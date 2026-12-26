@@ -90,9 +90,9 @@ source${newNameInitialCap}Restore() { snapshotRestore "$@"; }
 source${newNameInitialCap}Note() {
     local file; file="${ snapshotRestoredFile; }"
     cat << EOF
-The ${newName} export is saved, still encrypted to your key, as ${ tildePath "${file}"; }. To recover from it:
+The ${newName} export is saved, still encrypted, as ${ tildePath "${file}"; }. To recover from it:
 
-1. Open it with the same key as the backup:
+1. Open it with ${ snapshotKeyHint; }:
 
        valt decrypt ${file##*/}
 

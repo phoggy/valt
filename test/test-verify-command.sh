@@ -10,6 +10,7 @@ main() {
     testVerifyIgnoresAgeProgressNotes
     testVerifyArchive
     testVerifyArchiveFromAnotherKey
+    testVerifyFromSomeoneElse
     testVerifySignedFile
     testVerifyUnsignedArmoredFile
     testVerifyFileForAnotherKey
@@ -109,6 +110,17 @@ testVerifyArchiveFromAnotherKey() {
     [[ ${output} != *"Signatures verified"* ]] || fail "an archive signed with another key must not verify"
 }
 
+testVerifyFromSomeoneElse() {
+    local archive; newArchive archive "${otherKeyFile}" "${pubFile}"
+    local file; newEncryptedFile file "${pubFile}" secret.txt.age
+    signFile "${otherKeyFile}" "${file}"
+    local output; output="${ valt verify -i "${keyFile}" --from "${otherPubFile}" "${archive}" "${file}" 2>&1; }"
+    assertEqual 0 $? "verify --from must succeed: ${output}"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "Signatures verified for" "${output}"
+    assertContains "its signature verifies: made with the key of" "${output}"
+}
+
 # Creates a file encrypted to recipientFile, setting the named var to its path. Optional args are passed to encrypt.
 
 newEncryptedFile() {
@@ -149,8 +161,8 @@ testVerifyFileWithBadSignature() {
     local output; output="${ valt verify -i "${keyFile}" "${file}" 2>&1; }"
     assertNotEqual 0 $? "verify of a file signed with another key must fail"
     output="${ stripAnsi "${output}"; }"
-    assertContains "was made with a different key than" "${output}"
-    assertContains "Signature verification failed" "${output}"
+    assertContains "not signed with your key" "${output}"
+    assertContains "--from THEIR.pub" "${output}" "it must say what to do"
 }
 
 testVerifyChangedFile() {

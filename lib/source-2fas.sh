@@ -100,13 +100,13 @@ source2FASNote() {
     local file; file="${ snapshotRestoredFile; }"
     local name="${file##*/}"
     cat << EOF
-The 2FAS export is saved, still encrypted to your key, as:
+The 2FAS export is saved, still encrypted, as:
 
     ${ tildePath "${file}"; }
 
 To restore the tokens to a phone:
 
-1. Open it with the same key as the backup:
+1. Open it with ${ snapshotKeyHint; }:
 
        valt decrypt ${name}
 
