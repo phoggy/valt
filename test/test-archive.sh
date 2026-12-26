@@ -59,6 +59,8 @@ main() {
     testPlaceOnAnotherVolume
     testFailedCopyToAnotherVolume
     testRestoreNixForSigner
+    testInstalledChoice
+    testExtractIgnoresUnknownKeywords
     testExtractFindsExistingOddNames
     testExtractKeepsPermissions
     testExtractKeepsExistingDirPermissions
@@ -590,7 +592,7 @@ testFailedExtractReplacesNothing() {
     echo 'good copy' > "${destDir}/file1.txt" || fail
     local shimDir; shimDir="${ makeTempDir; }"
     printf '%s\n' '#!/usr/bin/env bash' \
-        'if [[ $1 == xpJf ]]; then echo hel > "$4/file1.txt"; echo "disk full" >&2; exit 1; fi' \
+        'if [[ " $* " == *" -xpJf "* ]]; then echo hel > "${!#}/file1.txt"; echo "disk full" >&2; exit 1; fi' \
         "exec '${ command -v tar; }' \"\$@\"" > "${shimDir}/tar" && chmod +x "${shimDir}/tar" || fail
     local output; output="${ ( PATH="${shimDir}:${PATH}"; extractSecureArchive "${archiveFile}" -i "${keyFile}" \
         -o "${destDir}" --force ) 2>&1; }"
@@ -764,6 +766,27 @@ testFailedCopyToAnotherVolume() {
     chmod 755 "${to}/home" || fail
 }
 
+# A valt that only Nix runs is not installed
+
+testInstalledChoice() {
+    local script='rayvnTest_ModifiableFunctions=1; source rayvn.up "valt/archive"
+        _archiveInstalledChoice valt; valtCommand() { echo "nix run x --"; }; _archiveInstalledChoice valt; _archiveInstalledChoice abc'
+    assertEqual $'Restore with valt (installed)\nRestore with this valt\nRestore with abc (installed)' "${ bash -c "${script}"; }"
+}
+
+# GNU tar must not warn of macOS details that it does not know: here, a made-up one, in a pax header
+
+testExtractIgnoresUnknownKeywords() {
+    if ! tar --version | grep -q 'GNU tar'; then echo "GNU tar only"; return 0; fi
+    local dir; dir="${ makeTempDir; }"
+    echo 'text' > "${dir}/file" || fail
+    tar -C "${dir}" --format=pax --pax-option='LIBARCHIVE.creationtime:=1' -cJf "${dir}/payload.tar" file || fail
+    [[ ${ tar tJf "${dir}/payload.tar" 2>&1; } == *'unknown extended header'* ]] || fail "plain tar must warn"
+    mkdir "${dir}/out" || fail
+    assertEqual '' "${ ( _extractPayload "${dir}/payload.tar" "${dir}/out" 0 ) 2>&1; }"
+    assertEqual 'text' "${ cat "${dir}/out/file"; }"
+}
+
 # Restoring with --from needs a valt that has it, so not the release that made the backup if that is older
 
 testRestoreNixForSigner() {
@@ -871,13 +894,13 @@ testShowIncludedFiles() {
     local included; included="${ makeTempDir; }"
     touch "${included}/tokens.2fas.age" "${included}/other.txt.age" "${included}/notes.txt"
     printf 'Authenticator tokens.\nImport them in the app.\n' > "${included}/tokens.2fas.age.note"
-    local output; output="${ stripAnsi "${ showIncludedFiles "${included}" 'Where they are:' 2>&1; }"; }"
+    local output; output="${ stripAnsi "${ showIncludedFiles "${included}" 'Where they are:' "${keyFile}" 2>&1; }"; }"
     assertContains 'Included Files Found' "${output}"
     assertContains 'Where they are:' "${output}"
     assertContains 'tokens.2fas.age (note follows)' "${output}"
     assertContains 'Import them in the app.' "${output}"
     assertContains 'other.txt.age (no note)' "${output}"
-    assertContains 'Open it with the same key: valt decrypt other.txt.age' "${output}" # instead of a note
+    assertContains "Open it with the same key: valt decrypt ${included}/other.txt.age -i ${keyFile}" "${output}" # instead of a note
     [[ ${output} != *notes.txt* ]] || fail "only .age and .valt files are shown: ${output}"
     [[ ${output%%tokens.2fas.age*} == *other.txt.age* ]] || fail "files must be in name order: ${output}"
     assertEqual '' "${ showIncludedFiles "${ makeTempDir; }"; }"

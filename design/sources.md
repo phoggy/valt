@@ -315,8 +315,10 @@ Where step 4's code differs from, or adds to, the design above:
   is stored, if you agreed to that; with `--yes`, only those identical to it. The time of the stored copy is the one in
   its name: its file's time is lost when the store is copied.
 - **More helpers**: `sourceRestoreDir` (a source's directory for restored files, `DIR/PROJECT/NAME`), `sourceKeyFile`,
-  `sourceSignerFile` (whose public key to verify a restored file with), `sourceAssumeYes` (`valt backup --yes`, which takes new exports without asking), `sourceName`,
-  `sourceProjectInstalled`, `snapshotRestoredFile` and `snapshotKeyHint` (for a note) and `compactTimeEpoch` (for Find).
+  `sourceSignerFile` (whose public key to verify a restored file with), `sourceRecipientArgs` (the backup's recipients, for data that a source encrypts itself),
+  `sourceAssumeYes` (`valt backup --yes`, which takes new exports without asking), `sourceName`,
+  `sourceProjectInstalled`, `snapshotRestoredFile`, `snapshotKeyHint` and
+  `snapshotOpenCommand` (for a note) and `compactTimeEpoch` (for Find).
 - **Manifest**: `backupVersion: "1.0"` (the archive's own `archiveVersion` is still the secure archive format's), with
   `restore` naming `valt restore` (so `valt decrypt` offers it, as for wardn) and `extract: "discouraged"`.
 - **Bitwarden's server** is not a setting (that would ask everyone for it): it is `https://vault.bitwarden.com`, or

@@ -135,7 +135,8 @@ valt restore backup-TIMESTAMP.valt # restore every source in it
   (Settings → 2FAS Backup → Export), keep the password in your vault, and copy the export to your Downloads folder.
   The next backup offers to take it: it keeps it encrypted to your key in `~/valt-sources/`, deletes it from Downloads,
   and uses the kept copy in later backups (the 2 before it are kept there too, but not backed up), warning once it is more than 90 days old (`valt config snapshotMaxAge DAYS`
-  changes that). Export again when you add tokens.
+  changes that). Export again when you add tokens. In a backup made for others too (`-R THEIR.pub`), they can open it as
+  well.
 - **Restoring** puts each source back: a Bitwarden vault into an empty vault, and a 2FAS export, still encrypted, into
   `BACKUP-restored/`. Then it says how to finish, e.g. how to open the export, and where the restored vault keeps its
   password.
@@ -259,7 +260,7 @@ command does it:
 nix run github:phoggy/valt#recover -- decrypt FILE -i KEY_FILE
 ```
 
-The first run downloads what it needs (about 1 GB), so it can take several minutes; later runs start at once.
+The first run downloads what it needs, which takes about 2 GB of disk space and can take several minutes; later runs start at once.
 
 We suggest this for recovery, rather than installing valt, because:
 

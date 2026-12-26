@@ -31,6 +31,8 @@ ${NOTES_SECTION}${RESTORE_SECTION}
 
   age        Encryption tool used to protect the archive contents. See
              https://github.com/FiloSottile/age/releases
+             Version 1.3.0 or later, for its post-quantum keys. An older one, as some Linux systems
+             have, says "unknown identity type": your files are fine, but it cannot open them.
 
   minisign   Signing tool used to verify the archive has not been tampered with. See
              https://jedisct1.github.io/minisign/${MINISIGN_NOTE}
@@ -95,6 +97,9 @@ ${RECOVER_COMMANDS}
        tar xJf ${PAYLOAD_NAME}
 
   The files are now in your current directory.
+
+  Linux's tar may say "Ignoring unknown extended header keyword" many times, for an archive made on a
+  Mac: that does no harm.
 
 
 ▋ Reference

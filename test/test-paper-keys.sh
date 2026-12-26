@@ -23,6 +23,7 @@ main() {
     testPaperUsesStyle
     testPaperDocumentData
     testPaperKeyFileCommands
+    testRecoverQrtool
     testPaperPathWithSpace
     testTypstVersionCheck
     testPaperIncompleteKeyInfo
@@ -241,7 +242,7 @@ testPaperPathWithSpace() {
 testPaperKeyFileCommands() {
     local template="${valtHome}/etc/key-doc-template.typ"
     local convert check; convert="${ grep 'base64 -d' "${template}"; }"
-    check="${ grep 'sha256sum' "${template}" | sort -u; }"
+    check="${ grep '^sha256sum' "${template}" | sort -u; }"
     assertEqual 1 "${ wc -l <<< "${convert}" | tr -d ' '; }" "one command must convert the PEM text"
     assertEqual 1 "${ wc -l <<< "${check}" | tr -d ' '; }" "the same command must check either key file"
     local dir; dir="${ makeTempDir; }"
@@ -283,6 +284,30 @@ testPaperKeyFileCommands() {
     printf '%s\n' "${first}" "${wrong}${body:1}" "${last}" > "${dir}/TEXT_FILE" || fail
     ( cd "${dir}" && bash -c "${convert}" ) || fail
     assertNotEqual "${checksum}" "${ cd "${dir}" && bash -c "${check}"; }" "a wrong character must change it"
+}
+
+# The recovery package's qrtool gives what qrtool does, but fails, saying what to try, if there is no code in the image
+
+testRecoverQrtool() {
+    local dir; dir="${ makeTempDir; }"
+    local tool="${dir}/recover-qrtool"
+    gsed "s|@qrtool@|${ command -v qrtool; }|" "${valtHome}/etc/recover-qrtool.sh" > "${tool}" && chmod +x "${tool}" || fail
+    qrtool encode -r "${keyFile}" -l l -o "${dir}/key.png" || fail
+    "${tool}" decode "${dir}/key.png" > "${dir}/key" || fail "a code must be decoded"
+    cmp -s "${keyFile}" "${dir}/key" || fail "the key must be the same"
+
+    printf 'P1 40 40\n%s\n' "${ printf '0 %.0s' {1..1600}; }" > "${dir}/blank.pbm" || fail
+    qrtool encode -o "${dir}/small.png" 'x' && "${tool}" --version | grep -q qrtool || fail "other commands must be passed on"
+    local output; output="${ "${tool}" decode "${dir}/blank.pbm" 2>&1 > "${dir}/key"; }"
+    assertNotEqual 0 $? "an image without a code must fail"
+    assertContains "No QR code could be read in the image" "${output}"
+    assertContains "300 dpi" "${output}"
+    assertEqual 0 "${ wc -c < "${dir}/key" | tr -d ' '; }"
+
+    echo 'not an image' > "${dir}/photo.heic" || fail
+    output="${ "${tool}" decode "${dir}/photo.heic" 2>&1 > "${dir}/key"; }"
+    assertNotEqual 0 $? "a file that is not an image must fail"
+    assertContains "often HEIC" "${output}"
 }
 
 # typst 0.15 or later is required, for the variable fonts.

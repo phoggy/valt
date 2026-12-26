@@ -18,6 +18,7 @@ main() {
     testBackup2fasUnsignedCopy
     testBackup2fasSigningFails
     testRestoreFromSomeoneElse
+    testSnapshotOpenCommand
     testBadOptionsOpenNothing
     testUnreadableDownloadsFails
     testExportNameIsNotATime
@@ -262,9 +263,39 @@ testBackup2fas() {
     assertEqual 'newest tokens' "${ decrypt -i "${keyFile}" "${restored}"; }"
     verifyFileSignature "${keyFile}" "${restored}" || fail "the restored export's signature must verify"
     assertContains "The export from 2026-11-19_13.07.16_UTC" "${output}"
-    assertContains "valt decrypt 2fas-2026-11-19_13.07.16_UTC.2fas.age" "${output}"
+    assertContains "       valt decrypt ${restored} -i ${keyFile}"$'\n' "${output}" "a command that works anywhere"
     assertContains "in the password manager item '2FAS export'" "${output}"
     assertContains $'\n\n'"'2FAS export': in the folder Recovery" "${output}" "apart from the notes above"
+}
+
+# The command that a restore's note gives has the key, unless it is the default, and paths as typed in a shell; for a
+# backup that someone else made with valt 0.10 or earlier, the export needs their key
+
+testSnapshotOpenCommand() {
+    local dir; dir="${ makeTempDir; }"
+    local script='
+        rayvnTest_ModifiableFunctions=1
+        source rayvn.up "valt/snapshot"
+        snapshotRestoredFile() { echo "${HOME}/My Backups/2fas.age"; }
+        sourceKeyFile() { echo "${key}"; }
+        sourceSignerFile() { echo "${signer:-${key}}"; }
+        sourceEntryValue() { [[ -n ${shared} ]] && echo "${shared}" || fail "no entry"; }
+        defaultValtKeyFile() { echo "${HOME}/alex.key"; }
+        echo "${ snapshotKeyHint; }: ${ snapshotOpenCommand; }"'
+    touch "${dir}/alex.key" "${dir}/bob.key" || fail
+    echo 'alex' > "${dir}/alex.pub" || fail
+    run() { HOME="${dir}" bash -c "${script}" 2>&1; }
+    assertEqual 'the same key as the backup: valt decrypt ~/My\ Backups/2fas.age' "${ key="${dir}/alex.key" run; }"
+    assertEqual 'the same key as the backup: valt decrypt ~/My\ Backups/2fas.age -i ~/bob.key' "${ key="${dir}/bob.key" run; }"
+    assertEqual 'the same key as the backup: valt decrypt ~/My\ Backups/2fas.age -i ~/bob.key --from ~/alex.pub' \
+        "${ shared=true signer="${dir}/alex.pub" key="${dir}/bob.key" run; }"
+    assertEqual 'the same key as the backup' \
+        "${ shared=false signer="${dir}/elsewhere.pub" key="${dir}/alex.key" run | cut -d: -f1; }" "made by the key itself"
+    assertEqual 'the key of whoever made the backup, since only that one can: valt decrypt ~/My\ Backups/2fas.age -i KEY_FILE' \
+        "${ signer="${dir}/alex.pub" key="${dir}/bob.key" run; }"
+    assertEqual 'the same key as the backup: valt decrypt ~/My\ Backups/2fas.age' \
+        "${ signer="${dir}/alex.pub" key="${dir}/alex.key" run; }" "--from with your own key"
+    unset -f run
 }
 
 # With no export stored or found, the backup fails, saying how to make one, before the passphrase is asked for (none is
@@ -392,9 +423,30 @@ testRestoreFromSomeoneElse() {
     output="${ valtIn "${home}" restore "${backup}" -i "${keyFile}" --from "${theirPub}" -o "${out}" 2>&1; }" || fail "${output}"
     output="${ stripAnsi "${output}"; }"
     assertContains "Signatures verified: made with the key of ${theirPub}" "${output}"
-    assertContains "Open it with the key of whoever made the backup" "${output}"
     assertFile "${out}/srcproj/thing/thing.txt"
-    assertFile "${out}/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
+
+    # The command shown opens the export
+
+    assertContains "Open it with the same key as the backup" "${output}"
+    [[ ${output} =~ \ +(valt\ decrypt\ [^$'\n']+) ]] || fail "no command: ${output}"
+    ( HOME="${home}" bash -c "${BASH_REMATCH[1]}" ) > /dev/null 2>&1 || fail "it must work: ${BASH_REMATCH[1]}"
+    assertEqual 'tokens' "${ cat "${out}/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas"; }"
+    assertEqual 'tokens' "${ decrypt -i "${theirKey}" "${out}/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"; }" \
+        "whoever made it must be able to open it too"
+
+    # The copy that is kept is not shared; and with --no-self, the backup's is only for them
+
+    local stored="${home}/valt-sources/valt/2fas/2fas-2026-11-19_13.07.16_UTC.2fas.age"
+    assertEqual 'tokens' "${ decrypt -i "${theirKey}" "${stored}"; }"
+    ( decrypt -i "${keyFile}" "${stored}" ) > /dev/null 2>&1 && fail "the kept copy must be only for its owner"
+    valtIn "${home}" backup 2fas -y -i "${theirKey}" -R "${pubFile}" --no-self -n only -o "${dir}" > /dev/null 2>&1 ||
+        fail "backup --no-self failed"
+    mkdir "${dir}/only" || fail
+    valtIn "${home}" restore "${dir}"/only-*.valt -i "${keyFile}" --from "${theirPub}" -o "${dir}/only" > /dev/null 2>&1 ||
+        fail "restoring that failed"
+    local only="${dir}/only/valt/2fas/${stored##*/}"
+    assertEqual 'tokens' "${ decrypt -i "${keyFile}" "${only}"; }"
+    ( decrypt -i "${theirKey}" "${only}" ) > /dev/null 2>&1 && fail "with --no-self, it must not be for its maker"
 
     output="${ valtIn "${home}" decrypt "${backup}" -i "${keyFile}" --from "${theirPub}" 2>&1; }"
     assertContains "-i ${keyFile} --from ${theirPub}" "${ stripAnsi "${output}"; }" "the command shown must work"

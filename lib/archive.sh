@@ -323,7 +323,7 @@ verifySecureArchive() {
     # Extract outer archive (contents are still encrypted — regular temp dir is fine)
 
     local outerDir; outerDir="${ makeTempDir; }"
-    tar xJf "${archiveFile}" -C "${outerDir}" || fail
+    tar "${_tarReadArgs[@]}" -xJf "${archiveFile}" -C "${outerDir}" || fail
 
     # Verifying each signature and decrypting all decrypt the private key, so ask for its passphrase once, before the
     # first. Shadow with a local variable so that it will go out of scope when we exit.
@@ -341,7 +341,7 @@ verifySecureArchive() {
 
     local innerDir; _makeInnerDir "${archiveFile}" innerDir
     decrypt -i "${keyFile}" -o "${innerDir}/decrypted.tar.xz" "${outerDir}/${_archiveEncryptedName}" || fail
-    tar xJf "${innerDir}/decrypted.tar.xz" -C "${innerDir}" || fail
+    tar "${_tarReadArgs[@]}" -xJf "${innerDir}/decrypted.tar.xz" -C "${innerDir}" || fail
 
     # Verify inner payload signature, and the manifest's
 
@@ -393,7 +393,7 @@ extractSecureArchive() {
     # Extract outer archive (contents are still encrypted — regular temp dir is fine)
 
     local outerDir; outerDir="${ makeTempDir; }"
-    tar xJf "${archiveFile}" -C "${outerDir}" || fail
+    tar "${_tarReadArgs[@]}" -xJf "${archiveFile}" -C "${outerDir}" || fail
 
     # Verifying each signature and decrypting all decrypt the private key, so ask for its passphrase once, before the
     # first. Shadow with a local variable so that it will go out of scope when we exit.
@@ -411,7 +411,7 @@ extractSecureArchive() {
 
     local innerDir; _makeInnerDir "${archiveFile}" innerDir
     decrypt -i "${keyFile}" -o "${innerDir}/decrypted.tar.xz" "${outerDir}/${_archiveEncryptedName}" || fail
-    tar xJf "${innerDir}/decrypted.tar.xz" -C "${innerDir}" || fail
+    tar "${_tarReadArgs[@]}" -xJf "${innerDir}/decrypted.tar.xz" -C "${innerDir}" || fail
 
     # Verify inner payload signature, and the manifest's
 
@@ -445,12 +445,12 @@ extractPublicArchive() {
     local publicArchive="${privateArchive}.pub"
     local tmpDir; tmpDir="${ makeTempDir; }"
     local -a members=() pubFiles=()
-    mapfile -t members < <( tar tJf "${privateArchive}" ) || fail
+    mapfile -t members < <( tar "${_tarReadArgs[@]}" -tJf "${privateArchive}" ) || fail
     local member
     for member in "${members[@]}"; do
         [[ ${member} == "${_archiveEncryptedName}" ]] || pubFiles+=("${member}")
     done
-    tar xJf "${privateArchive}" -C "${tmpDir}" "${pubFiles[@]}" || fail
+    tar "${_tarReadArgs[@]}" -xJf "${privateArchive}" -C "${tmpDir}" "${pubFiles[@]}" || fail
     _writeFile "${publicArchive}" _tarCreate 1 -C "${tmpDir}" "${pubFiles[@]}" || fail
 }
 
@@ -561,9 +561,11 @@ showArchiveRestoreCommands() {
 #
 #   dir (dir)          The directory holding the included files, e.g. an extracted archive's included/.
 #   [intro] (string)   Text to show after the header, e.g. where the files are.
+#   [keyFile] (file)   The private key file that opened the archive, for the commands that open them.
+#   [signerFile] (file)  The public key file of whoever made the archive, if someone else.
 
 showIncludedFiles() {
-    local dir="$1" intro="${2:-}"
+    local dir="$1" intro="${2:-}" keyFile="${3:-}" signerFile="${4:-}"
     local -a files=()
     local file note line
     for file in "${dir}"/*.valt "${dir}"/*.age; do
@@ -582,7 +584,7 @@ showIncludedFiles() {
             done <<< "${note%$'\n'}"
         else
             show nl bold blue "    ${file##*/}" dim italic "(no note)" nl
-            show "        Open it with the same key:" blue "valt decrypt ${file##*/}"
+            show "        Open it with the same key:" blue "${ valtDecryptCommand "${file}" "${keyFile}" "${signerFile}"; }"
         fi
     done
     return 0
@@ -597,6 +599,10 @@ _init_valt_archive() {
     # macOS tar (bsdtar) records macOS metadata by default; GNU tar does not unless asked
 
     declare -gri _bsdTar=${ tar --version 2> /dev/null | grep -q bsdtar && echo 1 || echo 0; }
+
+    # GNU tar warns of each entry's macOS details that it does not know, which are harmless, but alarming in a recovery
+
+    declare -gra _tarReadArgs=(${ tar --version 2> /dev/null | grep -q 'GNU tar' && echo '--warning=no-unknown-keyword'; })
 
     # File names
     #
@@ -729,7 +735,8 @@ _renderArchiveReadMe() {
 
     local minisignNote=''
     [[ ${_archiveSigAlgorithm} == 'slh-dsa' ]] &&
-        minisignNote=$'\n'"             Version 2.0 or later, for its post-quantum (SLH-DSA) signatures."
+        minisignNote=$'\n'"             Version 2.0 or later, for its post-quantum (SLH-DSA) signatures. An older one says"
+        minisignNote+=$'\n'"             \"Unsupported signature algorithm\": that does not mean that the archive was changed."
 
     local substitutions=(
         "ARCHIVE_NAME:${archiveName}"
@@ -828,6 +835,17 @@ _isPinnedArchive() {
     [[ ${ jq -r '.kind' "$1"; } == "${_wardnOldBackupKind}" ]]
 }
 
+# Outputs the choice to restore an archive with its program, found on the PATH. When Nix runs valt without it being
+# installed, that is this valt. Args: tool
+
+_archiveInstalledChoice() {
+    if [[ $1 == valt && ${ valtCommand; } != valt ]]; then
+        echo "Restore with this valt"
+    else
+        echo "Restore with $1 (installed)"
+    fi
+}
+
 # Outputs what a manifest says the archive is, e.g. 'a notekeeper backup, made with notekeeper 1.2.0'.
 _archiveManifestAbout() {
     jq -r '"a \(.kind)" + (if .tool then ", made with \(.tool)" + (if .version then " \(.version)" else "" end) else "" end)' "$1"
@@ -900,7 +918,7 @@ _assertArchiveRecipient() {
 
 _extractPayload() {
     local payloadFile="$1" destDir="$2" force=$3
-    local names; names="${ tar tJf "${payloadFile}"; }" || fail "could not list the archive's files"
+    local names; names="${ tar "${_tarReadArgs[@]}" -tJf "${payloadFile}"; }" || fail "could not list the archive's files"
     local -A checkedDirs=()
     local -a existing=()
     local listed name path parent workParent=''
@@ -953,7 +971,7 @@ _extractPayload() {
     [[ -n ${workParent} ]] || fail "nothing was extracted, since there is no permission to write in" path "${destDir}"
     local newDir; _newOutputDir newDir "${workParent}/" || fail "nothing was extracted"
     local kept; kept="${workParent}/incomplete-extract-${EPOCHSECONDS}"
-    if ! tar xpJf "${payloadFile}" -C "${newDir}"; then
+    if ! tar "${_tarReadArgs[@]}" -xpJf "${payloadFile}" -C "${newDir}"; then
         _unprotect "${newDir}"
         _isEmptyDir "${newDir}" && fail "could not extract the archive's files. Nothing in" path "${destDir}" error "was changed."
         mv -- "${newDir}" "${kept}" || fail

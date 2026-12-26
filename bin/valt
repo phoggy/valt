@@ -2592,7 +2592,8 @@ extractArchive() {
         local includedDir="${destDir}/${_archiveIncludedDirName}"
         if [[ -d ${includedDir} ]]; then
             showIncludedFiles "${includedDir}" "${ show "The archive includes these files, still encrypted, in" \
-                                                        path "${includedDir}" glue ":"; }"
+                                                        path "${includedDir}" glue ":"; }" \
+                              "${keyFile}" "${_opts['from']}"
         fi
     fi
     return 0
@@ -2650,7 +2651,7 @@ handleArchiveManifest() {
     local pathway
     for pathway in "${pathways[@]}"; do
         case ${pathway} in
-            installed) choices+=("Restore with ${tool} (installed)") ;;
+            installed) choices+=("${ _archiveInstalledChoice "${tool}"; }") ;;
             nix)
                 if _isPinnedArchive "${manifestFile}"; then
                     choices+=("Restore with the last ${tool} that can, run by Nix (installs nothing)")

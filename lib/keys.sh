@@ -559,6 +559,52 @@ valtReleaseTag() {
     return 0
 }
 
+# ◇ Output the command that runs valt here, for instructions: 'valt', or, when Nix is running it without it being
+#   installed (e.g. the recovery tool), the 'nix run' command that does so again.
+#
+# · ARGS
+#
+#   [pkgFile] (file)  valt's rayvn.pkg file, in which a Nix build puts what runs it (default: that of the running valt).
+
+valtCommand() {
+    local pkgFile="${1:-${valtHome}/rayvn.pkg}" flake path options=''
+    flake="${ gawk -F"'" '/^projectNixRun=/ { print $2 }' "${pkgFile}"; }"
+    if [[ -n ${flake} ]]; then
+
+        # Nix's wrapper puts the running valt on the PATH, from its store: any other is the user's own
+
+        while IFS= read -r path; do
+            [[ ${path} == /nix/store/* ]] || { flake=''; break; }
+        done < <(type -aP valt)
+    fi
+    [[ -n ${flake} ]] || { echo 'valt'; return 0; }
+
+    # Some installers (that for Intel Macs) leave off the features that 'nix run' needs
+
+    command -v nix > /dev/null && ! nix eval --expr 1 > /dev/null 2>&1 &&
+        options=" --extra-experimental-features 'nix-command flakes'"
+    echo "nix${options} run ${flake} --"
+}
+
+# ◇ Output the command that decrypts a file, for instructions, as typed in a shell, wherever it is run: with the valt
+#   that is running, even if that is not installed (see valtCommand).
+#
+# · ARGS
+#
+#   file (file)          The encrypted file.
+#   [keyFile] (string)   The private key file, left out if it is the default one, or a placeholder such as KEY_FILE.
+#   [signerFile] (file)  The public key file of whoever made it, if not the key's owner.
+
+valtDecryptCommand() {
+    local file="$1" keyFile="${2:-}" signerFile="${3:-}"
+    local command; command="${ valtCommand; } decrypt ${ _shellPath "${file}"; }"
+    if [[ -n ${keyFile} && ! ${keyFile} -ef ${ defaultValtKeyFile; } ]]; then
+        if [[ -e ${keyFile} ]]; then command+=" -i ${ _shellPath "${keyFile}"; }"; else command+=" -i ${keyFile}"; fi
+    fi
+    [[ -n ${signerFile} ]] && command+=" --from ${ _shellPath "${signerFile}"; }"
+    echo "${command}"
+}
+
 # ◇ Output the path of the default valt private key file, used when no key is specified: the defaultKeyFile setting
 #   (see 'valt config'): VALT_KEY_FILE if set, else defaultKeyFile in valt.conf in the valt config directory (see
 #   setDefaultValtKeyFile), else NAME.key in the valt config directory, NAME being the default key name (see
@@ -657,6 +703,15 @@ _init_valt_keys() {
     local counterFile; counterFile="${ configDirPath -p 'valt' 'advice.count'; }"
     declare -grx _adviceCounterFile="${counterFile}"
     declare -g _adviceCount=0
+}
+
+# Outputs a file's full path as typed in a shell: with ~ for the home directory, and anything special escaped. Args: file
+
+_shellPath() {
+    local path="$1"
+    [[ ${path} == /* ]] || path="${PWD}/${path}"
+    path="${ tildePath "${path}"; }"
+    if [[ ${path} == '~/'* ]]; then printf '~/%q\n' "${path#'~/'}"; else printf '%q\n' "${path}"; fi
 }
 
 _assertKeyFileDoesNotExist() {

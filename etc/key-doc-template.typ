@@ -385,7 +385,9 @@ You need *one* of the following:
   #link("https://github.com/FiloSottile/age")[github.com/FiloSottile/age], plus `tar`, which is included with macOS and
   Linux, and optionally `minisign` 2.0 or later, to check signatures, from
   #link("https://github.com/jedisct1/minisign")[github.com/jedisct1/minisign]. Another age implementation will work, so
-  long as it supports post-quantum (`-pq`) keys.
+  long as it supports post-quantum (`-pq`) keys. The versions that a Linux system offers may be too old: age then says
+  `unknown identity type`, and minisign `Unsupported signature algorithm`. Neither means that anything is wrong with your
+  files: get the current versions from the addresses above, or use Nix.
 
 == Identifying Your File
 
@@ -407,7 +409,9 @@ these three ways:
 === Decode QR Code
 
 The QR code contains binary values so the usual phone camera decoding will likely not work. Instead, take a photo and
-move it to your computer. Use `qrtool` to convert the image (PNG, JPEG, etc.) to a key file:
+move it to your computer. It must be sharp: hold the phone straight above the page, close enough that the code fills the
+photo, in even light. Or scan the page, at 300 dpi or more. Use `qrtool` to convert the image to a key file. It must be a
+PNG or JPEG: an iPhone's photo may be HEIC, so open it on the computer and export it as JPEG first.
 
 + `nix run github:phoggy/valt#qrtool -- decode IMAGE_FILE > KEY_FILE` or
 + `brew install qrtool; qrtool decode IMAGE_FILE > KEY_FILE`
@@ -418,11 +422,15 @@ Then check the key file: this should print #raw(generated.checksum)
 sha256sum KEY_FILE | head -c 16
 ```
 
+If it prints anything else, the key file is not usable. `e3b0c44298fc1c14` means that it is empty, since no code was found
+in the image. Try again with a better photo or a scan, then try the text instead, as below. If `sha256sum` is not found,
+use `shasum -a 256` in its place.
+
 === Scan PEM Text
 
 Scan the PEM text (search the web for "scanning text on phone" if you don't know how) and save it as a file, `TEXT_FILE`
-below, keeping its first and last lines on lines of their own. Then convert it to a key file; other differences in spaces
-and line endings do not matter:
+below. Save only the lines from `BEGIN` to `END`, without the page's footer, keeping those two on lines of their own. Then
+convert it to a key file; other differences in spaces and line endings do not matter:
 
 ```
 grep -v -e '-----' TEXT_FILE | tr -d '[:space:]' | base64 -d > KEY_FILE
@@ -433,6 +441,10 @@ Then check the key file for scanning errors, as above: this should print #raw(ge
 ```
 sha256sum KEY_FILE | head -c 16
 ```
+
+If it prints anything else, or `base64` says that its input is invalid, some of the text was misread: compare it with the
+page, looking for characters that are easily confused, such as `0` and `O`, or `1`, `l` and `I`, and for missing or extra
+lines. Then convert and check it again. On an older Mac, `base64` may need `-D` instead of `-d`.
 
 === Manual PEM Text Entry
 
@@ -468,8 +480,8 @@ Installing asks for an administrator password and takes a few minutes; on a Mac 
 Answer yes to its questions and allow any system dialogs that appear. When it is done, *open a new terminal window*:
 one that was already open does not know about Nix yet.
 
-The first time the recovery tool runs, it downloads what it needs, about 1 GB, so it needs an internet connection and
-may take several minutes. Later runs start at once.
+The first time the recovery tool runs, it downloads what it needs, so it needs an internet connection, about 2 GB of free
+disk space and perhaps several minutes. Later runs start at once.
 
 To remove Nix afterwards, run `/nix/nix-installer uninstall` if you used the first two installers; after the Intel Mac
 one, follow
@@ -535,7 +547,8 @@ For an encrypted file, using `age`, and `minisign` to check its signature:
   age -d KEY_FILE | sed -n 's/^# \[minisign2\.pub\] //p' > minisign2.pub
   minisign -V -p minisign2.pub -m FILE.age
   ```
-  You should see `Signature and comment signature verified`. If not, stop: the file has been changed. A key made by
+  You should see `Signature and comment signature verified`. If not, stop: the file has been changed. But if it says
+  `Unsupported signature algorithm`, minisign is only too old: use 2.0 or later, or skip this step. A key made by
   valt 0.5 or earlier signs with an older kind of key, making `FILE.age.minisig`: use `minisign` in place of
   `minisign2` in both commands.
 + Decrypt it:
@@ -549,7 +562,8 @@ For a secure archive, first unpack it, which needs no key:
 tar xJf FILE.valt
 ```
 
-Then follow the instructions in the `README.txt` file it contains: they use `age` to decrypt, `tar` to unpack, and
+Linux's `tar` may say `Ignoring unknown extended header keyword` many times, for an archive made on a Mac: that does no
+harm. Then follow the instructions in the `README.txt` file it contains: they use `age` to decrypt, `tar` to unpack, and
 optionally `minisign` to confirm nothing has been tampered with. For an archive made by another program, it also says
 how to restore it with that program, which is usually what you want instead.
 

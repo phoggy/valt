@@ -46,9 +46,8 @@
 #                         valt is exiting early (e.g. after a ctrl-c, or a failure), and it must not use a spinner.
 #
 # Hooks tell valt things only with these helpers, never with output for valt to parse: sourceRequirement,
-# sourceSetting, sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir, sourceKeyFile,
-# sourceSignerFile
-# and sourceAssumeYes. Everything else a hook outputs is shown.
+# sourceSetting, sourceSettingValue, sourceEntry, sourceSummary, sourceProgress, sourceEntryValue, sourceRestoreDir,
+# sourceKeyFile, sourceRecipientArgs, sourceSignerFile and sourceAssumeYes. Everything else a hook outputs is shown.
 #
 # Collect and Restore run with a spinner after "Collecting" or "Restoring" and what the source backs up, with what they
 # output (warnings too) held back; then the line becomes the source's summary and a check mark (or a cross if it
@@ -473,6 +472,21 @@ sourceSignerFile() {
     if [[ -n ${_sourceSignerFile} ]]; then echo "${_sourceSignerFile}"; else sourceKeyFile; fi
 }
 
+# ◇ For a source's Collect hook: sets the named array to the encrypt function's options for the backup's recipients
+#   (see valt/encrypt), for data that a source encrypts itself. Returns 1 if the only one is the key it is made with.
+#
+# · ARGS
+#
+#   argsRef (arrayRef)  Name of the array to set.
+
+sourceRecipientArgs() {
+    _assertInSourceHook sourceRecipientArgs
+    local -n argsRef_=$1
+    argsRef_=("${_sourceRecipientArgs[@]}")
+    local ownFile_="${_sourceKeyFile%."${valtPrivateKeySuffix}"}.${valtPublicKeySuffix}"
+    [[ ${#argsRef_[@]} != 2 || ${argsRef_[0]} != -R || ! ${argsRef_[1]} -ef ${ownFile_} ]]
+}
+
 # ◇ For a source's hooks: returns 0 if the run was told to answer yes to its questions (valt backup --yes), else 1.
 
 sourceAssumeYes() {
@@ -566,6 +580,15 @@ _backupCreate() {
     _sourceEnsureRequirements names
     assertFile "${keyFile}" "private key file"
     _sourceKeyFile="${keyFile}"
+    _sourceRecipientArgs=()
+    local i
+    for (( i = 0; i < ${#recipientArgs[@]}; i += 2 )); do
+        case "${recipientArgs[i]}" in
+            --recipient-file) _sourceRecipientArgs+=(-R) ;;
+            *) _sourceRecipientArgs+=("${recipientArgs[i]}") ;;
+        esac
+        _sourceRecipientArgs+=("${recipientArgs[i + 1]}")
+    done
     for source in "${names[@]}"; do callSourceHook "${source}" Settings || fail "source ${source}: its settings failed"; done
 
     # For each, under its own header: ask for any settings not known, then open it; every one opened is closed when
@@ -764,6 +787,7 @@ _init_valt_source() {
     declare -ga _sourceSettingOrder=()   # NAME, tab, KEY, in the order declared
     declare -g _sourceCurrent=''         # the source whose hook is running
     declare -g _sourceKeyFile=''         # the key of the backup or restore running
+    declare -ga _sourceRecipientArgs=()  # the recipients of the backup being made, as options to encrypt
     declare -g _sourceSignerFile=''      # the public key of whoever made the backup being restored, if given
     declare -g _sourceRestoreRoot=''     # where restored files go
     declare -g _sourceBackupName=''      # the file name of the backup being restored

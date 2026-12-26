@@ -22,6 +22,7 @@ main() {
     testVerifyUpdatedValtKey
     testArmorKeyFile
     testValtReleaseTag
+    testValtCommand
 
     return 0
 }
@@ -298,6 +299,29 @@ testValtReleaseTag() {
     assertEqual 'v0.2.0' "${ valtReleaseTag "${pkg}"; }" "a development version must give the release before it"
     printf '%s\n' "projectVersion='0.2.0'" "projectReleaseDate=''" > "${pkg}"
     assertEqual '' "${ valtReleaseTag "${pkg}"; }" "a version without a release date has no tag"
+}
+
+# Run by Nix without being installed (its wrapper then puts only the store's valt on the PATH), valt is not 'valt'
+
+testValtCommand() {
+    local pkg; pkg="${ makeTempFile; }"
+    echo "projectVersion='0.11.0'" > "${pkg}"
+    assertEqual 'valt' "${ valtCommand "${pkg}"; }"
+    echo "projectNixRun='github:phoggy/valt/v0.11.0#recover'" >> "${pkg}"
+    local output; output="${ (
+        local features
+        type() { printf '%s\n' "${found[@]}"; }
+        nix() { (( features )); }
+        run() { valtCommand "${pkg}"; }
+        local -a found=(/nix/store/abc-valt-recover-0.11.0/bin/valt)
+        features=1; run
+        features=0; run
+        found+=(/Users/alex/.nix-profile/bin/valt)
+        features=1; run
+    ); }"
+    assertEqual "nix run github:phoggy/valt/v0.11.0#recover --
+nix --extra-experimental-features 'nix-command flakes' run github:phoggy/valt/v0.11.0#recover --
+valt" "${output}" "with features, without them, and with another valt installed"
 }
 
 declare -gx USER='alex' # so that the default key name is alex

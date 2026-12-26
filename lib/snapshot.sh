@@ -23,7 +23,8 @@
 #   copy older than snapshotMaxAge days (a setting, 90 if not set; see 'valt config'). Then, once your key's passphrase
 #   has been asked for, snapshotCollect encrypts a taken export to your key, signs it, checks that it decrypts to the
 #   export, deletes the exports found (see above) and all but the last 3 copies in the store, and adds the new copy to
-#   the backup. The others are only kept in case the new one is not really newer (its name says when it was made, but
+#   the backup: if that has other recipients, encrypted again to them all, so that whoever can open the backup can open
+#   it. The others are only kept in case the new one is not really newer (its name says when it was made, but
 #   not in which time zone), or is no good: to go back to one, delete those after it, with their signatures.
 # - The stored copy's name holds the time of its export, which is the time used: a file's own time is lost when the store
 #   is copied to another computer, say. Times are compared as written, since those in exports' names have no zone.
@@ -105,8 +106,9 @@ snapshotSize() {
 }
 
 # ◇ A snapshot source's Collect hook (see Snapshot sources): stores the export its Open took, if any (see Snapshot
-#   sources); then copies the stored export and signature into the backup, after checking the signature, and records
-#   the file and when it was exported.
+#   sources); then, after checking the stored export's signature, copies both into the backup, or, if that has other
+#   recipients, encrypts the export again for them all and signs it. Records the file, when it was exported, and whether
+#   it is shared.
 #
 # · ARGS
 #
@@ -125,7 +127,14 @@ snapshotCollect() {
     _snapshotAssertSigner "${stored}" "${keyFile}"
     verifyFileSignature "${keyFile}" "${stored}" "${signature}"
     [[ -v _snapshotFound[${name}] ]] && _snapshotDeleteExports "${name}" "${stored}" "${keyFile}"
-    cp -p "${stored}" "${signature}" "${dir}/" || fail
+    local -a recipientArgs
+    if sourceRecipientArgs recipientArgs; then
+        _snapshotShare "${stored}" "${dir}/${stored##*/}" "${keyFile}" "${recipientArgs[@]}"
+        sourceEntry -b shared true
+    else
+        cp -p "${stored}" "${signature}" "${dir}/" || fail
+        sourceEntry -b shared false
+    fi
     local epoch; epoch="${ _snapshotStoredEpoch "${stored}"; }"
     local exported; printf -v exported '%(%Y-%m-%dT%H:%M:%S%z)T' "${epoch}"
     sourceEntry file "${stored##*/}"
@@ -166,14 +175,28 @@ snapshotRestoredFile() {
     echo "${ sourceRestoreDir; }/${ sourceEntryValue file; }"
 }
 
-# ◇ For a snapshot source's note: outputs which key opens the restored export, to follow 'Open it with': an export is
-#   encrypted only to the key that the backup was made with, even if others can open the backup.
+# ◇ For a snapshot source's note: outputs which key opens the restored export, to follow 'Open it with': that of the
+#   backup, but for one that someone else made with valt 0.10 or earlier, which encrypted it only to their own key.
 
 snapshotKeyHint() {
-    if [[ ${ sourceSignerFile; } == "${ sourceKeyFile; }" ]]; then
+    if _snapshotOpensWithKey; then
         echo "the same key as the backup"
     else
         echo "the key of whoever made the backup, since only that one can"
+    fi
+}
+
+# ◇ For a snapshot source's note: outputs the command that opens the restored export, wherever it is run: with the valt
+#   that is running, even if that is not installed (see valtCommand), and with the key, unless it is the default one.
+
+snapshotOpenCommand() {
+    local file; file="${ snapshotRestoredFile; }"
+    if ! _snapshotOpensWithKey; then
+        valtDecryptCommand "${file}" KEY_FILE # not this one: see snapshotKeyHint
+    elif _snapshotIsOwn; then
+        valtDecryptCommand "${file}" "${ sourceKeyFile; }"
+    else
+        valtDecryptCommand "${file}" "${ sourceKeyFile; }" "${ sourceSignerFile; }"
     fi
 }
 
@@ -204,6 +227,32 @@ snapshotTransferHint() {
 }
 
 PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/snapshot' PRIVATE ⚠️ )+---)++++---)++-)++-+------+-+--"
+
+# Encrypts a stored copy again, for a backup's recipients, and signs it. Args: storedFile newFile keyFile encryptArgs...
+
+_snapshotShare() {
+    local stored="$1" new="$2" keyFile="$3"; shift 3
+    decrypt -i "${keyFile}" "${stored}" | encrypt "$@" -o "${new}"
+    [[ ${PIPESTATUS[*]} == '0 0' ]] || fail "could not encrypt" path "${stored}" error "to the backup's recipients"
+    touch -r "${stored}" "${new}" || fail
+    signFile "${keyFile}" "${new}"
+}
+
+# Succeeds if the export being restored is encrypted to the key that opened the backup (see snapshotKeyHint): always,
+# unless the backup was made by someone else, with valt 0.10 or earlier, whose entries do not say if it is shared.
+
+_snapshotOpensWithKey() {
+    _snapshotIsOwn || ( sourceEntryValue shared ) > /dev/null 2>&1
+}
+
+# Succeeds if the backup being restored was made with the key it is restored with: no signer was given, or it is that key's
+# own public key.
+
+_snapshotIsOwn() {
+    local keyFile signerFile; keyFile="${ sourceKeyFile; }"; signerFile="${ sourceSignerFile; }"
+    [[ ${signerFile} == "${keyFile}" ]] ||
+        cmp -s "${signerFile}" "${keyFile%."${valtPrivateKeySuffix}"}.${valtPublicKeySuffix}"
+}
 
 _init_valt_snapshot() {
     require 'valt/source' 'valt/keys' 'valt/encrypt' 'valt/decrypt' 'valt/sign' 'rayvn/prompt'

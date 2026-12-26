@@ -108,9 +108,9 @@ To restore the tokens to a phone:
 
 1. Open it with ${ snapshotKeyHint; }:
 
-       valt decrypt ${name}
+       ${ snapshotOpenCommand; }
 
-   which writes ${name%."${_ageFileExtension}"} (still encrypted by its export password).
+   which writes, beside it, ${name%."${_ageFileExtension}"} (still encrypted by its export password).
 
 2. Copy that .2fas file to the phone, ${ snapshotTransferHint; }.
 3. Install 2FAS, then: Settings → 2FAS Backup → Import, and choose the file.

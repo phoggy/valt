@@ -141,7 +141,10 @@
             install -Dm644 completions/valt.bash "$out/share/bash-completion/completions/valt"
             install -Dm644 completions/valt.zsh "$out/share/zsh/site-functions/_valt"
 
-            # Install rayvn.pkg with version metadata
+            # Install rayvn.pkg with version metadata. projectNixRun is what 'nix run' runs this build with (see valtCommand):
+            # the latest, for one of a development version (its projectVersion ends with '+')
+            runFlake="github:phoggy/valt/v$version"
+            if grep -q "^projectVersion='.*+'" rayvn.pkg; then runFlake='github:phoggy/valt'; fi
             sed '/^projectVersion=/d; /^projectReleaseDate=/d; /^projectFlake=/d; /^projectBuildRev=/d; /^projectNixpkgsRev=/d' \
                 rayvn.pkg > "$out/share/valt/rayvn.pkg"
             cat >> "$out/share/valt/rayvn.pkg" <<EOF
@@ -150,6 +153,7 @@
 projectVersion='$version'
 projectReleaseDate='$(date "+%Y-%m-%d %H:%M:%S %Z")'
 projectFlake='github:phoggy/valt/v$version'
+projectNixRun='$runFlake'
 projectBuildRev='${self.shortRev or "dev"}'
 projectNixpkgsRev='${nixpkgs.shortRev}'
 EOF
@@ -205,7 +209,10 @@ EOF
             cp -r etc/* "$out/share/valt/etc/"
             rm -rf "$out/share/valt/etc/fonts"
 
-            # Install rayvn.pkg with version metadata
+            # Install rayvn.pkg with version metadata. projectNixRun is what 'nix run' runs this build with (see valtCommand):
+            # the latest, for one of a development version (its projectVersion ends with '+')
+            runFlake="github:phoggy/valt/v$version"
+            if grep -q "^projectVersion='.*+'" rayvn.pkg; then runFlake='github:phoggy/valt'; fi
             sed '/^projectVersion=/d; /^projectReleaseDate=/d; /^projectFlake=/d; /^projectBuildRev=/d; /^projectNixpkgsRev=/d' \
                 rayvn.pkg > "$out/share/valt/rayvn.pkg"
             cat >> "$out/share/valt/rayvn.pkg" <<EOF
@@ -214,6 +221,7 @@ EOF
 projectVersion='$version'
 projectReleaseDate='$(date "+%Y-%m-%d %H:%M:%S %Z")'
 projectFlake='github:phoggy/valt/v$version'
+projectNixRun='$runFlake#recover'
 projectBuildRev='${self.shortRev or "dev"}'
 projectNixpkgsRev='${nixpkgs.shortRev}'
 EOF
@@ -226,7 +234,10 @@ EOF
               --set VALT_NO_PAPER_KEY_REMINDERS 1 ${timeZoneArgs}
 
             # For decoding the paper key QR code (see etc/key-doc-template.typ).
-            ln -s "${pkgs.qrtool}/bin/qrtool" "$out/bin/qrtool"
+            # It says so when it finds none, which qrtool itself does not.
+            substitute etc/recover-qrtool.sh "$out/bin/qrtool" --replace-fail '@qrtool@' "${pkgs.qrtool}/bin/qrtool"
+            chmod 755 "$out/bin/qrtool"
+            rm "$out/share/valt/etc/recover-qrtool.sh"
 
             runHook postInstall
           '';

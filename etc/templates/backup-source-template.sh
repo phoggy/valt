@@ -94,7 +94,7 @@ The ${newName} export is saved, still encrypted, as ${ tildePath "${file}"; }. T
 
 1. Open it with ${ snapshotKeyHint; }:
 
-       valt decrypt ${file##*/}
+       ${ snapshotOpenCommand; }
 
 2. TODO: e.g. import it into the app, with the password in the item '${ sourceSettingValue passwordItem; }'.
 EOF
