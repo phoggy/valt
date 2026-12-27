@@ -40,6 +40,18 @@ ${NOTES_SECTION}${RESTORE_SECTION}
   tar        Standard archive utility, included with macOS and Linux.
 
 
+▋ Private Key File
+───────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Each way to extract needs the file that holds the private key, and its passphrase. The file is
+  usually named after its owner, e.g. alex.key. Places to look for it:
+
+  - The owner's computer: in .config/valt in their home directory. File managers usually hide that
+    directory, but in a terminal this lists it: ls ~/.config/valt
+  - A copy the owner kept, e.g. in a password manager, in cloud storage or on a USB drive.
+  - The paper key, if there is no file: a printed document that explains how to make the file again.
+
+
 ▋ Extract with Nix
 ───────────────────────────────────────────────────────────────────────────────────────────────────
 
