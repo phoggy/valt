@@ -14,6 +14,9 @@ main() {
     testLookupFindsFolder
     testRestoredItemFolderText
     testServerFromBackup
+    testTheirServerIsConfirmed
+    testDisguisedServerIsRefused
+    testBadItemIdFails
     testRestoresWardnBackup
     testBackupDirAndNameFromEnv
     testParentSessionIsKept
@@ -320,6 +323,99 @@ testServerChoices() {
     assertEqual $'https://vault.bitwarden.com\tBitwarden cloud, US\nhttps://vault.bitwarden.eu\tBitwarden cloud, EU\n' \
         "${_sourceSettingChoices[${id}]}"
     assertEqual 'Your own server' "${_sourceSettingOther[${id}]}"
+}
+
+# Someone else's backup must not choose where the user's login is sent without a yes, here given by naming the server
+
+testTheirServerIsConfirmed() {
+    local home; newHome home https://theirs.example.com
+    local vault; newFakeVault vault
+    local dir; dir="${ makeTempDir; }"
+    local theirPub theirKey; newValtKeys 'theirs' "${ makeTempDir; }" theirPub theirKey
+    runIn "${home}" "${vault}" valt backup bitwarden -i "${theirKey}" -R "${pubFile}" -o "${dir}" > /dev/null 2>&1 ||
+        fail "backup failed"
+    local backup; backup="${ theBackup "${dir}"; }"
+    local target; newFakeVault target empty
+    mkdir "${dir}/out" || fail
+    local output
+    output="${ runIn "${home}" "${target}" valt restore "${backup}" -i "${keyFile}" --from "${theirPub}" -o "${dir}/out" 2>&1; }" &&
+        fail "it must not log in: ${output}"
+    assertContains 'If you trust it with your login, set VALT_BITWARDEN_SERVER to it.' "${ stripAnsi "${output}"; }"
+    assertFileDoesNotExist "${target}/server"
+    output="${ runIn "${home}" "${target}" env VALT_BITWARDEN_SERVER=https://theirs.example.com \
+        valt restore "${backup}" -i "${keyFile}" --from "${theirPub}" -o "${dir}/out" 2>&1; }" || fail "${output}"
+    assertEqual 'https://theirs.example.com' "${ cat "${target}/server"; }"
+
+    # With a terminal, it asks, naming the server; no is the default
+
+    if command -v expect > /dev/null; then
+        # lint-skip-start (an expect script)
+        cat > "${dir}/ask.exp" << 'EOF'
+set timeout 60
+proc settle {} { # answers where the cursor is until it is no longer asked
+    expect -timeout 2 -ex "\033\[6n" { send "\033\[10;1R"; exp_continue } timeout {}
+}
+set command [lassign $argv answer]
+spawn -noecho {*}$command
+stty rows 40 cols 150 < $spawn_out(slave,name)
+expect {
+    -ex "\033\[6n" { send "\033\[10;1R"; exp_continue }
+    "Log in to https://theirs.example.com?" {
+        settle; if {$answer eq "yes"} { send "\033\[C"; sleep 0.5 }; send "\r"
+        exp_continue
+    }
+    eof
+}
+EOF
+        # lint-skip-end
+        local answer
+        for answer in no yes; do
+            newFakeVault target empty
+            mkdir "${dir}/${answer}" || fail
+            output="${ expect "${dir}/ask.exp" "${answer}" env -u rayvnTest_NonInteractive HOME="${home}" \
+                FAKE_BW_DIR="${target}" TZ=UTC valt restore "${backup}" -i "${keyFile}" --from "${theirPub}" \
+                -o "${dir}/${answer}" 2>&1; }"
+            if [[ ${answer} == no ]]; then
+                assertContains 'stopped: nothing was restored' "${ stripAnsi "${output}"; }"
+                assertFileDoesNotExist "${target}/server"
+            else
+                [[ -f ${target}/server ]] || fail "a yes must log in: ${output}"
+            fi
+        done
+    fi
+}
+
+# A server that could pass for another is refused if someone else's backup names it, and never shown as it is
+
+testDisguisedServerIsRefused() {
+    local server
+    check() { # Args: signer server
+        ( declare -g _sourceKeyFile=mine _sourceSignerFile="$1"; _assertTheirServer "$2" ) 2>&1
+    }
+    loadSource valt/bitwarden
+    for server in https://vault.bitwarden.com https://bw.example.com:8443/path http://localhost:8080 https://my_nas.local 'https://[::1]:80/'; do
+        check theirs "${server}" > /dev/null || fail "it must be accepted: ${server}"
+    done
+    local output
+    for server in $'https://evil.example.com/\e[2K\rRestoring to https://vault.bitwarden.com' \
+                  'https://vault.bitwarden.com@evil.example.com' $'https://vault.bitw\u0430rden.com' \
+                  $'https://a.example.com\n' 'https://a.example.com?b' 'file:///x' ''; do
+        output="${ check theirs "${server}"; }" && fail "it must be refused: ${server@Q}"
+        [[ ${output} != *$'\r'* && ${output} != *$'\e[2K'* ]] || fail "it must be shown escaped: ${output@Q}"
+    done
+    check mine 'odd server' > /dev/null || fail "your own backup's must be left to bw"
+}
+
+# An item's id names the directory its attachments are saved in, so a server must not choose another one
+
+testBadItemIdFails() {
+    local home; newHome home
+    local vault; newFakeVault vault
+    local dir; dir="${ makeTempDir; }"
+    gsed -i 's|"id": "i2"|"id": "../i2"|' "${vault}/state.json" || fail
+    local output; output="${ runIn "${home}" "${vault}" valt backup bitwarden -i "${keyFile}" -o "${dir}" 2>&1; }" &&
+        fail "it must fail: ${output}"
+    assertContains 'sent an id that is not valid' "${ stripAnsi "${output}"; }"
 }
 
 # A backup records its server, from the server setting, which a restore uses unless VALT_BITWARDEN_SERVER (or

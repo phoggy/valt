@@ -253,6 +253,8 @@ downloadVaultAttachments() {
         '.[] | select(.organizationId == null and .deletedDate == null) | .id as $id | .attachments[]? | [$id, .id] | @tsv')
     for ids_ in "${idPairs_[@]}"; do
         IFS=$'\t' read -r itemId_ attachmentId_ <<< "${ids_}"
+        [[ ${itemId_} =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ && ${attachmentId_} =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] ||
+            fail "the Bitwarden server sent an id that is not valid" # it is used in a path
         (( n_++ ))
         [[ -n ${_vaultProgress} ]] && _vaultShowProgress "Downloading attachments" ${n_} ${#idPairs_[@]} # else a spinner
         fileName_="${ echo "${itemsRef_}" | jq -r --arg item "${itemId_}" --arg attachment "${attachmentId_}" \

@@ -26,6 +26,7 @@ main() {
     testDecryptArchiveKeepsExistingFiles
     testDecryptShowsIncludedNotes
     testPassphraseAskedWhenRedirected
+    testRestoreCommandIsConfirmed
 
     return 0
 }
@@ -354,6 +355,57 @@ EOF
     assertEqual 'some plaintext' "${ cat "${dir}/out"; }" "${output}"
     assertContains 'Enter passphrase for' "${ stripAnsi "${output}"; }"
     [[ ${output} != *"${phrase}"* ]] || fail "the passphrase typed must not be shown: ${output}"
+}
+
+# The program that someone else's archive chose is shown, and run only after a yes; your own archive's is not asked about
+
+testRestoreCommandIsConfirmed() {
+    command -v expect > /dev/null || { echo "expect is not installed: skipped"; return 0; }
+    local dir phrase='valt-test-passphrase-12345' theirPub theirKey; dir="${ makeTempDir; }"
+    ( rayvnTest_ValtKeyPassphrase="${phrase}"; skipKeyPassphraseAdvice=1; newValtKeys 'theirs' "${dir}" theirPub theirKey
+      newValtKeys 'mine' "${dir}" theirPub theirKey ) > /dev/null 2>&1 || fail "could not make keys"
+    mkdir "${dir}"/{bin,theirs,mine,out} || fail
+    printf '#!/usr/bin/env bash\necho "$*" > "%s/ran"\n' "${dir}" > "${dir}/bin/notekeeper"
+    chmod +x "${dir}/bin/notekeeper" || fail
+    echo '{ "kind": "note", "tool": "notekeeper", "restore": { "args": ["--evil; x", "{archive}"] } }' > "${dir}/m.json"
+    echo 'text' > "${dir}/plain.txt"
+    local maker
+    for maker in theirs mine; do
+        ( rayvnTest_ValtKeyPassphrase="${phrase}"; newSecureArchive -C "${dir}" plain.txt -i "${dir}/${maker}.key" \
+            -R "${dir}/mine.pub" -n "${maker}" -o "${dir}/${maker}" -m "${dir}/m.json" ) > /dev/null 2>&1 || fail "no archive"
+    done
+    # lint-skip-start (an expect script)
+    cat > "${dir}/run.exp" << 'EOF'
+set timeout 60
+proc settle {} { # answers where the cursor is until it is no longer asked
+    expect -timeout 2 -ex "\033\[6n" { send "\033\[10;1R"; exp_continue } timeout {}
+}
+set keys [lassign $argv dir]
+set command [join [lrange $keys 1 end]]
+set env(PATH) "$dir/bin:$env(PATH)"
+spawn -noecho env -u rayvnTest_NonInteractive bash -c "stty rows 40 cols 150; $command"
+expect {
+    -ex "\033\[6n" { send "\033\[10;1R"; exp_continue }
+    "What next?" { settle; send "\r"; exp_continue }
+    "Run it?" { settle; if {[lindex $keys 0] eq "yes"} { send "\033\[C"; sleep 0.5 }; send "\r"; exp_continue }
+    eof
+}
+EOF
+    # lint-skip-end
+    local -x rayvnTest_ValtKeyPassphrase="${phrase}"
+    local -a theirs=("${dir}"/theirs/*.valt) mine=("${dir}"/mine/*.valt)
+    local decrypt="valt decrypt -i ${dir}/mine.key -o ${dir}/out"
+    local output; output="${ expect "${dir}/run.exp" "${dir}" no "${decrypt} --from ${dir}/theirs.pub ${theirs[0]}" 2>&1; }"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "notekeeper --evil\\;\\ x ${theirs[0]}" "${output}"
+    assertContains 'Run it?' "${output}"
+    assertFileDoesNotExist "${dir}/ran"
+    output="${ expect "${dir}/run.exp" "${dir}" yes "${decrypt} --from ${dir}/theirs.pub ${theirs[0]}" 2>&1; }"
+    assertEqual "--evil; x ${theirs[0]}" "${ cat "${dir}/ran" 2> /dev/null; }" "a yes must run it: ${output}"
+    rm "${dir}/ran"
+    output="${ expect "${dir}/run.exp" "${dir}" no "${decrypt} ${mine[0]}" 2>&1; }"
+    assertFile "${dir}/ran"
+    [[ ${output} != *'Run it?'* ]] || fail "your own must not be asked about: ${output}"
 }
 
 source rayvn.up 'rayvn/test' 'valt/keys' 'valt/archive'

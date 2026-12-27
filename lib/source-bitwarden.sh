@@ -45,9 +45,11 @@ sourceBitwardenOpen() {
     local mode="$1"
     usingParentVaultSession || useParentVaultSession || checkBitwardenCli
     local server; server="${ _bitwardenServer "${mode}"; }"
-    if [[ ${mode} == restore ]]; then
-        [[ -n ${ _bitwardenServerOverride; } ]] || show "Restoring to" url "${server}" glue \
+    if [[ ${mode} == restore && -z ${ _bitwardenServerOverride; } ]]; then
+        _assertTheirServer "${server}"
+        show "Restoring to" url "${server}" glue \
             ", the Bitwarden server the backup was made from" nl "(set VALT_BITWARDEN_SERVER for another)."
+        usingParentVaultSession || _confirmTheirServer "${server}"
     fi
     openVault "${server}"
     local email; email="${ vaultEmail; }"
@@ -144,6 +146,32 @@ PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/source-bitward
 
 _init_valt_source-bitwarden() {
     require 'valt/source' 'valt/bitwarden'
+}
+
+# If someone else made the backup, fails unless the server it names is a plain URL: it must not be able to pass for another
+# one, e.g. with control characters, letters that look the same, or a user name (https://bitwarden.com@example.com).
+# Args: server
+
+_assertTheirServer() {
+    [[ ${ sourceSignerFile; } != "${ sourceKeyFile; }" ]] || return 0
+    local plain='^https?://([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$'
+    [[ $1 != *[^[:ascii:]]* && $1 != *[[:cntrl:]]* && $1 =~ ${plain} ]] ||
+        fail "the backup, which someone else made, names a Bitwarden server that is not a plain URL, so it will not be used:" \
+            literal "${ printf '%q' "$1"; }" nl "Set VALT_BITWARDEN_SERVER to the server to restore to."
+}
+
+# If someone else made the backup, asks whether to log in to the server it names, as it would be given the user's login,
+# and stops unless told to. Args: server
+
+_confirmTheirServer() {
+    [[ ${ sourceSignerFile; } != "${ sourceKeyFile; }" ]] || return 0
+    (( isInteractive )) || fail "the backup, which someone else made, chose that server." nl \
+        "If you trust it with your login, set VALT_BITWARDEN_SERVER to it."
+    local server="$1"
+    warn "Whoever made the backup chose that server. It will be given your Bitwarden login."
+    local choice
+    confirm "Log in to ${server}?" no yes choice false 600 || fail "stopped: nothing was restored"
+    (( choice == 1 )) || fail "stopped: nothing was restored"
 }
 
 # Outputs the server to restore to instead of the backup's, if any: VALT_BITWARDEN_SERVER, or WARDN_SERVER_URL as it

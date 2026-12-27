@@ -2655,6 +2655,9 @@ handleArchiveManifest() {
         declare -g _manifestExtract=1
         return 0
     fi
+    _isArchiveManifest "${manifestFile}" ||
+        fail "what this archive says about restoring it is not valid, so it will not be used." nl \
+             "To extract its files instead, add" bold "--extract" glue error "."
 
     local tool; tool="${ jq -r '.tool' "${manifestFile}"; }"
     local version; version="${ jq -r '.version // empty' "${manifestFile}"; }"
@@ -2723,8 +2726,16 @@ handleArchiveManifest() {
         extract) declare -g _manifestExtract=1; return 0 ;;
         cancel) return 1 ;;
     esac
+    pathway="${actions[choice]}"
+    show nl "The archive says to restore it with:" nl
+    showArchiveRestoreCommand "${manifestFile}" "${pathway}" "${_manifestArchiveFile}" "${_manifestKeyFile}" 4 "${signerFile}"
     echo
-    runArchiveRestore "${manifestFile}" "${actions[choice]}" "${_manifestArchiveFile}" "${_manifestKeyFile}" "${signerFile}" ||
+    if [[ -n ${signerFile} ]]; then # they chose what is run
+        warn "Whoever made this archive chose that. It can do anything on this computer that you can."
+        confirm "Run it?" no yes choice false 600 || return 1
+        (( choice == 1 )) || return 1
+    fi
+    runArchiveRestore "${manifestFile}" "${pathway}" "${_manifestArchiveFile}" "${_manifestKeyFile}" "${signerFile}" ||
         fail "${tool} could not restore" path "${_manifestArchiveFile}"
     return 1
 }

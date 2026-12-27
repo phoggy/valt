@@ -80,8 +80,10 @@
 # Before extracting, `valt decrypt` says what the archive is and offers to restore it with the program, in whichever
 # ways this computer can: the program if it is installed, Nix (running the pinned release without installing it), or
 # Homebrew (installing it first). It extracts the files only if asked to (`--extract`), and warns when the manifest
-# discourages it. Nothing in the archive is run: the manifest only names a published program. Like the rest of the
-# archive, it is only accepted when signed by the key that decrypts it. The archive's README gives the same commands.
+# discourages it. Like the rest of the archive, a manifest is only accepted when signed by the key that decrypts it, or
+# the one given with `--from`. The manifest chooses the program and its arguments, so the command is always shown before it
+# is run, and, for an archive someone else made, only run if the user then says yes. The archive's README gives the same
+# commands. So that what is shown is what is run, the tool, args, nix and brew must be printable ASCII.
 #
 # ### Included files
 #
@@ -503,6 +505,7 @@ archiveRestorePathways() {
 
 runArchiveRestore() {
     local manifestFile="$1" pathway="$2" archiveFile="$3" keyFile="$4" signerFile="${5:-}"
+    _isArchiveManifest "${manifestFile}" || fail "not a valid archive manifest:" path "${manifestFile}"
     local -a args=()
     _archiveRestoreArgs "${manifestFile}" "${archiveFile}" "${keyFile}" args "${signerFile}"
     local tool; tool="${ jq -r '.tool' "${manifestFile}"; }"
@@ -536,26 +539,63 @@ runArchiveRestore() {
 showArchiveRestoreCommands() {
     local manifestFile="$1" archive="$2" keyFile="$3" indent="${4:-0}" signerFile="${5:-}"
     local pad; pad="${ printf '%*s' "${indent}" ''; }"
-    local -a args=()
-    _archiveRestoreArgs "${manifestFile}" "${archive}" "${keyFile}" args "${signerFile}"
-    local tool nix brew command
+    local tool nix brew
     tool="${ jq -r '.tool' "${manifestFile}"; }"
     nix="${ _archiveRestoreNix "${manifestFile}" "${signerFile}"; }"
     brew="${ jq -r '.restore.brew // empty' "${manifestFile}"; }"
-    command="${ printf '%s' "${tool}"; printf ' %s' "${args[@]}"; }"
     if ! _isPinnedArchive "${manifestFile}"; then
-        printf '%sWith %s installed:\n\n%s    %s\n' "${pad}" "${tool}" "${pad}" "${command}"
+        printf '%sWith %s installed:\n\n' "${pad}" "${tool}"
+        showArchiveRestoreCommand "${manifestFile}" installed "${archive}" "${keyFile}" $(( indent + 4 )) "${signerFile}"
         [[ -n ${nix} ]] && echo
     fi
-    [[ -n ${nix} ]] && printf '%sWith Nix, without installing it:\n\n%s    nix run %s --%s\n' "${pad}" "${pad}" "${nix}" \
-        "${ printf ' %s' "${args[@]}"; }"
+    if [[ -n ${nix} ]]; then
+        printf '%sWith Nix, without installing it:\n\n' "${pad}"
+        showArchiveRestoreCommand "${manifestFile}" nix "${archive}" "${keyFile}" $(( indent + 4 )) "${signerFile}"
+    fi
     if [[ -n ${brew} ]]; then
-        local tap; tap="${ _archiveBrewTap "${brew}"; }"
         printf '\n%sWith Homebrew, installing it first:\n\n' "${pad}"
-        [[ -n ${tap} ]] && printf '%s    brew tap %s\n%s    brew trust --tap %s\n' "${pad}" "${tap}" "${pad}" "${tap}"
-        printf '%s    brew install %s\n%s    %s\n' "${pad}" "${brew}" "${pad}" "${command}"
+        showArchiveRestoreCommand "${manifestFile}" brew "${archive}" "${keyFile}" $(( indent + 4 )) "${signerFile}"
     fi
     return 0
+}
+
+# ◇ Output the command, or commands, that runArchiveRestore runs for one way to restore an archive, one per line. What
+#   the manifest chose is quoted where a shell needs it, so that a command means the same if it is copied.
+#
+# · ARGS
+#
+#   manifestFile (file)  The archive's manifest.
+#   pathway (string)     'installed', 'nix' or 'brew'.
+#   archive (string)     The archive's path or name, as shown in the commands.
+#   keyFile (string)     The private key file's path, or a placeholder such as '<private-key-file>'.
+#   [indent] (int)       Spaces to indent by (default: 0).
+#   [signerFile] (string)  The public key file of whoever made the archive, if given.
+
+showArchiveRestoreCommand() {
+    local manifestFile="$1" pathway="$2" archive="$3" keyFile="$4" indent="${5:-0}" signerFile="${6:-}"
+    local -a args=() lines=()
+    _archiveRestoreArgs "${manifestFile}" "${archive}" "${keyFile}" args "${signerFile}"
+    local arg shownArgs='' tool
+    for arg in "${args[@]}"; do
+        case ${arg} in
+            "${archive}" | "${keyFile}" | "${signerFile:-${keyFile}}") shownArgs+=" ${ _quotedPath "${arg}"; }" ;;
+            *) shownArgs+="${ printf ' %q' "${arg}"; }" ;;
+        esac
+    done
+    tool="${ jq -r '.tool' "${manifestFile}"; }"
+    case ${pathway} in
+        installed) lines=("${tool}${shownArgs}") ;;
+        nix) lines=("${ printf 'nix run %q --' "${ _archiveRestoreNix "${manifestFile}" "${signerFile}"; }"; }${shownArgs}") ;;
+        brew)
+            local formula; formula="${ jq -r '.restore.brew' "${manifestFile}"; }"
+            local tap; tap="${ _archiveBrewTap "${formula}"; }"
+            [[ -n ${tap} ]] && lines=("${ printf 'brew tap %q' "${tap}"; }" "${ printf 'brew trust --tap %q' "${tap}"; }")
+            lines+=("${ printf 'brew install %q' "${formula}"; }" "${tool}${shownArgs}")
+            ;;
+        *) fail "unknown restore pathway: ${pathway}" ;;
+    esac
+    local pad; pad="${ printf '%*s' "${indent}" ''; }"
+    printf "${pad}%s\n" "${lines[@]}"
 }
 
 # ◇ Show the files an archive includes (see Included files), extracted to a directory: a header, then the given
@@ -793,20 +833,31 @@ _renderArchiveReadMe() {
 # Fails unless a file is a valid archive manifest: a JSON object with a kind, an optional extract of 'allowed' (the
 # default) or 'discouraged', and, to offer restoring, a tool (a command name), restore.args (strings, in which
 # {archive} and {identity} are replaced) and, optionally, restore.nix (a flake app) and restore.brew (a formula).
+# What is run (tool, args, nix and brew) must be printable ASCII; no text may have control or invisible characters.
 _assertArchiveManifest() {
-    local manifestFile="$1"
-    assertFile "${manifestFile}" "manifest file"
+    assertFile "$1" "manifest file"
+    _isArchiveManifest "$1" || invalidArgs "not a valid archive manifest:" path "$1"
+}
+
+# Succeeds if a file is a valid archive manifest (see _assertArchiveManifest), a single one, whose text can also be shown
+# safely: it has no control or invisible characters, and what is run is ASCII, as others can look the same. Args:
+# manifestFile
+_isArchiveManifest() {
     # lint-skip-start (jq program)
-    jq -e '
-        def text: type == "string" and length > 0;
+    jq -se '
+        def shown: test("[\\p{Cc}\\p{Cf}]") | not;
+        def text: type == "string" and length > 0 and shown;
+        length == 1 and (.[0] |
         type == "object" and (.kind | text)
+        and ((.version // "x") | type == "number" or text)
         and ((.extract // "allowed") | . == "allowed" or . == "discouraged")
         and (if has("restore") then
                 (.tool | text and test("^[A-Za-z0-9][A-Za-z0-9._-]*$"))
-                and (.restore.args | type == "array" and all(type == "string"))
-                and ((.restore.nix // "x") | text) and ((.restore.brew // "x") | text)
-             else true end)
-    ' "${manifestFile}" > /dev/null 2>&1 || invalidArgs "not a valid archive manifest:" path "${manifestFile}"
+                and (.restore.args | type == "array" and all(type == "string" and test("^[ -~]*$") and shown))
+                and ((.restore.nix // "x") | text and test("^[!-,.-~][!-~]*$"))
+                and ((.restore.brew // "x") | text and test("^[A-Za-z0-9][A-Za-z0-9@._+/-]*$"))
+             else true end))
+    ' "$1" > /dev/null 2>&1
     # lint-skip-end
 }
 
@@ -859,9 +910,10 @@ _archiveInstalledChoice() {
     fi
 }
 
-# Outputs what a manifest says the archive is, e.g. 'a notekeeper backup, made with notekeeper 1.2.0'.
+# Outputs what a manifest says the archive is, e.g. 'a notekeeper backup, made with notekeeper 1.2.0', without any control
+# or invisible characters.
 _archiveManifestAbout() {
-    jq -r '"a \(.kind)" + (if .tool then ", made with \(.tool)" + (if .version then " \(.version)" else "" end) else "" end)' "$1"
+    jq -r 'def clean: tostring | gsub("[\\p{Cc}\\p{Cf}]"; ""); "a \(.kind)" + (if .tool then ", made with \(.tool)" + (if .version then " \(.version)" else "" end) else "" end) | clean' "$1"
 }
 
 # Sets the named array to a manifest's restore args, with {archive} and {identity} replaced, and --from added if a signer
@@ -885,6 +937,19 @@ _archiveRestoreNix() {
     echo "${nix}"
 }
 
+# Outputs a path as typed in a shell, with anything special escaped but a leading ~/, or a placeholder, e.g.
+# '<private-key-file>', as it is. Args: path
+
+_quotedPath() {
+    if [[ $1 =~ ^'<'[a-z-]+'>'$ ]]; then
+        echo "$1"
+    elif [[ $1 == '~/'* ]]; then
+        printf '~/%q\n' "${1#'~/'}"
+    else
+        printf '%q\n' "$1"
+    fi
+}
+
 # Outputs the tap of a Homebrew formula named by its full name (user/tap/formula), or nothing for a formula from
 # Homebrew's own tap. A third-party tap must be trusted before installing from it: since Homebrew 7, installing a
 # formula by its full name trusts only that formula, so its dependencies from the same tap (e.g. a rayvn project's
@@ -894,12 +959,12 @@ _archiveBrewTap() {
     return 0
 }
 
-# Succeeds if a command is available: on the PATH, or listed in rayvnTest_ArchiveCommands when that is set.
+# Succeeds if a program is available: on the PATH, or listed in rayvnTest_ArchiveCommands when that is set.
 _archiveCommandAvailable() {
     if [[ -v rayvnTest_ArchiveCommands ]]; then
         [[ " ${rayvnTest_ArchiveCommands} " == *" $1 "* ]]
     else
-        command -v "$1" > /dev/null 2>&1
+        type -P "$1" > /dev/null
     fi
 }
 

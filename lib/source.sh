@@ -1162,14 +1162,28 @@ _backupWriteManifest() {
     # lint-skip-end
 }
 
-# The manifest handler for restoring: keeps a valt backup's manifest, and fails for any other archive.
+# The manifest handler for restoring: keeps a valt backup's manifest, and fails for any other archive. Text in one that
+# someone else made is shown, e.g. in the notes that say what to do next, so must not be able to disguise or add to them.
 
 _backupReadManifest() {
+    [[ -z ${_sourceSignerFile} ]] || _isPlainManifest "$1" ||
+        fail "this backup, which someone else made, has text that could disguise what is shown, so it will not be restored." nl \
+             "To get its files instead, use" bold "valt decrypt --extract" glue error "."
     local kind; kind="${ jq -r '.kind // empty' "$1"; }"
     _isPinnedArchive "$1" && fail "this backup was made by wardn 0.2 or earlier, which valt cannot restore." nl \
         "${ showArchiveRestoreCommands "$1" "${_sourceBackupPath}" "${ tildePath "${_sourceKeyFile}"; }"; }"
     [[ ${kind} == "${_backupKind}" ]] || fail "not a valt backup: this archive is a ${kind:-secure archive}"
     readFile "$1" _backupManifest
+}
+
+# Succeeds if a manifest is a single one, with no control characters (e.g. new lines), or ones that change the direction of
+# text, in any of its names or values. Args: manifestFile
+
+_isPlainManifest() {
+    # lint-skip-start (jq program)
+    jq -se 'length == 1 and ([.[0] | .. | strings, (objects | keys[])]
+                             | all(test("[\\p{Cc}\u202a-\u202e\u2066-\u2069]") | not))' "$1" > /dev/null 2>&1
+    # lint-skip-end
 }
 
 # Shows each restored source's note, if it has one. Args: workDir namesRef

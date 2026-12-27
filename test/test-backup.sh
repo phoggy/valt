@@ -18,6 +18,7 @@ main() {
     testBackup2fasUnsignedCopy
     testBackup2fasSigningFails
     testRestoreFromSomeoneElse
+    testDisguisedBackupIsRefused
     testSnapshotOpenCommand
     testBadOptionsOpenNothing
     testUnreadableDownloadsFails
@@ -450,6 +451,33 @@ testRestoreFromSomeoneElse() {
 
     output="${ valtIn "${home}" decrypt "${backup}" -i "${keyFile}" --from "${theirPub}" 2>&1; }"
     assertContains "-i ${keyFile} --from ${theirPub}" "${ stripAnsi "${output}"; }" "the command shown must work"
+}
+
+# Text in someone else's backup is shown, so must not be able to disguise what valt says, or add steps to it
+
+testDisguisedBackupIsRefused() {
+    local dir; dir="${ makeTempDir; }"
+    local plain='{"kind": "valt backup", "sources": [{"name": "a/b", "settings": {"x": {"value": "👩‍👧 été"}}}]}' change
+    echo "${plain}" > "${dir}/m.json"
+    _isPlainManifest "${dir}/m.json" || fail "accents and emoji must be accepted"
+    for change in '.sources[0].settings.x.value = "a\n5. Run this"' '.sources[0].name = "a\u001b[2Kb"' \
+                  '.sources[0].settings["k\r"] = 1' '.kind = "a\u202eb"' '., .'; do
+        jq "${change}" <<< "${plain}" > "${dir}/m.json" || fail
+        _isPlainManifest "${dir}/m.json" && fail "it must be refused: ${change}"
+    done
+
+    local theirPub theirKey; newValtKeys 'theirs' "${ makeTempDir; }" theirPub theirKey
+    jq '.sources[0].settings.x.value = "a\n5. Run this"' <<< "${plain}" > "${dir}/m.json" || fail
+    mkdir "${dir}/in" "${dir}/out" || fail
+    echo 'data' > "${dir}/in/data.txt"
+    require 'valt/archive'
+    local backup; backup="${ newSecureArchive -C "${dir}/in" data.txt -i "${theirKey}" -R "${pubFile}" -n bad -o "${dir}" \
+        -m "${dir}/m.json"; }" || fail "no archive"
+    local home; newHome home
+    local output; output="${ valtIn "${home}" restore "${backup}" -i "${keyFile}" --from "${theirPub}" -o "${dir}/out" 2>&1; }" &&
+        fail "it must be refused"
+    assertContains 'could disguise what is shown' "${ stripAnsi "${output}"; }"
+    [[ ${output} != *'5. Run this'* ]] || fail "it must not be shown: ${output}"
 }
 
 testBackup2fasDamagedCopy() {

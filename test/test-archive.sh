@@ -69,6 +69,7 @@ main() {
     testManifestInsideEncryptionAndSigned
     testDefaultManifest
     testInvalidManifestRejected
+    testHostileManifest
     testManifestHandlerDecidesExtraction
     testDefaultManifestHandled
     testRestorePathways
@@ -988,6 +989,39 @@ testInvalidManifestRejected() {
     output="${ ( newSecureArchive -C "${testInputDir}" file1.txt -i "${keyFile}" -R "${pubFile}" -n bad \
         -o "${ makeTempDir; }" -m "${bad}" ) 2>&1; }"
     assertContains "not a valid archive manifest" "${output}"
+}
+
+# What a received manifest says is used to run a program, so it is checked again, and shown as a shell would need it
+
+testHostileManifest() {
+    local good; newManifestFile good
+    _isArchiveManifest "${good}" || fail "a valid manifest must be accepted"
+    local bad; bad="${ makeTempDir; }/bad.json"
+    local change
+    for change in '.tool = "/tmp/x"' '.tool = "-x"' '.restore.nix = "--impure"' '.restore.nix = "a b"' \
+                  '.restore.brew = "--cask"' '.restore.args += ["a\u001b[2Kb"]' '.restore.args += ["a\u202eb"]' \
+                  '.restore.args += ["a\u3164b"]' '.restore.nix = "github:ph\u043eggy/valt"' '., .' \
+                  '.kind = "x\u001b[31m"' '.version = "1\n2"' '.restore.args = "x"'; do
+        jq "${change}" "${good}" > "${bad}" || fail
+        _isArchiveManifest "${bad}" && fail "it must not be accepted: ${change}"
+        ( runArchiveRestore "${bad}" installed a.valt a.key ) > /dev/null 2>&1 && fail "it must not be run: ${change}"
+    done
+    jq '.kind = "x\u001b[31m\u0007"' "${good}" > "${bad}" || fail
+    assertEqual 'a x[31m, made with notekeeper 0.2.0' "${ _archiveManifestAbout "${bad}"; }"
+
+    jq '.tool = "bash" | .restore.args = ["-c", "echo hi; rm x > ~/y"]' "${good}" > "${bad}" || fail
+    local command; command="${ showArchiveRestoreCommand "${bad}" installed a.valt a.key; }"
+    local -a words=(); eval "words=(${command})"
+    assertEqual 'echo hi; rm x > ~/y' "${words[2]}" "an argument must stay one if the command is copied: ${command}"
+    assertEqual 3 "${#words[@]}"
+
+    # Whoever sends an archive also names it
+
+    assertEqual '<private-key-file>' "${ _quotedPath '<private-key-file>'; }"
+    [[ ${ _quotedPath $'<\e[2K>'; } != *$'\e'* ]] || fail "only a placeholder must be left as it is"
+
+    command="${ showArchiveRestoreCommand "${good}" installed $'/x/my\e[2K notes.valt' '~/my keys/a.key'; }"
+    assertEqual "notekeeper restore \$'/x/my\\E[2K notes.valt' -i ~/my\\ keys/a.key" "${command}"
 }
 
 handlerSaysNo() { cp "$1" "${handledManifest}"; return 1; }
