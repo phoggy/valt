@@ -48,7 +48,7 @@ checkBitwardenCli() {
     local soakDays=14 daysAgo
     if (( inNix )); then
         local installedVersion
-        installedVersion=${ bw --version; }
+        installedVersion=${ _vaultCliVersion; }
         if _vaultReleaseDaysAgo "${installedVersion}" daysAgo && (( daysAgo < soakDays )); then
             stopSpinner spinnerId ": ${ show path "${bwPath}" yellow "at ${installedVersion} (Nix, ${daysAgo}d old)"; }"
             echo
@@ -60,7 +60,7 @@ checkBitwardenCli() {
         fi
     elif command -v brew &> /dev/null; then
         if HOMEBREW_NO_AUTO_UPDATE=1 brew upgrade --dry-run bitwarden-cli 2>&1 | grep -q "already installed"; then
-            stopSpinner spinnerId ": ${ show path "${bwPath}" ;} is up to date (via brew) at ${ bw --version; }${_vaultDoneCheck}"
+            stopSpinner spinnerId ": ${ show path "${bwPath}" ;} is up to date (via brew) at ${ _vaultCliVersion; }${_vaultDoneCheck}"
         else
             local latestVersion
             latestVersion=${ brew info --json bitwarden-cli 2> /dev/null | jq -r '.[0].versions.stable'; }
@@ -79,7 +79,7 @@ checkBitwardenCli() {
             fi
         fi
     else
-        stopSpinner spinnerId ": ${ show path "${bwPath}" ;} at ${ bw --version; }${_vaultDoneCheck}"
+        stopSpinner spinnerId ": ${ show path "${bwPath}" ;} at ${ _vaultCliVersion; }${_vaultDoneCheck}"
     fi
 }
 
@@ -504,6 +504,13 @@ _vaultUnlock() {
             captureSecret BW_SESSION bw "${command}" --raw && break
         done
     fi
+}
+
+# Outputs the version of bw. It is the first bw command run, so in a new home directory bw also says, on stderr, which
+# files it makes there: that is left out.
+
+_vaultCliVersion() {
+    bw --version 2> /dev/null
 }
 
 # Sets daysRef to the days since a bitwarden-cli version was published on GitHub; returns 1 if that is not known.

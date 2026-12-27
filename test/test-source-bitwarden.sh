@@ -8,6 +8,7 @@ main() {
     init "$@"
 
     testRequiresBitwardenCli
+    testCliVersionIsQuiet
     testServerChoices
     testValtBackupAndRestore
     testRestoreNeedsEmptyVault
@@ -312,6 +313,15 @@ testRequiresBitwardenCli() {
     assertEqual 'linux' "${_depsRequiredNixOs[bw]}"
     assertEqual 'the bitwarden source' "${_depsRequiredFor[bw]}"
     _depsForgetRequired
+}
+
+# The first time it runs, bw says which files it makes, which must not land in the middle of valt's output
+
+testCliVersionIsQuiet() {
+    local dir; dir="${ makeTempDir; }"
+    printf '#!/usr/bin/env bash\necho "Could not find dir; creating it instead." >&2\necho 2026.11.2\n' > "${dir}/bw"
+    chmod +x "${dir}/bw" || fail
+    assertEqual '2026.11.2' "${ ( PATH="${dir}:${PATH}"; _vaultCliVersion ) 2>&1; }"
 }
 
 # The server is chosen from Bitwarden's two clouds, or typed
