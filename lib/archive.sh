@@ -135,7 +135,8 @@
 newSecureArchive() {
     local privateKey=
     local tarArgs=()
-    local encryptArgs=()
+    local encryptArgs=()     # -r RECIPIENT for each
+    local recipientFiles=()  # the file each was read from, or empty
     local inputPaths=()
     local hasRecipient=0
     local timestamp=
@@ -150,14 +151,19 @@ newSecureArchive() {
     local stripMetadata=0
     local createPublic=1
     local manifestFile=''
+    local -a recipientArgs
 
     # Parse options
 
     while (( $# > 0 )); do
         case "$1" in
             -i | --identity) shift; _assertValtKey "$1"; privateKey="$1" ;;
-            -R | --recipient-file) shift; _addRecipientFromKey "$1" encryptArgs hasRecipient ;;
-            -r | --recipient) shift; _addRecipient "$1" encryptArgs hasRecipient ;;
+            -R | --recipient-file) shift; recipientArgs=()
+                                    _addRecipientFromKey "$1" recipientArgs hasRecipient
+                                    encryptArgs+=("${recipientArgs[@]}"); recipientFiles+=("$1") ;;
+            -r | --recipient) shift; recipientArgs=()
+                               _addRecipient "$1" recipientArgs hasRecipient
+                               encryptArgs+=("${recipientArgs[@]}"); recipientFiles+=('') ;;
             -f | --force) force=1 ;;
             -n | --name) shift; assertValidFileName "$1"; name="$1" ;;
             -z | --zone) shift; timeZoneName="$1" ;;
@@ -180,6 +186,16 @@ newSecureArchive() {
     [[ -n "${privateKey}" ]] || invalidArgs "signing identity file required"
     (( hasRecipient )) || invalidArgs "one or more recipients required"
     assertCompatibleRecipients "${encryptArgs[@]}"
+
+    # What was read from each file is used, except from this key's own: that is checked once the key is unlocked
+
+    local ownFile="${privateKey%."${valtPrivateKeySuffix}"}.${valtPublicKeySuffix}" i
+    for (( i = 0; i < ${#recipientFiles[@]}; i++ )); do
+        [[ -n ${recipientFiles[i]} ]] || continue
+        [[ ${recipientFiles[i]} == "${ownFile}" || ${recipientFiles[i]} -ef ${ownFile} ]] || continue
+        encryptArgs[i * 2]='-R'
+        encryptArgs[i * 2 + 1]="${recipientFiles[i]}"
+    done
     (( ${#inputPaths[@]} )) || invalidArgs "one or more files required"
 
     # Check output file conflict. With --force, an existing file is replaced only once the new one is complete.
@@ -215,6 +231,7 @@ newSecureArchive() {
 
     local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
     _prepareKey "${privateKey}"
+    useOwnRecipient "${privateKey}" encryptArgs
 
     # Create the age.pub file
 
@@ -750,7 +767,7 @@ _renderArchiveReadMe() {
     local valtVersion; valtVersion=${ gawk -F"'" '/^projectVersion=/{print $2}' "${valtHome}/rayvn.pkg"; }
     local ageVersion; ageVersion=${ age --version 2>&1 | gsed 's/^v//'; }
     local minisignVersion; minisignVersion=${ minisign -v 2>&1 | gawk '{print $2}'; }
-    local author; author="${ _archiveUser; }@${ hostname -s; }"
+    local author; author="${ _archiveUser; } on the computer named ${ hostname -s; }"
 
     local notesSection=''
     if [[ -n ${userText} ]]; then

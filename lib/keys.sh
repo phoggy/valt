@@ -231,6 +231,39 @@ recipient() {
     _extractKey "${keyFile}" true "${_agePublicKeyPrefix}" 1
 }
 
+# ◇ In recipient args, replaces a private key's own public key file (NAME.pub, next to NAME.key) with the public
+#   encryption key taken from the private key itself, so that what is encrypted can be read with it whatever the file
+#   holds. Fails if the file has another: someone may have changed it, to be able to read what is encrypted to it. Other
+#   recipients are left as they are. Requires the private key's passphrase if there is one to replace.
+#
+# · USAGE
+#
+#   useOwnRecipient keyFile argsRef
+#
+#   keyFile (file)      Path to the valt private key file.
+#   argsRef (arrayRef)  Recipient args: any of -R PATH, --recipient-file PATH, -r RECIPIENT and --recipient RECIPIENT.
+
+useOwnRecipient() {
+    local keyFile_="$1"
+    local -n argsRef_=$2
+    local pubFile_="${keyFile_%."${valtPrivateKeySuffix}"}.${valtPublicKeySuffix}"
+    local own_='' found_ i_
+    for (( i_ = 0; i_ < ${#argsRef_[@]}; i_ += 2 )); do
+        [[ ${argsRef_[i_]} == @(-R|--recipient-file) ]] || continue
+        assertFile "${argsRef_[i_ + 1]}" "public key file" # it was there before, so it must not be skipped if it has gone
+        [[ ${argsRef_[i_ + 1]} == "${pubFile_}" || ${argsRef_[i_ + 1]} -ef ${pubFile_} ]] || continue
+        [[ -n ${own_} ]] || own_="${ recipient "${keyFile_}"; }" || fail
+        found_="${ recipient "${pubFile_}"; }" || fail
+        [[ -n ${own_} && ${found_} == "${own_}" ]] ||
+            fail "stopped, since" path "${pubFile_}" error "is not the public key of" path "${keyFile_}" glue error \
+                 ": someone may have changed it, to be able to read what you encrypt." nl \
+                 error "To make it again from the private key, run" \
+                 bold "valt public-key --force ${ _shellPath "${keyFile_}"; }"
+        argsRef_[i_]='-r'
+        argsRef_[i_ + 1]="${own_}"
+    done
+}
+
 # ◇ Writes the public key file (.pub) for a valt private key, recreating it from the private key, which contains
 #   everything in it: the created line, the public signing key and the public encryption key. The result is identical
 #   to the .pub file made with the key. Requires the private key's passphrase.
@@ -977,7 +1010,7 @@ _decryptKeyLines() {
 _valtKeyLines() {
     local keyFile="$1" allowPublic=$2
     local -n linesRef_=$3
-    local first; first="${ gawk 'NF { print; exit }' "${keyFile}"; }"
+    local first; first="${ gawk 'NF { print; exit }' < "${keyFile}"; }" # <: a name with = is not a file to gawk
     if [[ ${first} == "${_ageEncryptedBegin}" || ${first} == "${_agePemBegin}" ]]; then
         _decryptKeyLines "${keyFile}" "$3"
     elif [[ ${allowPublic} == true ]]; then

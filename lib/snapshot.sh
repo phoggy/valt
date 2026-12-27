@@ -445,7 +445,9 @@ _snapshotStoreExport() {
 
     local newDir; _newOutputDir newDir "${output}" || fail
     local made="${newDir}/${output##*/}" # the same name, as the signature says it
-    encrypt "${newest}" -R "${publicKey}" -o "${made}" || fail "could not encrypt" path "${newest}"
+    local -a recipientArgs=(-R "${publicKey}")
+    useOwnRecipient "${keyFile}" recipientArgs
+    encrypt "${newest}" "${recipientArgs[@]}" -o "${made}" || fail "could not encrypt" path "${newest}"
     touch -t "${ _snapshotTouchTime "${newestEpoch}"; }" "${made}" || fail # the copy's time is the export's, as in its name
     signFile "${keyFile}" "${made}"
     _snapshotVerify "${newest}" "${made}" "${keyFile}"

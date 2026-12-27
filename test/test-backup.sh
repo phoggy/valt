@@ -17,6 +17,7 @@ main() {
     testBackup2fasDamagedCopy
     testBackup2fasUnsignedCopy
     testBackup2fasSigningFails
+    testBackupRefusesChangedPublicKey
     testRestoreFromSomeoneElse
     testDisguisedBackupIsRefused
     testSnapshotOpenCommand
@@ -404,6 +405,26 @@ testBackup2fasSigningFails() {
     assertEqual '' "${ ls -A "${home}/valt-sources/valt/2fas"; }" "nothing may be stored"
     assertFile "${export}"
     output="${ valtIn "${home}" backup 2fas -y -i "${keyFile}" -o "${dir}" 2>&1; }" || fail "the next must succeed: ${output}"
+}
+
+# A public key file that is not the private key's must not be used, whether for the backup or the stored copy of an export
+
+testBackupRefusesChangedPublicKey() {
+    local home; newHome home
+    local dir; dir="${ makeTempDir; }"
+    cp "${keyFile}" "${home}/mine.key" || fail
+    newValtKeys 'changed' "${home}" > /dev/null 2>&1 || fail
+    mv "${home}/changed.pub" "${home}/mine.pub" || fail
+    local output; output="${ valtIn "${home}" backup srcproj/thing -y -i "${home}/mine.key" -o "${dir}" 2>&1; }" &&
+        fail "the backup must be refused"
+    assertContains "is not the public key of" "${output}"
+
+    echo 'first' > "${home}/Downloads/2fas-backup-20261001090000.2fas"
+    output="${ valtIn "${home}" backup 2fas -y --no-self -R "${pubFile}" -i "${home}/mine.key" -o "${dir}" 2>&1; }" &&
+        fail "storing the export must be refused"
+    assertContains "is not the public key of" "${output}"
+    assertEqual '' "${ ls -A "${dir}"; }" "no backup may be made"
+    assertFile "${home}/Downloads/2fas-backup-20261001090000.2fas"
 }
 
 # A backup that someone else made, also for this key, is restored with their public key, and decrypt offers that command

@@ -88,6 +88,7 @@ main() {
     # Validation
     testMissingIdentityFails
     testMissingRecipientFails
+    testRecipientPrivateKeyWithOwnPassphrase
     testMissingInputFails
 
     # Signature kinds: post-quantum (SLH-DSA) by default, Ed25519 for keys made by valt 0.5 and earlier
@@ -269,7 +270,7 @@ testPublicReadmeStructure() {
     local readme="${outerExtractDir}/${_archiveReadMeName}"
     assertInFile 'SECURE ARCHIVE' "${readme}"
     assertInFile 'test-' "${readme}"
-    assertInFile "${USER}@" "${readme}"
+    assertInFile "made by ${ _archiveUser; } on the computer named " "${readme}"
     assertInFile 'encrypted.tar.xz.age' "${readme}"
     assertInFile 'Extract with valt' "${readme}"
     assertInFile 'Extract Manually' "${readme}"
@@ -307,7 +308,7 @@ testPrivateReadmeStructure() {
     local readme="${innerExtractDir}/${_archiveReadMeName}"
     assertInFile 'SECURE ARCHIVE CONTENTS' "${readme}"
     assertInFile 'test-' "${readme}"
-    assertInFile "${USER}@" "${readme}"
+    assertInFile "made by ${ _archiveUser; } on the computer named " "${readme}"
     assertInFile 'payload.tar' "${readme}"
     assertInFile 'Verify' "${readme}"
     assertInFile 'minisign -V' "${readme}"
@@ -856,6 +857,25 @@ testMissingIdentityFails() {
     ( newSecureArchive "${testInputDir}" -R "${pubFile}" ) 2> /dev/null \
         && fail "must fail without identity"
     return 0
+}
+
+# A recipient may be given as a private key, which has a passphrase of its own: it is only read once, before the
+# maker's key is unlocked
+
+testRecipientPrivateKeyWithOwnPassphrase() {
+    local dir bobPub bobKey; dir="${ makeTempDir; }"
+    ( rayvnTest_ValtKeyPassphrase='bob-test-passphrase-98765'; newValtKeys bob "${dir}" bobPub bobKey ) > /dev/null 2>&1 || fail
+    echo hello > "${dir}/hello.txt"
+    local archive; archive="${ env -u rayvnTest_ValtKeyPassphrase rayvnTest_ModifiableFunctions=1 mine="${rayvnTest_ValtKeyPassphrase}" bash -c '
+        source rayvn.up "valt/archive"
+        _prepareKey() {
+            [[ -n ${rayvnTest_ValtKeyPassphrase} ]] && return 0
+            [[ $1 == */bob.key ]] && rayvnTest_ValtKeyPassphrase=bob-test-passphrase-98765 || rayvnTest_ValtKeyPassphrase="${mine}"
+        }
+        eval "_original${ declare -f recipient; }"
+        recipient() { local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"; _prepareKey "$1"; _originalrecipient "$1"; }
+        newSecureArchive "$2/hello.txt" -i "$1" -R "$2/bob.key" -o "$2"' - "${keyFile}" "${dir}"; }" || fail "could not make it"
+    assertFile "${archive}"
 }
 
 testMissingRecipientFails() {

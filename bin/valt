@@ -1847,6 +1847,7 @@ encryptCmd() {
     if (( sign || _opts['verify'] )); then
         assertFile "${keyFile}" "private key file"
         _prepareKey "${keyFile}"
+        useOwnRecipient "${keyFile}" recipientArgs
     fi
 
     local -a encryptArgs=("${file}" "${recipientArgs[@]}")

@@ -13,6 +13,7 @@ main() {
     testEncryptIgnoresDuplicateRecipients
     testEncryptNoSelfRequiresRecipient
     testEncryptMissingSelfPublicKey
+    testRefusesChangedPublicKey
     testEncryptRejectsDirectory
     testEncryptRefusesExistingOutput
     testEncryptForceOverwrites
@@ -174,6 +175,39 @@ testEncryptMissingSelfPublicKey() {
     local output; output="${ valt encrypt -i "${dir}/lonely.key" "${file}" 2>&1; }"
     assertContains "No public key found" "${output}"
     assertContains "valt public-key" "${output}" "a missing .pub must point to valt public-key"
+}
+
+# A public key file that someone replaced, or added their own key to, must not be used; one that they change back once it
+# has been read, e.g. while the passphrase is typed, makes no difference
+
+testRefusesChangedPublicKey() {
+    local dir; dir="${ makeTempDir; }"
+    cp "${keyFile}" "${dir}/mine.key" || fail
+    local file; newPlainFile file
+    local how output
+    for how in replaced added; do
+        cp "${otherPubFile}" "${dir}/mine.pub" || fail
+        [[ ${how} == added ]] && { echo "${otherRecipient}"; cat "${pubFile}"; } > "${dir}/mine.pub"
+        output="${ valt encrypt -i "${dir}/mine.key" "${file}" 2>&1; }" && fail "encrypt must fail: ${how}"
+        assertContains "is not the public key of" "${output}"
+        assertContains "valt public-key --force" "${output}"
+        assertFileDoesNotExist "${file}.age"
+        output="${ valt archive create -i "${dir}/mine.key" -o "${dir}" "${file}" 2>&1; }" && fail "archive must fail: ${how}"
+        assertContains "is not the public key of" "${output}"
+        [[ -z ${ compgen -G "${dir}/*.valt*"; } ]] || fail "no archive must be made: ${how}"
+    done
+
+    output="${ valt public-key --force "${dir}/mine.key" 2>&1; }" || fail "public-key failed: ${output}"
+    output="${ valt encrypt -i "${dir}/mine.key" "${file}" 2>&1; }" || fail "the recreated key must work: ${output}"
+    printf '%s  \n' "${ cat "${dir}/mine.pub"; }" > "${dir}/spaces" && mv "${dir}/spaces" "${dir}/mine.pub" || fail
+    output="${ valt encrypt -f -i "${dir}/mine.key" "${file}" 2>&1; }" || fail "trailing spaces must not matter: ${output}"
+
+    local archive
+    cp "${otherPubFile}" "${dir}/mine.pub" || fail
+    archive="${ rayvnTest_ModifiableFunctions=1 bash -c 'source rayvn.up "valt/archive"
+        eval "_prepareKey() { cp \"${1}\" \"${2}/mine.pub\"; }"
+        newSecureArchive -i "$2/mine.key" -R "$2/mine.pub" -o "$2" "$3"' - "${pubFile}" "${dir}" "${file}"; }" || fail
+    ( verifySecureArchive "${archive}" -i "${dir}/mine.key" ) || fail "the archive must open with its maker's key"
 }
 
 testEncryptRejectsDirectory() {
@@ -522,5 +556,5 @@ testMistypedOptions() {
     assertEqual '' "${ ls -A "${outDir}"; }"
 }
 
-source rayvn.up 'rayvn/test' 'valt/keys' 'valt/sign'
+source rayvn.up 'rayvn/test' 'valt/keys' 'valt/sign' 'valt/archive'
 main "$@"

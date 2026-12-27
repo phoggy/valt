@@ -483,8 +483,7 @@ sourceRecipientArgs() {
     _assertInSourceHook sourceRecipientArgs
     local -n argsRef_=$1
     argsRef_=("${_sourceRecipientArgs[@]}")
-    local ownFile_="${_sourceKeyFile%."${valtPrivateKeySuffix}"}.${valtPublicKeySuffix}"
-    [[ ${#argsRef_[@]} != 2 || ${argsRef_[0]} != -R || ! ${argsRef_[1]} -ef ${ownFile_} ]]
+    (( ! _sourceOnlyOwnKey ))
 }
 
 # ◇ For a source's hooks: returns 0 if the run was told to answer yes to its questions (valt backup --yes), else 1.
@@ -581,14 +580,6 @@ _backupCreate() {
     assertFile "${keyFile}" "private key file"
     _sourceKeyFile="${keyFile}"
     _sourceRecipientArgs=()
-    local i
-    for (( i = 0; i < ${#recipientArgs[@]}; i += 2 )); do
-        case "${recipientArgs[i]}" in
-            --recipient-file) _sourceRecipientArgs+=(-R) ;;
-            *) _sourceRecipientArgs+=("${recipientArgs[i]}") ;;
-        esac
-        _sourceRecipientArgs+=("${recipientArgs[i + 1]}")
-    done
     for source in "${names[@]}"; do callSourceHook "${source}" Settings || fail "source ${source}: its settings failed"; done
 
     # For each, under its own header: ask for any settings not known, then open it; every one opened is closed when
@@ -606,6 +597,18 @@ _backupCreate() {
     _sourceHeldShown=0
     local rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}" # forgotten on return
     prepareValtKey "${keyFile}"
+    local ownFile="${keyFile%."${valtPrivateKeySuffix}"}.${valtPublicKeySuffix}"
+    _sourceOnlyOwnKey=0
+    [[ ${#recipientArgs[@]} == 2 && ${recipientArgs[0]} != -r && ${recipientArgs[1]} -ef ${ownFile} ]] && _sourceOnlyOwnKey=1
+    useOwnRecipient "${keyFile}" recipientArgs
+    local i
+    for (( i = 0; i < ${#recipientArgs[@]}; i += 2 )); do
+        case "${recipientArgs[i]}" in
+            --recipient-file) _sourceRecipientArgs+=(-R) ;;
+            *) _sourceRecipientArgs+=("${recipientArgs[i]}") ;;
+        esac
+        _sourceRecipientArgs+=("${recipientArgs[i + 1]}")
+    done
 
     # Collect each into secure temp storage
 
@@ -787,6 +790,7 @@ _init_valt_source() {
     declare -ga _sourceSettingOrder=()   # NAME, tab, KEY, in the order declared
     declare -g _sourceCurrent=''         # the source whose hook is running
     declare -g _sourceKeyFile=''         # the key of the backup or restore running
+    declare -gi _sourceOnlyOwnKey=0     # 1 if the only recipient of the backup being made is the key it is made with
     declare -ga _sourceRecipientArgs=()  # the recipients of the backup being made, as options to encrypt
     declare -g _sourceSignerFile=''      # the public key of whoever made the backup being restored, if given
     declare -g _sourceRestoreRoot=''     # where restored files go

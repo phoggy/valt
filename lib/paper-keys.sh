@@ -437,7 +437,8 @@ _initSecureTempDir() {
     makeSecureTempDir "${resultVarName}" isRamBacked
     (( isRamBacked )) && return 0
     local shortage; shortage="${ secureTempShortage; }"
-    warn "Secure temp storage unavailable${shortage:+ (${shortage})}; passphrase will be written to disk temporarily."
+    warn "Secure temp storage unavailable${shortage:+ (${shortage})}. Your key info (e.g. contact details), and" nl \
+         "  the key file, which stays encrypted, will be on disk while the paper key is made."
     showSecureTempAdvice
 }
 

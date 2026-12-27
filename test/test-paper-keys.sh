@@ -26,6 +26,7 @@ main() {
     testRecoverQrtool
     testPaperPathWithSpace
     testTypstVersionCheck
+    testWarnsWhatIsOnDisk
     testPaperIncompleteKeyInfo
     testRemindUsesKeysOwnInfo
     testPaperUsesKeysOwnInfo
@@ -455,6 +456,17 @@ testKeysHelp() {
     local output; output="${ valt keys --help 2>&1; }"
     assertContains "-q, --quick" "${output}"
     assertContains "Same as --no-advice --no-verify, and the default key is not offered" "${output}"
+}
+
+# Without RAM storage, it says what is on disk meanwhile: not the passphrase, which paper keys never contain
+
+testWarnsWhatIsOnDisk() {
+    local rayvnTest_NoRamTemp=1
+    local dir output; output="${ _initSecureTempDir dir 2>&1; }"
+    output="${ stripAnsi "${output}"; }"
+    assertContains "key info" "${output}"
+    [[ ${output} == *passphrase* ]] && fail "must not say that the passphrase is on disk: ${output}"
+    return 0
 }
 
 declare -gx USER='alex' # so that the default key name is alex
