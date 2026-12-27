@@ -1645,7 +1645,7 @@ runSetup() {
         show "Let's create your key pair, starting with its passphrase."
     else
         showHeader "Welcome to valt"
-        show "It looks like you're new to valt, and there are a few important things to know before you start..."
+        show "It looks like you're new here, and there are a few important things to know before you start..."
         # Until the guide has been opened, setup offers it each time, and goes on to create the key only where it
         # cannot be opened: without a terminal or a browser, having shown its essentials
 
