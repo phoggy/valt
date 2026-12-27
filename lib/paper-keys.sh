@@ -238,6 +238,7 @@ _askAboutPaperKey() {
     fi
     if [[ ${state} == printed ]]; then
         echo "Write your passphrase, or where to find it, on the last page of each copy."
+        echo
         reminder="Have you noted your passphrase?"
         _askPaperKeyQuestion "${pdfFile}" printed "${reminder}" || return 0
         _writePaperKeyState "${pdfFile}" noted 0
@@ -246,6 +247,7 @@ _askAboutPaperKey() {
     fi
     if [[ ${state} == noted ]]; then
         echo "Keep the copies in a safe deposit box, a safe or with people you trust."
+        echo
         reminder="Are your copies stored somewhere secure?"
         _askPaperKeyQuestion "${pdfFile}" noted "${reminder}" || return 0
         _writePaperKeyState "${pdfFile}" stored 0
@@ -275,6 +277,7 @@ _askAboutKeyBackup() {
     local path; path="${ tildePath "${keyFile}"; }"
     showHeader -u 5 "Key Backup Reminder 📅" "${ show "File" path "${path}"; }"
     echo "Keep a copy in e.g. a password manager, on a USB drive or in cloud storage."
+    echo
     local reminder="Have you backed up your key file?"
     _askPaperKeyQuestion "${keyFile}" "${state}" "${reminder}" \
         "OK, no more questions about backing up this key. Replacing it will ask again." || return 0
