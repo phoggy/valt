@@ -59,7 +59,8 @@ ${RECOVER_COMMANDS}
 ▋ Extract Manually
 ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-  Open a terminal and change to the directory containing these files, then:
+  Open a terminal and change to the directory containing these files. Where a command below has <key>,
+  put the path to your private key file instead. You may be asked for its passphrase.
 
   1. Verify the archive has not been tampered with:
 
@@ -74,13 +75,9 @@ ${RECOVER_COMMANDS}
 
        age -d <key> | grep '${SIG_PUB_NAME}'
 
-     Replace <key> as below.
-
   2. Decrypt the archive:
 
        age -d -i <key> -o decrypted.tar.xz ${ENCRYPTED_NAME}
-
-     Replace <key> with the path to the private key file. You may be prompted for a passphrase.
 
   3. Expand the decrypted archive:
 
