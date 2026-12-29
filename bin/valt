@@ -26,8 +26,8 @@ usage() {
     echo "    public-key   Recreate a public key file (.pub) from its private key."
     echo "    default-key  Show or set the default private key file, used when no key is given."
     echo "    config       Show or change valt's settings: the default key, backup preferences and more."
-    echo "    passphrase   Generate random passphrases."
-    echo "    password     Generate random passwords."
+    echo "    passphrase   Generate random passphrases to choose from."
+    echo "    password     Generate a random password."
     echo "    pass-check   Check a password or passphrase: its strength, and whether it is in a known breach."
     echo
     echo "Use COMMAND --help for additional details."
@@ -354,20 +354,19 @@ declare -gA cliSpec=(
     #   --extract     For an archive made by another program that says how to restore it, extract its files instead of restoring it.
     ['archive extract']='archiveExtract(file --identity|-i:file --from:file --output-dir|-o:dir --force|-f --extract --help|-h)'
 
-    # Generate random passphrases. Passphrases are made of words chosen at random from a list of
-    # 17,576, so they are much easier to remember than random passwords of similar strength. Use
-    # 'valt pass-check' to check the strength of one.
+    # Generate random passphrases to choose from. Passphrases are made of words chosen at random
+    # from a list of 17,576, so they are much easier to remember than random passwords of similar
+    # strength. The list is cleared once you have recorded one, and is never in the terminal's
+    # scrollback. If output is piped or redirected, one passphrase is written instead.
     #   --words      The number of words in each passphrase.
-    #   --count      The number of passphrases to generate.
     #   --separator  The text between words, '' for none (default: a space).
-    ['passphrase']='passphrase(--words|-w:+int=5 --count|-n:+int=1 --separator|-s:str? --help|-h)'
+    ['passphrase']='passphrase(--words|-w:+int=5 --separator|-s:str? --help|-h)'
 
-    # Generate random passwords, using letters, digits and symbols, with a random length between
-    # --min and --max. Use 'valt pass-check' to check the strength of one.
-    #   --min    The minimum length.
-    #   --max    The maximum length.
-    #   --count  The number of passwords to generate.
-    ['password']='password(--min:+int=24 --max:+int=32 --count|-n:+int=1 --help|-h)'
+    # Generate a random password, using letters, digits and symbols. It is cleared once you have
+    # recorded it, and is never in the terminal's scrollback. If output is piped or redirected, it is
+    # just written.
+    #   --length  The number of characters.
+    ['password']='password(--length|-l:+int=20 --help|-h)'
 
     # Check a password or passphrase: rate its strength, and look it up in the HaveIBeenPwned
     # database of known data breaches. You will be prompted for it; it is read from standard input
@@ -1294,19 +1293,17 @@ passCheckCmdUsage() {
 }
 
 parsePassphraseArgs() {
-    _opts+=(['count']="1" ['words']="5")
+    _opts+=(['words']="5")
     local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=passphraseCmdUsage
     local value_
     while (( $# > 0 )); do
         case "$1" in
-            --count | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--count|-w|-s|-n|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --count"; assertPositiveInt "$2"; _opts+=(['count']="$2"); shift 2 ;;
-            --count=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --count"; assertPositiveInt "${value_}"; _opts+=(['count']="${value_}"); shift ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --separator | -s) [[ $# == 1 || ( "$2" == -* && "$2" =~ ^(--count|-w|-s|-n|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --separator"; _opts+=(['separator']="$2"); shift 2 ;;
+            --separator | -s) [[ $# == 1 || ( "$2" == -* && "$2" =~ ^(-w|-s|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --separator"; _opts+=(['separator']="$2"); shift 2 ;;
             --separator=*) value_="${1#*=}"; _opts+=(['separator']="${value_}"); shift ;;
-            --words | -w) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--count|-w|-s|-n|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --words"; assertPositiveInt "$2"; _opts+=(['words']="$2"); shift 2 ;;
+            --words | -w) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(-w|-s|-h|--help|--words|--separator)$ ) ]] && fail "missing value for --words"; assertPositiveInt "$2"; _opts+=(['words']="$2"); shift 2 ;;
             --words=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --words"; assertPositiveInt "${value_}"; _opts+=(['words']="${value_}"); shift ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
             -[!0-9]*) fail "unknown option: $1" ;;
@@ -1318,14 +1315,14 @@ parsePassphraseArgs() {
 
 passphraseCmdUsage() {
     echo
-    show bold "Generate random passphrases. Passphrases are made of words chosen at random from a list of 17,576,"
-    show bold "so they are much easier to remember than random passwords of similar strength. Use 'valt pass-check'"
-    show bold "to check the strength of one."
+    show bold "Generate random passphrases to choose from. Passphrases are made of words chosen at random from a"
+    show bold "list of 17,576, so they are much easier to remember than random passwords of similar strength. The"
+    show bold "list is cleared once you have recorded one, and is never in the terminal's scrollback. If output is"
+    show bold "piped or redirected, one passphrase is written instead."
     echo
-    show "Usage:" bold blue "valt passphrase" "[-n COUNT] [-s SEPARATOR] [-w WORDS]"
+    show "Usage:" bold blue "valt passphrase" "[-s SEPARATOR] [-w WORDS]"
     echo
     showOption "-w, --words WORDS" "The number of words in each passphrase. (default: 5)" 31
-    showOption "-n, --count COUNT" "The number of passphrases to generate. (default: 1)" 31
     showOption "-s, --separator SEPARATOR" "The text between words, '' for none (default: a space)." 31
     showOption "-h, --help" "Print this help message." 31
     declare -F passphraseCmdUsageExtra > /dev/null && passphraseCmdUsageExtra
@@ -1333,20 +1330,16 @@ passphraseCmdUsage() {
 }
 
 parsePasswordArgs() {
-    _opts+=(['count']="1" ['max']="32" ['min']="24")
+    _opts+=(['length']="20")
     local prevFailHandler_="${_failHandler}"
     declare -g _failHandler=passwordCmdUsage
     local value_
     while (( $# > 0 )); do
         case "$1" in
-            --count | -n) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--min|--count|-n|-h|--help|--max)$ ) ]] && fail "missing value for --count"; assertPositiveInt "$2"; _opts+=(['count']="$2"); shift 2 ;;
-            --count=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --count"; assertPositiveInt "${value_}"; _opts+=(['count']="${value_}"); shift ;;
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --max) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--min|--count|-n|-h|--help|--max)$ ) ]] && fail "missing value for --max"; assertPositiveInt "$2"; _opts+=(['max']="$2"); shift 2 ;;
-            --max=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --max"; assertPositiveInt "${value_}"; _opts+=(['max']="${value_}"); shift ;;
-            --min) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--min|--count|-n|-h|--help|--max)$ ) ]] && fail "missing value for --min"; assertPositiveInt "$2"; _opts+=(['min']="$2"); shift 2 ;;
-            --min=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --min"; assertPositiveInt "${value_}"; _opts+=(['min']="${value_}"); shift ;;
+            --length | -l) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--length|-l|-h|--help)$ ) ]] && fail "missing value for --length"; assertPositiveInt "$2"; _opts+=(['length']="$2"); shift 2 ;;
+            --length=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --length"; assertPositiveInt "${value_}"; _opts+=(['length']="${value_}"); shift ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
             -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
@@ -1357,15 +1350,13 @@ parsePasswordArgs() {
 
 passwordCmdUsage() {
     echo
-    show bold "Generate random passwords, using letters, digits and symbols, with a random length between --min and"
-    show bold "--max. Use 'valt pass-check' to check the strength of one."
+    show bold "Generate a random password, using letters, digits and symbols. It is cleared once you have recorded"
+    show bold "it, and is never in the terminal's scrollback. If output is piped or redirected, it is just written."
     echo
-    show "Usage:" bold blue "valt password" "[-n COUNT] [--max MAX] [--min MIN]"
+    show "Usage:" bold blue "valt password" "[-l LENGTH]"
     echo
-    showOption "--min MIN" "The minimum length. (default: 24)" 23
-    showOption "--max MAX" "The maximum length. (default: 32)" 23
-    showOption "-n, --count COUNT" "The number of passwords to generate. (default: 1)" 23
-    showOption "-h, --help" "Print this help message." 23
+    showOption "-l, --length LENGTH" "The number of characters. (default: 20)" 25
+    showOption "-h, --help" "Print this help message." 25
     declare -F passwordCmdUsageExtra > /dev/null && passwordCmdUsageExtra
     bye "$@"
 }
@@ -2021,28 +2012,46 @@ sourcesCmd() {
     done
 }
 
+# Says what became of generated secrets shown to be recorded, given the status of the function that showed them, and
+# exits unless one was recorded. Args: status what
+
+sayRecorded() {
+    case $1 in
+        0) show "$2 is gone: what you recorded is the only copy." ;;
+        124) bye "No answer for 5 minutes, so it was cleared." ;;
+        *) bye ;;
+    esac
+}
+
 passphraseCmd() {
     require 'valt/password'
-    local +x phrase i
-    for (( i = 0; i < _opts['count']; i++ )); do
-        if [[ -n ${_opts['separator']+set} ]]; then
-            generatePassphrase phrase "${_opts['words']}" "${_opts['separator']}"
-        else
-            generatePassphrase phrase "${_opts['words']}"
-        fi
-        [[ -n ${phrase} ]] || fail "failed to generate a passphrase"
-        echo "${phrase}"
-    done
+    local separator=' '
+    [[ -n ${_opts['separator']+set} ]] && separator="${_opts['separator']}"
+
+    if [[ -t 1 ]]; then # never leave one in the scrollback
+        local choices=("Yes, I've recorded it") choiceIndex
+        choosePassphrase choices choiceIndex '' '' "${_opts['words']}" "${separator}"
+        sayRecorded $? "The list"
+        return 0
+    fi
+
+    local +x phrase
+    generatePassphrase phrase "${_opts['words']}" "${separator}"
+    [[ -n ${phrase} ]] || fail "failed to generate a passphrase"
+    echo "${phrase}"
 }
 
 passwordCmd() {
     require 'valt/password'
-    (( _opts['min'] <= _opts['max'] )) || passwordCmdUsage "--min must not be greater than --max."
-    local +x password i
-    for (( i = 0; i < _opts['count']; i++ )); do
-        generatePassword password "${_opts['min']}" "${_opts['max']}"
-        echo "${password}"
-    done
+    if [[ -t 1 ]]; then # never leave it in the scrollback
+        showNewPassword "${_opts['length']}"
+        sayRecorded $? "The password"
+        return 0
+    fi
+
+    local +x password
+    generatePassword password "${_opts['length']}"
+    echo "${password}"
 }
 
 passCheckCmd() {

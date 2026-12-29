@@ -64,8 +64,8 @@ valt can be installed with [Homebrew](https://brew.sh) or [Nix](https://nixos.or
 | `valt public-key [KEY_FILE]` | Recreate a lost public key file (`.pub`) from its private key. |
 | `valt default-key [KEY_FILE]` | Show or set the default private key file, used when no key is given. |
 | `valt config [NAME [VALUE...]]` | Show or change valt's settings: the default key, backup preferences and more. |
-| `valt passphrase` | Generate random passphrases. |
-| `valt password` | Generate random passwords. |
+| `valt passphrase` | Generate random passphrases to choose from. |
+| `valt password` | Generate a random password. |
 | `valt pass-check` | Check a password or passphrase: rate its strength, and look it up in known data breaches. |
 
 An archive can say what it is and how to restore it, in its

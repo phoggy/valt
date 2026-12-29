@@ -8,6 +8,14 @@ main() {
     testPassphraseOptions
     testPassphraseWithoutSeparator
     testPassphraseHasNoCheck
+    testPassphraseHasNoCount
+    testPassphraseNeedsWholeTerminal
+    testPassphraseListIsCleared
+    testPassphraseListCancelled
+    testClearedWithoutAlternateScreen
+    testSmallWindowRefused
+    testDifferentPassword
+    testNewKeyListNeedsWholeTerminal
 
     # typed passphrases (the interactive path, with only the terminal input simulated)
     testTypedStrongPassphraseAccepted
@@ -16,7 +24,8 @@ main() {
 
     # password
     testPasswordOptions
-    testPasswordMinGreaterThanMax
+    testPasswordHasNoCount
+    testPasswordIsCleared
 
     # pass-check
     testPassCheckWeak
@@ -76,13 +85,10 @@ testPassphraseDefault() {
 }
 
 testPassphraseOptions() {
-    local -a lines; mapfile -t lines < <(valt passphrase -n 3 -w 4 -s - 2> /dev/null)
-    assertEqual 3 "${#lines[@]}" "--count must set the number of passphrases"
-    local line
-    for line in "${lines[@]}"; do
-        local -a words; IFS='-' read -ra words <<< "${line}"
-        assertEqual 4 "${#words[@]}" "--words and --separator must be used: ${line}"
-    done
+    local -a lines; mapfile -t lines < <(valt passphrase -w 4 -s + 2> /dev/null)
+    assertEqual 1 "${#lines[@]}" "one passphrase must be written when output is not a terminal"
+    local -a words; IFS='+' read -ra words <<< "${lines[0]}"
+    assertEqual 4 "${#words[@]}" "--words and --separator must be used: ${lines[0]}"
 }
 
 # An empty separator is none, rather than the default
@@ -112,6 +118,147 @@ testPassphraseHasNoCheck() {
     local output; output="${ valt passphrase --check 2>&1 < /dev/null; }"
     assertEqual 1 $? "a usage error must exit 1"
     assertContains "unknown option: --check" "${output}" "passphrase --check must no longer be accepted"
+}
+
+testPassphraseHasNoCount() {
+    local output; output="${ valt passphrase --count 2 2>&1 < /dev/null; }"
+    assertEqual 1 $? "a usage error must exit 1"
+    assertContains "unknown option: --count" "${output}"
+}
+
+# Runs a shell command in a pseudo-terminal, sending the next of the keys each time a question is asked, and sets the
+# named var to all that was written, ending with 'exit=STATUS'. Args: resultVar keys (as expect's send, separated by
+# spaces) command [rows]
+
+passphraseOnTerminal() {
+    local -n _onTerminalRef=$1
+    local dir; dir="${ makeTempDir; }"
+    # lint-skip-start (an expect script)
+    cat > "${dir}/passphrase.exp" << 'EOF'
+set timeout 30
+set stty_init "rows [lindex $argv 2] cols 120"
+set keys [split [lindex $argv 0] " "]
+set next 0
+spawn env -u rayvnTest_NonInteractive VALT_NO_PAPER_KEY_REMINDERS=1 bash -c [lindex $argv 1]
+expect {
+    -ex "\x1b\[6n" { send "\x1b\[30;1R"; exp_continue }
+    "to cancel" { sleep 0.5; send [subst -nocommands -novariables [lindex $keys $next]]; incr next; exp_continue }
+    eof {}
+    timeout { puts "TIMED OUT" }
+}
+puts "exit=[lindex [wait] 3]"
+EOF
+    # lint-skip-end
+    _onTerminalRef="${ expect "${dir}/passphrase.exp" "$2" "$3" "${4:-40}" 2>&1; }"
+}
+
+hasExpect() {
+    [[ -n ${ type -P expect; } ]] && return 0
+    show warning "skipped: expect is not installed"
+    return 1
+}
+
+# With only stdout a terminal, the list could not be cleared: nothing must be shown
+
+testPassphraseNeedsWholeTerminal() {
+    hasExpect || return 0
+    local errors; errors="${ makeTempFile; }"
+    local output; passphraseOnTerminal output '\r' "valt passphrase -s + 2> '${errors}'"
+    assertContains 'exit=1' "${output}"
+    assertInFile 'while output or error output is redirected' "${errors}"
+    [[ ${output#*$'\n'} != *[a-z]+[a-z]* ]] || fail "a passphrase was left on the terminal: ${output}"
+}
+
+# On a terminal, passphrases must be shown only on the alternate screen, and never given to another program, even if
+# the environment has variables of the same names or tells bash to export everything
+
+testPassphraseListIsCleared() {
+    hasExpect || return 0
+    checkPassphraseListIsCleared "phrase='' line='' phrases='' REPLY=''"
+    checkPassphraseListIsCleared "SHELLOPTS=allexport"
+}
+
+checkPassphraseListIsCleared() {
+    local dir; dir="${ makeTempDir; }"
+    mkdir "${dir}/bin" || fail
+    printf '%s\n' '#!/usr/bin/env bash' "env >> '${dir}/env'" "'${ type -P phraze; }' \"\$@\" | tee -a '${dir}/made'" \
+        > "${dir}/bin/phraze" && chmod +x "${dir}/bin/phraze" || fail
+    local output; passphraseOnTerminal output '\r' \
+        "env $1 PATH='${dir}/bin:${PATH}' bash '${ type -P valt; }' passphrase -w 3 -s +" # Enter: the first answer
+    assertContains 'exit=0' "${output}"
+    assertContains 'what you recorded is the only copy' "${output}"
+    local enter=$'\e[?1049h' leave=$'\e[?1049l'
+    assertContains "${enter}" "${output}"
+    assertContains "${leave}" "${output}"
+    local before="${output%%"${enter}"*}" after="${output##*"${leave}"}" during="${output#*"${enter}"}"
+    local phrase shown=0
+    while read -r phrase; do
+        [[ ${during} == *"${phrase}"* ]] && (( shown++ ))
+        [[ ${before}${after} != *"${phrase}"* ]] || fail "a passphrase was left on the terminal"
+        ! grep -qF -- "${phrase}" "${dir}/env" || fail "a program was given a generated passphrase, with $1"
+    done < "${dir}/made"
+    (( shown > 1 )) || fail "the passphrases were not shown: ${output}"
+}
+
+testPassphraseListCancelled() {
+    hasExpect || return 0
+    local output; passphraseOnTerminal output '\x1b' 'valt passphrase -s +'
+    assertContains 'exit=0' "${output}"
+    [[ ${output} != *'only copy'* ]] || fail "a cancel must not say one was recorded: ${output}"
+    [[ ${output##*$'\e[?1049l'} != *[a-z]+[a-z]* ]] || fail "a passphrase was left on the terminal: ${output}"
+}
+
+# On a terminal without an alternate screen (e.g. GNU screen, by default), what was shown must be erased
+
+testClearedWithoutAlternateScreen() {
+    hasExpect || return 0
+    local output command
+    for command in passphrase password; do
+        passphraseOnTerminal output '\r' "valt ${command}"
+        assertContains $'\e[999;999H\e[1J\e[H\e[?1049l' "${output}" "${command} must erase the screen, not only leave it"
+        passphraseOnTerminal output '\x03' "valt ${command}"
+        assertContains $'\e[999;999H\e[1J\e[H\e[?1049l' "${output}" "${command} must erase the screen on ctrl-c"
+        assertContains 'exit=1' "${output}"
+    done
+}
+
+# What does not fit would scroll into the scrollback of such a terminal
+
+testSmallWindowRefused() {
+    hasExpect || return 0
+    local output command
+    for command in 'passphrase -s +' password 'password --length 3000'; do
+        local rows=10
+        [[ ${command} == *3000 ]] && rows=30
+        passphraseOnTerminal output '\r' "valt ${command}" ${rows}
+        assertContains 'exit=1' "${output}" "${command}"
+        assertContains 'this window is too small' "${output}" "${command}"
+        [[ ${output} != *$'\e[?1049h'* ]] || fail "${command} must show nothing: ${output}"
+    done
+}
+
+testDifferentPassword() {
+    hasExpect || return 0
+    local output; passphraseOnTerminal output '\x1b[B\r \r' 'valt password --length 40'
+    assertContains 'exit=0' "${output}"
+    assertEqual 2 "${ grep -c 'randomly generated password' <<< "${output}"; }" "a different one must be shown"
+    assertEqual 2 "${ stripAnsi "${output}" | tr -d '\r' | grep -E '^  [^[:space:]]{40}$' | sort -u | wc -l | tr -d ' '; }"
+}
+
+# The list of passphrases for a new key must not be left on the terminal, nor go to a file, either
+
+testNewKeyListNeedsWholeTerminal() {
+    hasExpect || return 0
+    local dir; dir="${ makeTempDir; }"
+    printf '%s\n' '#!/usr/bin/env bash' 'main() { readNewKeyPassphraseFirst 1; }' "source rayvn.up 'valt/keys'" main \
+        > "${dir}/new-key.sh" || fail
+    local output redirect
+    for redirect in "2> '${dir}/out'" "> '${dir}/out'"; do
+        passphraseOnTerminal output '\r \x1b' "bash '${dir}/new-key.sh' ${redirect}"
+        assertContains 'exit=1' "${output}"
+        assertContains 'cannot show passphrases while' "${output}${ cat "${dir}/out"; }"
+        [[ "${output}${ cat "${dir}/out"; }" != *'randomly generated'* ]] || fail "with ${redirect}, the list was shown"
+    done
 }
 
 # ---- typed passphrases ----
@@ -171,17 +318,40 @@ testTypedKeyPassphraseMakesValidKey() {
 # ---- password ----
 
 testPasswordOptions() {
-    local -a lines; mapfile -t lines < <(valt password -n 4 --min 12 --max 14 2> /dev/null)
-    assertEqual 4 "${#lines[@]}" "--count must set the number of passwords"
-    local line
-    for line in "${lines[@]}"; do
-        (( ${#line} >= 12 && ${#line} <= 14 )) || fail "password length ${#line} not in [12, 14]: ${line}"
-    done
+    local -a lines
+    mapfile -t lines < <(valt password 2> /dev/null)
+    assertEqual 1 "${#lines[@]}" "one password must be written when output is not a terminal"
+    assertEqual 20 "${#lines[0]}" "the default length"
+    mapfile -t lines < <(valt password --length 12 2> /dev/null)
+    assertEqual 12 "${#lines[0]}" "--length must set the length"
 }
 
-testPasswordMinGreaterThanMax() {
-    local output; output="${ valt password --min 20 --max 10 2>&1; }"
-    assertContains "--min must not be greater than --max" "${output}"
+testPasswordHasNoCount() {
+    local output; output="${ valt password --count 2 2>&1 < /dev/null; }"
+    assertEqual 1 $? "a usage error must exit 1"
+    assertContains "unknown option: --count" "${output}"
+}
+
+# On a terminal, the password must be shown only on the alternate screen
+
+testPasswordIsCleared() {
+    hasExpect || return 0
+    local output; passphraseOnTerminal output '\r' 'valt password --length 40' # Enter: the first answer
+    assertContains 'exit=0' "${output}"
+    assertContains 'what you recorded is the only copy' "${output}"
+    local leave=$'\e[?1049l'
+    local during="${output#*$'\e[?1049h'}"
+    [[ ${during} != "${output}" && ${during} == *"${leave}"* ]] || fail "the alternate screen was not used: ${output}"
+    during="${ stripAnsi "${during%%"${leave}"*}"; }"
+    local password; password="${ grep -oE '^  [^[:space:]]{40}' <<< "${during}"; }"
+    password="${password#  }"
+    assertEqual 40 "${#password}" "the password was not shown: ${output}"
+    local rest="${output%%$'\e[?1049h'*}${output##*"${leave}"}"
+    [[ ${rest} != *"${password}"* ]] || fail "the password was left on the terminal"
+
+    passphraseOnTerminal output '\r' 'valt password 2> /dev/null'
+    assertContains 'exit=1' "${output}" "a password that could not be cleared must not be shown"
+    [[ ${output} != *$'\e[?1049h'* ]] || fail "${output}"
 }
 
 # ---- pass-check ----
@@ -321,13 +491,35 @@ testGeneratedPassphraseNotInEnvironment() {
     mkdir "${dir}/bin" || fail
     printf '%s\n' '#!/usr/bin/env bash' "env >> '${dir}/env'" "exec '${ type -P phraze; }' \"\$@\"" > "${dir}/bin/phraze" &&
         chmod +x "${dir}/bin/phraze" || fail
-    local output; output="${ phrase='' PATH="${dir}/bin:${PATH}" valt passphrase -n 2; }" || fail
+    printf '%s\n' '#!/usr/bin/env bash' \
+        'main() { local +x phrase i; for i in 1 2; do generatePassphrase phrase; echo "${phrase}"; done; }' \
+        "source rayvn.up 'valt/password'" 'main' > "${dir}/two.sh" || fail
+    local output; output="${ phrase='' PATH="${dir}/bin:${PATH}" bash "${dir}/two.sh"; }" || fail
     ! grep -F "${ head -n 1 <<< "${output}"; }" "${dir}/env" || fail "a program was given a generated passphrase"
 
-    # Nor if the environment tells bash to export everything
+    # Nor when a script shows a list of them, twice
 
-    output="${ env SHELLOPTS=allexport PATH="${dir}/bin:${PATH}" bash "${ type -P valt; }" passphrase -n 2; }" || fail
-    ! grep -F "${ head -n 1 <<< "${output}"; }" "${dir}/env" || fail "a program was given a generated passphrase, with allexport"
+    # lint-skip-start (a script)
+    cat > "${dir}/list.sh" << 'EOF'
+#!/usr/bin/env bash
+main() {
+    local choices=("Yes") answer
+    choosePassphrase choices answer
+}
+rayvnTest_ModifiableFunctions=1
+source rayvn.up 'valt/password'
+choose() { local -n _answerRef=$3; _answerRef=$(( ${asked:-0} ? 0 : 1 )); asked=1; }
+main "$@"
+EOF
+    # lint-skip-end
+    rm "${dir}/env"
+    output="${ phrase='' line='' PATH="${dir}/bin:${PATH}" bash "${dir}/list.sh"; }" || fail
+    local -a words; read -ra words <<< "${ grep -E '^  [a-z]' <<< "${output}" | tail -n 1; }"
+    (( ${#words[@]} >= 5 )) || fail "no passphrases were shown: ${output}"
+    local phrase
+    while read -r phrase; do
+        ! grep -qF -- "${phrase}" "${dir}/env" || fail "a program was given a passphrase from the list"
+    done < <(grep -oE '^  [a-z-]+ [a-z-]+ [a-z-]+ [a-z-]+ [a-z-]+' <<< "${output}" | gsed 's/^  //')
 }
 
 # An HTTP error, whatever its body says, must not count as "not found"

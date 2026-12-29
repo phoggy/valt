@@ -267,6 +267,9 @@ EOF
           default = valt;
           valt = valt;
           recover = valtRecover;
+
+          # What an archive's README uses to open it without valt, for 'nix shell': nixpkgs' own minisign is too old
+          tools = pkgs.symlinkJoin { name = "valt-tools"; paths = [ pkgs.age minisignPkg ]; };
         };
 
         apps = {

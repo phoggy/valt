@@ -3,13 +3,12 @@
 # Password/phrase generation.
 # Use via: require 'valt/password'
 
-# ◇ Generates a random password of random length within a given range.
+# ◇ Generates a random password of letters, digits and symbols.
 #
 # · ARGS
 #
 #   resultVarName (stringRef)  Name of the variable to receive the password.
-#   [minLength] (int)          Minimum password length (default: 24).
-#   [maxLength] (int)          Maximum password length (default: 32).
+#   [length] (int)             Password length (default: 20).
 
 generatePassword() {
     local -n generatePasswordRef=$1
@@ -27,6 +26,70 @@ generatePassword() {
 generatePassphrase() {
     local -n generatePassphraseRef=$1
     generatePassphraseRef="${| _generatePassphrase "${@:2}"; }"
+}
+
+# ◇ Shows random passphrases on the terminal for the user to choose one of and record, then asks whether they have. The
+#   list is on the terminal's alternate screen, so that it never goes into the scrollback, and is gone once answered.
+#   As many as fit are shown, up to 32, in columns. "Show me different ones" and "Cancel" are added to the choices.
+#   Fails unless interactive, or if the window is too small: nothing else keeps the list out of the scrollback.
+#
+# · ARGS
+#
+#   choicesVar (arrayRef)    Name of the array var containing the answers that mean one was recorded.
+#   resultVar (stringRef)    Name of the variable to receive the index of the answer given.
+#   [afterwards] (string)    What happens once the list is cleared, to end "This list is then cleared," (default: '').
+#   [reason] (string)        Text to show first, e.g. why one that was entered was rejected (default: '').
+#   [wordCount] (int)        Number of words in each passphrase (default: 5).
+#   [separator] (string)     String placed between words, '' for none (default: ' ').
+#
+# · RETURNS
+#
+#   0    the user recorded one
+#   124  no answer in 5 minutes (time to record one)
+#   130  cancelled
+
+choosePassphrase() {
+    local -n choosePassphraseChoicesRef=$1
+    _choosePassphrase "${choosePassphraseChoicesRef[@]}" -- "${@:3}" || return
+    local -n choosePassphraseRef=$2
+    choosePassphraseRef=${REPLY}
+}
+
+# ◇ Shows a random password on the terminal for the user to record, then asks whether they have. Like the list shown by
+#   choosePassphrase, it is on the terminal's alternate screen, so that it never goes into the scrollback, and is gone
+#   once answered. Fails unless interactive, or if the window is too small.
+#
+# · ARGS
+#
+#   [length] (int)  Password length (default: 20).
+#
+# · RETURNS
+#
+#   0    the user recorded it
+#   124  no answer in 5 minutes (time to record it)
+#   130  cancelled
+
+showNewPassword() {
+    local choices=("Yes, I've recorded it" "Show me a different one" "Cancel") choiceIndex status
+    local +x password
+    while true; do
+        generatePassword password "$@"
+        _assertCanClear "a password" ${#password}
+        enterAlternateScreen
+        show nl "Here is a randomly generated password:" nl
+        show accent literal "  ${password}"
+        show nl "Record it before going on, e.g. in your password manager. It is then cleared." nl
+        choiceIndex=2
+        choose "Have you recorded it?" choices choiceIndex false 0 0 0 300; status=$?
+        leaveAlternateScreen
+        password=''
+        (( status == 0 )) || return ${status}
+        case ${choiceIndex} in
+            0) return 0 ;;
+            1) ;;
+            *) return 130 ;;
+        esac
+    done
 }
 
 # ◇ Interactively prompts for a password twice and stores the confirmed result in resultVarRef.
@@ -191,14 +254,10 @@ _init_valt_password() {
     require 'rayvn/prompt' 'valt/pwned'
 }
 
-# Sets REPLY to a random password. Args: [minLength] [maxLength]
+# Sets REPLY to a random password. Args: [length]
 
 _generatePassword() {
-    local -i minLength="${1:-24}"
-    local -i maxLength="${2:-32}"
-    local -i extraLength=0
-    (( maxLength > minLength )) && randomInteger extraLength $(( maxLength - minLength ))
-    local -i length=$(( minLength + extraLength ))
+    local -i length="${1:-20}"
     local chars=( a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N O P Q R S T U V W X Y Z \
                   0 1 2 3 4 5 6 7 8 9 '!' '@' '#' '$' '%' '^' '&' '*' )
     local -i i index
@@ -217,6 +276,80 @@ _generatePassphrase() {
     local separator="${2- }"
     local list='l' # Use Orchard Street Long List (17,576 words)
     captureSecret REPLY phraze --list "${list}" --sep="${separator}" --words "${wordCount}"
+}
+
+# Fails if a generated secret could not be cleared from the terminal once shown: if output, or error output, is redirected,
+# there is no alternate screen, and it may even go to a file; and on a terminal without one (e.g. GNU screen, by default),
+# what scrolls off the top of a small window stays in the scrollback. Args: what length
+
+_assertCanClear() {
+    (( rayvnTest_NonInteractive )) && return 0
+    (( isInteractive )) || fail "cannot show $1 while output or error output is redirected"
+    local rows cols
+    terminalSize rows cols
+    local needed=$(( 10 + ($2 + 1 + cols) / cols + 2 * ((104 + cols) / cols) )) # the secret, and the text, as wrapped
+    (( rows >= needed )) || fail "this window is too small to show $1: make it at least ${needed} rows high, then run this again"
+}
+
+# Shows passphrases to choose from, setting REPLY to the index of the answer. Args: answer... -- [afterwards] [reason]
+# [wordCount] [separator]
+
+_choosePassphrase() {
+    local -a choices=() phrases=()
+    while [[ $1 != -- ]]; do choices+=("$1"); shift; done
+    shift
+    local afterwards="${1:-}" reason="${2:-}" wordCount="${3:-5}" separator="${4- }"
+    local -i different=${#choices[@]} choiceIndex
+    choices+=("Show me different ones" "Cancel")
+    local +x phrase line i status rows=50 cols=100 width perRow rowsEach count
+    while true; do
+        phrases=() width=0
+        for (( i = 0; i < 32; i++ )); do
+            generatePassphrase phrase "${wordCount}" "${separator}"
+            [[ -n ${phrase} ]] || fail "failed to generate a passphrase"
+            phrases+=("${phrase}")
+            (( ${#phrase} > width )) && width=${#phrase}
+        done
+        _assertCanClear passphrases ${width}
+        (( isInteractive )) && terminalSize rows cols
+        perRow=$(( (cols - 2) / (width + 4) ))
+        (( perRow < 1 )) && perRow=1
+        rowsEach=$(( perRow > 1 ? 1 : (width + 1 + cols) / cols )) # more than one if they are too long for a line
+        count=$(( perRow * (rows - 16) / rowsEach )) # below it, the question and its choices
+        (( count > 32 )) && count=32
+        (( count < perRow )) && count=${perRow}
+
+        enterAlternateScreen
+        [[ -n ${reason} ]] && show nl "${reason}"
+        show nl "Here are some randomly generated passphrases. Choose one you find memorable, and use it exactly as" \
+                "shown:" nl
+        line=''
+        for (( i = 0; i < count; i++ )); do
+            line+="  ${phrases[i]}"
+            if (( (i + 1) % perRow != 0 && i < count - 1 )); then
+                printf -v phrase '%*s' $(( width + 2 - ${#phrases[i]} )) '' # not ${ }, which bash may keep on disk
+                line+="${phrase}"
+            else
+                show accent literal "${line}"
+                line=''
+            fi
+        done
+        if [[ -n ${afterwards} ]]; then
+            show nl "Record it before going on: in your password manager, or on paper for now. This list is then cleared," \
+                    nl "${afterwards}"
+        else
+            show nl "Record it before going on: in your password manager, or on paper for now. This list is then cleared."
+        fi
+        echo
+        choiceIndex=$(( different + 1 ))
+        choose "Have you chosen one and recorded it?" choices choiceIndex false 0 0 0 300; status=$?
+        leaveAlternateScreen
+        phrases=() phrase='' line=''
+        (( status == 0 )) || return ${status}
+        (( choiceIndex > different )) && return 130
+        (( choiceIndex < different )) && { REPLY=${choiceIndex}; return 0; }
+        reason=''
+    done
 }
 
 # Sets REPLY to a password entered twice. Args: prompt [testUseCase] [testThreatLevel] [timeout]

@@ -41,8 +41,8 @@ _valt() {
                 'keys:Generate an age key pair, with the private key encrypted by a passphrase, plus a PDF paper key as backup'
                 'paper:Generate the paper key PDF for an existing key pair, personalized from your key info. The PDF is written'
                 'pass-check:Check a password or passphrase: rate its strength, and look it up in the HaveIBeenPwned'
-                'passphrase:Generate random passphrases. Passphrases are made of words chosen at random from a list of'
-                'password:Generate random passwords, using letters, digits and symbols, with a random length between'
+                'passphrase:Generate random passphrases to choose from. Passphrases are made of words chosen at random'
+                'password:Generate a random password, using letters, digits and symbols. It is cleared once you have'
                 'public-key:Recreate the public key file (.pub) for a private key, e.g. if it was lost. The private key contains'
                 'restore:Restore a backup made with '\''valt backup'\'': every source in it, or those named.'
                 'setup:Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the creation of'
@@ -209,17 +209,14 @@ _valt() {
                     ;;
                 passphrase)
                     _arguments \
-                    '(--count -n)'{--count,-n}'[The number of passphrases to generate.]:count:' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
                     '(--separator -s)'{--separator,-s}'[The text between words, '\'''\'' for none (default: a space).]:separator:' \
                     '(--words -w)'{--words,-w}'[The number of words in each passphrase.]:words:'
                     ;;
                 password)
                     _arguments \
-                    '(--count -n)'{--count,-n}'[The number of passwords to generate.]:count:' \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
-                    '(--max)'--max'[The maximum length.]:max:' \
-                    '(--min)'--min'[The minimum length.]:min:'
+                    '(--length -l)'{--length,-l}'[The number of characters.]:length:'
                     ;;
                 public-key)
                     _arguments \

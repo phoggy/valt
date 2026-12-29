@@ -156,13 +156,13 @@ testGeneratePassphrase() {
 }
 
 testGeneratePassword() {
-    local password i
-    for (( i = 0; i < 200; i++ )); do
-        generatePassword password 20 24
-        (( ${#password} >= 20 && ${#password} <= 24 )) || fail "password length ${#password} not in [20, 24]: ${password}"
-    done
-    generatePassword password 16 16
-    assertEqual 16 "${#password}" "equal min and max lengths must give exactly that length"
+    local password other
+    generatePassword password
+    assertEqual 20 "${#password}" "the default length"
+    generatePassword password 16
+    assertEqual 16 "${#password}"
+    generatePassword other 16
+    [[ ${password} != "${other}" ]] || fail "two passwords must differ: ${password}"
 }
 
 # A password must reach the caller's variable whatever its name is, even one that the functions could well use themselves.
@@ -177,7 +177,7 @@ testCallersVariableNames() {
 _testCallersVariableName() {
     local _case="with a variable named $1"
     local $1=''; local -n _varRef=$1
-    generatePassword $1 20 20; assertEqual 20 "${#_varRef}" "generatePassword ${_case}"
+    generatePassword $1 20; assertEqual 20 "${#_varRef}" "generatePassword ${_case}"
     generatePassphrase $1 3 -; [[ ${_varRef} == *-*-* ]] || fail "generatePassphrase ${_case}: '${_varRef}'"
     _varRef=''; readPassword 'Enter' $1 > /dev/null; assertEqual "${typedPassword}" "${_varRef}" "readPassword ${_case}"
     _varRef=''; readConfirmedPassword 'Enter' $1 > /dev/null
