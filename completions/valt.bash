@@ -147,7 +147,7 @@ __valtComplete() {
                     [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help --separator --words -h -s -w" -- "${cur}")); return; }
                     ;;
                 password)
-                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help --length -h -l" -- "${cur}")); return; }
+                    [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--help --length --symbols -h -l -s" -- "${cur}")); return; }
                     ;;
                 public-key)
                     [[ "${cur}" == -* ]] && { COMPREPLY=($(compgen -W "--force --help --output -f -h -o" -- "${cur}")); return; }

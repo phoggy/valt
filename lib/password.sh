@@ -3,12 +3,14 @@
 # Password/phrase generation.
 # Use via: require 'valt/password'
 
-# ◇ Generates a random password of letters, digits and symbols.
+# ◇ Generates a random password of letters, digits and symbols, with at least one lowercase letter, capital, digit and
+#   symbol. Fails if it is too short for that.
 #
 # · ARGS
 #
 #   resultVarName (stringRef)  Name of the variable to receive the password.
 #   [length] (int)             Password length (default: 20).
+#   [symbols] (string)         The symbols that may be used, '' for none (default: '!@#$%^&*').
 
 generatePassword() {
     local -n generatePasswordRef=$1
@@ -61,7 +63,8 @@ choosePassphrase() {
 #
 # · ARGS
 #
-#   [length] (int)  Password length (default: 20).
+#   [length] (int)      Password length (default: 20).
+#   [symbols] (string)  The symbols that may be used, '' for none (default: '!@#$%^&*').
 #
 # · RETURNS
 #
@@ -252,20 +255,37 @@ PRIVATE_CODE="--+-+-----+-++(-++(---++++(---+( ⚠️ BEGIN 'valt/password' PRIV
 
 _init_valt_password() {
     require 'rayvn/prompt' 'valt/pwned'
+
+    declare -gr _passwordSymbols='!@#$%^&*'
 }
 
-# Sets REPLY to a random password. Args: [length]
+# Sets REPLY to a random password. One that lacks a kind of character is dropped and another made, rather than changed, so
+# that each of those allowed is as likely as any other. Args: [length] [symbols]
 
 _generatePassword() {
     local -i length="${1:-20}"
-    local chars=( a b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E F G H I J K L M N O P Q R S T U V W X Y Z \
-                  0 1 2 3 4 5 6 7 8 9 '!' '@' '#' '$' '%' '^' '&' '*' )
-    local -i i index
+    local symbols="${2-${_passwordSymbols}}"
+    local chars='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+    local -i i index code kinds=3
+    local char
+    for (( i = 0; i < ${#symbols}; i++ )); do
+        char="${symbols:i:1}"
+        printf -v code '%d' "'${char}"
+        [[ ${char} != [[:alnum:]] ]] && (( code > 32 && code < 127 )) || \
+            fail "not a symbol that can be used in a password:" bold literal "'${char}'"
+        [[ ${chars} == *"${char}"* ]] || chars+="${char}" # one given twice must not be more likely
+    done
+    [[ -n ${symbols} ]] && kinds=4
+    (( length >= kinds )) || fail "a password must have at least ${kinds} characters, to have one of each kind"
 
-    REPLY=''
-    for (( i = 0; i < length; i++ )); do
-        randomInteger index $(( ${#chars[@]} - 1 ))
-        REPLY+=${chars[${index}]}
+    while true; do
+        REPLY=''
+        for (( i = 0; i < length; i++ )); do
+            randomInteger index $(( ${#chars} - 1 ))
+            REPLY+="${chars:index:1}"
+        done
+        [[ ${REPLY} == *[[:lower:]]* && ${REPLY} == *[[:upper:]]* && ${REPLY} == *[[:digit:]]* ]] || continue
+        [[ -z ${symbols} || ${REPLY} == *[^[:alnum:]]* ]] && return 0
     done
 }
 

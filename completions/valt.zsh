@@ -42,7 +42,7 @@ _valt() {
                 'paper:Generate the paper key PDF for an existing key pair, personalized from your key info. The PDF is written'
                 'pass-check:Check a password or passphrase: rate its strength, and look it up in the HaveIBeenPwned'
                 'passphrase:Generate random passphrases to choose from. Passphrases are made of words chosen at random'
-                'password:Generate a random password, using letters, digits and symbols. It is cleared once you have'
+                'password:Generate a random password, with at least one lowercase letter, capital, digit and symbol. It is'
                 'public-key:Recreate the public key file (.pub) for a private key, e.g. if it was lost. The private key contains'
                 'restore:Restore a backup made with '\''valt backup'\'': every source in it, or those named.'
                 'setup:Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the creation of'
@@ -216,7 +216,8 @@ _valt() {
                 password)
                     _arguments \
                     '(--help -h)'{--help,-h}'[Print this help message.]' \
-                    '(--length -l)'{--length,-l}'[The number of characters.]:length:'
+                    '(--length -l)'{--length,-l}'[The number of characters.]:length:' \
+                    '(--symbols -s)'{--symbols,-s}'[The symbols that may be used, '\'''\'' for none (default: '\''!@#$%^&*'\'').]:symbols:'
                     ;;
                 public-key)
                     _arguments \

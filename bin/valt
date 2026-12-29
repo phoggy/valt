@@ -362,11 +362,12 @@ declare -gA cliSpec=(
     #   --separator  The text between words, '' for none (default: a space).
     ['passphrase']='passphrase(--words|-w:+int=5 --separator|-s:str? --help|-h)'
 
-    # Generate a random password, using letters, digits and symbols. It is cleared once you have
-    # recorded it, and is never in the terminal's scrollback. If output is piped or redirected, it is
-    # just written.
-    #   --length  The number of characters.
-    ['password']='password(--length|-l:+int=20 --help|-h)'
+    # Generate a random password, with at least one lowercase letter, capital, digit and symbol. It is
+    # cleared once you have recorded it, and is never in the terminal's scrollback. If output is piped
+    # or redirected, it is just written.
+    #   --length   The number of characters.
+    #   --symbols  The symbols that may be used, '' for none (default: '!@#$%^&*').
+    ['password']='password(--length|-l:+int=20 --symbols|-s:str? --help|-h)'
 
     # Check a password or passphrase: rate its strength, and look it up in the HaveIBeenPwned
     # database of known data breaches. You will be prompted for it; it is read from standard input
@@ -1338,8 +1339,10 @@ parsePasswordArgs() {
         case "$1" in
             --help | -h) _opts+=(['help']="1"); shift ;;
             --help=*) fail "--help does not accept a value" ;;
-            --length | -l) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--length|-l|-h|--help)$ ) ]] && fail "missing value for --length"; assertPositiveInt "$2"; _opts+=(['length']="$2"); shift 2 ;;
+            --length | -l) [[ -z "$2" || ( "$2" == -* && "$2" =~ ^(--symbols|--length|-s|-l|-h|--help)$ ) ]] && fail "missing value for --length"; assertPositiveInt "$2"; _opts+=(['length']="$2"); shift 2 ;;
             --length=*) value_="${1#*=}"; [[ -n "${value_}" ]] || fail "missing value for --length"; assertPositiveInt "${value_}"; _opts+=(['length']="${value_}"); shift ;;
+            --symbols | -s) [[ $# == 1 || ( "$2" == -* && "$2" =~ ^(--symbols|--length|-s|-l|-h|--help)$ ) ]] && fail "missing value for --symbols"; _opts+=(['symbols']="$2"); shift 2 ;;
+            --symbols=*) value_="${1#*=}"; _opts+=(['symbols']="${value_}"); shift ;;
             --) shift; (( $# == 0 )) || unknownArg "$1" ;;
             -[!0-9]*) fail "unknown option: $1" ;;
             *) unknownArg "$1" ;;
@@ -1350,13 +1353,15 @@ parsePasswordArgs() {
 
 passwordCmdUsage() {
     echo
-    show bold "Generate a random password, using letters, digits and symbols. It is cleared once you have recorded"
-    show bold "it, and is never in the terminal's scrollback. If output is piped or redirected, it is just written."
+    show bold "Generate a random password, with at least one lowercase letter, capital, digit and symbol. It is"
+    show bold "cleared once you have recorded it, and is never in the terminal's scrollback. If output is piped or"
+    show bold "redirected, it is just written."
     echo
-    show "Usage:" bold blue "valt password" "[-l LENGTH]"
+    show "Usage:" bold blue "valt password" "[-l LENGTH] [-s SYMBOLS]"
     echo
-    showOption "-l, --length LENGTH" "The number of characters. (default: 20)" 25
-    showOption "-h, --help" "Print this help message." 25
+    showOption "-l, --length LENGTH" "The number of characters. (default: 20)" 27
+    showOption "-s, --symbols SYMBOLS" "The symbols that may be used, '' for none (default: '!@#\$%^&*')." 27
+    showOption "-h, --help" "Print this help message." 27
     declare -F passwordCmdUsageExtra > /dev/null && passwordCmdUsageExtra
     bye "$@"
 }
@@ -2043,14 +2048,17 @@ passphraseCmd() {
 
 passwordCmd() {
     require 'valt/password'
+    local options=("${_opts['length']}")
+    [[ -n ${_opts['symbols']+set} ]] && options+=("${_opts['symbols']}")
+
     if [[ -t 1 ]]; then # never leave it in the scrollback
-        showNewPassword "${_opts['length']}"
+        showNewPassword "${options[@]}"
         sayRecorded $? "The password"
         return 0
     fi
 
     local +x password
-    generatePassword password "${_opts['length']}"
+    generatePassword password "${options[@]}"
     echo "${password}"
 }
 

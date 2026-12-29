@@ -163,6 +163,30 @@ testGeneratePassword() {
     assertEqual 16 "${#password}"
     generatePassword other 16
     [[ ${password} != "${other}" ]] || fail "two passwords must differ: ${password}"
+
+    # One of each kind, even in the shortest, and no symbols but those given
+
+    local i
+    for (( i = 0; i < 20; i++ )); do
+        generatePassword password 4
+        [[ ${password} == *[a-z]* && ${password} == *[A-Z]* && ${password} == *[0-9]* && ${password} == *['!@#$%^&*']* ]] || \
+            fail "one of each kind must be used: ${password}"
+        generatePassword password 5 '-]\\*'
+        [[ ${#password} == 5 && ${password} =~ ^[]a-zA-Z0-9*\\-]+$ && ${password} == *[^a-zA-Z0-9]* ]] || \
+            fail "only the symbols given must be used, and one of them: ${password}"
+        generatePassword password 3 ''
+        [[ ${password} =~ ^[a-zA-Z0-9]{3}$ ]] || fail "no symbols must be used: ${password}"
+    done
+
+    local output bad
+    output="${ ( generatePassword password 3; echo made ) 2>&1; }" && fail "too short for one of each kind"
+    assertContains "at least 4 characters" "${output}"
+    output="${ ( generatePassword password 2 ''; echo made ) 2>&1; }" && fail "too short for one of each kind"
+    assertContains "at least 3 characters" "${output}"
+    for bad in '!a' '7' '! ' $'!\n' $'\t' '§'; do
+        output="${ ( generatePassword password 20 "${bad}"; echo made ) 2>&1; }" && fail "not symbols: '${bad}'"
+        assertContains "not a symbol" "${output}" "'${bad}'"
+    done
 }
 
 # A password must reach the caller's variable whatever its name is, even one that the functions could well use themselves.

@@ -324,6 +324,14 @@ testPasswordOptions() {
     assertEqual 20 "${#lines[0]}" "the default length"
     mapfile -t lines < <(valt password --length 12 2> /dev/null)
     assertEqual 12 "${#lines[0]}" "--length must set the length"
+    local output arg
+    for arg in '-_.' '--' '*'; do
+        output="${ valt password -s "${arg}" 2>&1; }" || fail "${output}"
+        [[ ${#output} == 20 && -z ${output//[a-zA-Z0-9"${arg}"]/} && ${output} == *["${arg}"]* ]] || \
+            fail "--symbols '${arg}' must be used: ${output}"
+    done
+    output="${ valt password --symbols '' 2>&1; }" || fail "${output}"
+    [[ ${output} =~ ^[a-zA-Z0-9]{20}$ ]] || fail "'' must be none: ${output}"
 }
 
 testPasswordHasNoCount() {
