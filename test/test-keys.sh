@@ -13,7 +13,9 @@ main() {
     testRecipientFromKey
     testNewRecipientsFile
     testPublicSigningKeyToTempFile
-    testNewSigningKeyOnDiskWarns
+    testNewSigningKeyIsNeverInAFile
+    testNewSigningKeyFailure
+    testSecretsNotInEnvironment
     testSigningKeyToTempFile
     testCallersVariableNames
     testNewKeyIsPostQuantum
@@ -239,15 +241,72 @@ testSigningKeyToTempFile() {
     signingKeyToTempFile "${keyFile}" signingKeyFile
     assertFile "${signingKeyFile}"
     assertTrue "signing key file must be non-empty" test -s "${signingKeyFile}"
+
+    # With no RAM backed storage, it is on disk, which must be said
+
+    local output; output="${ ( rayvnTest_NoRamTemp=1; signingKeyToTempFile "${keyFile}" signingKeyFile ) 2>&1; }" || fail "${output}"
+    assertContains "the signing key, which is not encrypted, is on disk" "${ stripAnsi "${output}" | tr -s ' \n' ' '; }"
 }
 
-# With no RAM backed storage, a new signing key is on disk while it is made, which must be said, and then deleted
+# minisign must be told to write a new signing key, which is not encrypted, to a pipe rather than a file
 
-testNewSigningKeyOnDiskWarns() {
-    local output dir; dir="${ makeTempDir; }"
-    output="${ ( rayvnTest_NoRamTemp=1; newValtKeys 'disk' "${dir}" ) 2>&1; }" || fail "${output}"
-    assertContains "the signing key, which is not encrypted, is on disk" "${ stripAnsi "${output}" | tr -s ' \n' ' '; }"
-    assertEqual '' "${ find "${_rayvnTempDir}" -name signing.key -size +0; }" "the key must be deleted"
+testNewSigningKeyIsNeverInAFile() {
+    local dir; dir="${ makeTempDir; }"
+    mkdir "${dir}/bin" || fail
+    cat > "${dir}/bin/minisign" << EOF
+#!/usr/bin/env bash
+if [[ \$1 == -G ]]; then
+    while (( \$# )); do
+        [[ \$1 == -s ]] && { [[ -p \$2 ]] && echo pipe || echo "not a pipe: \$2"; } >> "${dir}/log"
+        shift
+    done
+fi
+EOF
+    gsed -i '1a args=("$@")' "${dir}/bin/minisign"
+    echo "exec '${ type -P minisign; }' \"\${args[@]}\"" >> "${dir}/bin/minisign"
+    chmod +x "${dir}/bin/minisign" || fail
+    local output; output="${ ( PATH="${dir}/bin:${PATH}"; newValtKeys 'pipe' "${dir}" ) 2>&1; }" || fail "${output}"
+    assertEqual 'pipe' "${ cat "${dir}/log"; }"
+    verifyValtKeys "${dir}/pipe.pub" "${dir}/pipe.key" || fail
+}
+
+# A minisign that writes a whole key but fails must be reported, and leave no key
+
+testNewSigningKeyFailure() {
+    local dir; dir="${ makeTempDir; }"
+    local realMinisign; realMinisign="${ type -P minisign; }"
+    local output; output="${ ( minisign() { "${realMinisign}" "$@"; [[ $1 != -G ]]; }; newValtKeys 'bad' "${dir}" ) 2>&1; }" &&
+        fail "a failure of minisign must be reported"
+    assertContains 'minisign could not make a key' "${output}"
+    assertEqual '' "${ find "${dir}" -name 'bad*'; }"
+}
+
+# Neither the passphrase nor the private key may be in the environment of the programs that valt runs, even if variables with
+# the names it uses are in its own: bash exports those, local ones too
+
+testSecretsNotInEnvironment() {
+    local dir; dir="${ makeTempDir; }"
+    local name phrase='entered-scratch-passphrase'
+    mkdir "${dir}/bin" || fail
+    for name in age age-keygen minisign gawk; do
+        printf '%s\n' '#!/usr/bin/env bash' "env >> '${dir}/env'" "exec '${ type -P ${name}; }' \"\$@\"" \
+            > "${dir}/bin/${name}" && chmod +x "${dir}/bin/${name}" || fail
+    done
+    # lint-skip-start (a script for another shell)
+    local output; output="${ env rayvnTest_ValtKeyPassphrase= phraze= newKeyPassphrase= first_= second_= key_= plain_= line= signingLine= \
+        skipKeyPassphraseAdvice=1 PATH="${dir}/bin:${PATH}" bash -c '
+        source rayvn.up "valt/keys"
+        rayvnTest_ValtKeyPassphrase="$1"
+        newValtKeys env "$2"
+        echo hello > "$2/file.txt"
+        signFile "$2/env.key" "$2/file.txt"
+        encrypt -R "$2/env.pub" -o "$2/file.age" "$2/file.txt"
+        decrypt -i "$2/env.key" "$2/file.age"' _ "${phrase}" "${dir}" 2>&1; }"
+    # lint-skip-end
+    assertContains 'hello' "${output}"
+    assertInFile 'signingLine=' "${dir}/env"
+    ! grep -E "${phrase}|AGE-SECRET-KEY|^(signingLine|key_|plain_)=.|^line=([^a]|a[^g])" "${dir}/env" ||
+        fail "a program was given a secret in its environment"
 }
 
 testArmorKeyFile() {

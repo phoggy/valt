@@ -32,6 +32,8 @@ main() {
     testBreachOnlyUnexpectedReplies
     testBreachOnlyHttpError
     testHashNotInArguments
+    testSecretNotInEnvironment
+    testGeneratedPassphraseNotInEnvironment
     testPassCheckNoInput
     testPassCheckOneUseCase
 
@@ -289,6 +291,43 @@ testHashNotInArguments() {
     assertContains "Found in 12 breaches" "${output}"
     assertFile "${dir}/args"
     ! grep -q "${hash:5}" "${dir}/args" || fail "the hash is in an argument"
+}
+
+# Nor may what is typed be in a program's environment, even if variables with the names that valt uses are in valt's
+
+testSecretNotInEnvironment() {
+    local dir; dir="${ makeTempDir; }"
+    local secret='environment-secret' name hash
+    hash="${ printf '%s' "${secret}" | sha1sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]'; }"
+    mkdir -p "${dir}/api/range" "${dir}/bin" || fail
+    printf '%s\n' "${hash:5}:12" > "${dir}/api/range/${hash:0:5}" || fail
+    for name in curl gawk tr sha1sum mrld jq; do
+        printf '%s\n' '#!/usr/bin/env bash' "env >> '${dir}/env'" "exec '${ command -v ${name}; }' \"\$@\"" \
+            > "${dir}/bin/${name}" && chmod +x "${dir}/bin/${name}" || fail
+    done
+    local -a names=(secret= password= password_= hash_= suffix_= result_=)
+    echo "${secret}" | env "${names[@]}" PATH="${dir}/bin:${PATH}" rayvnTest_PwnedApiUrl="file://${dir}/api" \
+        valt pass-check -b > /dev/null 2>&1
+    echo "${secret}" | env "${names[@]}" PATH="${dir}/bin:${PATH}" rayvnTest_PwnedApiUrl="file://${dir}/api" \
+        valt pass-check > /dev/null 2>&1
+    assertInFile 'PATH=' "${dir}/env"
+    ! grep -E "${secret}|${hash:5}" "${dir}/env" || fail "a program was given the secret in its environment"
+}
+
+# One generated passphrase must not be in the environment of the program that makes the next
+
+testGeneratedPassphraseNotInEnvironment() {
+    local dir; dir="${ makeTempDir; }"
+    mkdir "${dir}/bin" || fail
+    printf '%s\n' '#!/usr/bin/env bash' "env >> '${dir}/env'" "exec '${ type -P phraze; }' \"\$@\"" > "${dir}/bin/phraze" &&
+        chmod +x "${dir}/bin/phraze" || fail
+    local output; output="${ phrase='' PATH="${dir}/bin:${PATH}" valt passphrase -n 2; }" || fail
+    ! grep -F "${ head -n 1 <<< "${output}"; }" "${dir}/env" || fail "a program was given a generated passphrase"
+
+    # Nor if the environment tells bash to export everything
+
+    output="${ env SHELLOPTS=allexport PATH="${dir}/bin:${PATH}" bash "${ type -P valt; }" passphrase -n 2; }" || fail
+    ! grep -F "${ head -n 1 <<< "${output}"; }" "${dir}/env" || fail "a program was given a generated passphrase, with allexport"
 }
 
 # An HTTP error, whatever its body says, must not count as "not found"

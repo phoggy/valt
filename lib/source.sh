@@ -919,6 +919,7 @@ _sourceSecureDir() {
     echo
     confirm "Do you want to continue?" no yes choice_ || fail "stopped: no RAM backed storage"
     (( choice_ == 1 )) || fail "stopped: no RAM backed storage"
+    declare -gi _archiveDiskAgreed=1 # so that opening the backup does not ask again
 }
 
 # Starts a spinner after the label, for steps that take seconds without showing anything (making secure storage, say),

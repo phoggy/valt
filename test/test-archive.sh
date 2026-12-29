@@ -8,6 +8,7 @@ main() {
     testOuterArchiveStructure
     testPubArchiveStructure
     testExtractPublicArchive
+    testExtractPublicArchiveRefusesOptions
     testEncryptedArchiveStructure
     testPayloadContents
     testSignaturesVerify
@@ -43,6 +44,8 @@ main() {
     testCustomOutputDir
     testSpacesInNameAndOutputDir
     testDecliningDiskTempFails
+    testAsksBeforeDecryptingOnDisk
+    testRestoreAsksOnceAboutDisk
 
     # Extract
     testExtractSecureArchive
@@ -83,7 +86,7 @@ main() {
     # Included files, in archives made by valt 0.3.6
     testShowIncludedFiles
     testArchiveNameWithoutUser
-    testDiskTempWarns
+    testDiskTempSaysWhy
 
     # Validation
     testMissingIdentityFails
@@ -184,6 +187,16 @@ testExtractPublicArchive() {
     assertFile "${extractDir}/${_archiveAgePubName}"
     assertFile "${extractDir}/${_archiveReadMeName}"
     assertFalse "pub archive must not contain encrypted tar" test -f "${extractDir}/${_archiveEncryptedName}"
+}
+
+# A file name in the archive, which is not verified, must not be taken by tar for an option, which could run a command
+
+testExtractPublicArchiveRefusesOptions() {
+    local dir; dir="${ makeTempDir; }"
+    ( cd "${dir}" && echo x > ./--checkpoint=1 && tar cJf bad.valt -- --checkpoint=1 ) || fail
+    local output; output="${ ( extractPublicArchive "${dir}/bad.valt" ) 2>&1; }" && fail "it must be refused"
+    assertContains 'not a secure archive' "${output}"
+    assertFileDoesNotExist "${dir}/bad.valt.pub"
 }
 
 testEncryptedArchiveStructure() {
@@ -474,6 +487,52 @@ testDecliningDiskTempFails() {
     output="${ answer=1 bash -c "${script}" bash -C "${testInputDir}" file1.txt -i "${keyFile}" \
         -R "${pubFile}" -n accepted -o "${outputDir}" 2>&1; }"
     assertEqual 0 $? "continuing must make the archive: ${output}"
+}
+
+# Opening or checking an archive also asks before decrypting it on disk, once, and does nothing if declined
+
+testAsksBeforeDecryptingOnDisk() {
+    local outputDir; outputDir="${ makeTempDir; }"
+    local answer only output script
+    local -x rayvnTest_NoRamTemp=1 rayvnTest_ValtKeyPassphrase="${rayvnTest_ValtKeyPassphrase}"
+    # lint-skip-start (a script for another shell)
+    script='
+        rayvnTest_ModifiableFunctions=1
+        source rayvn.up valt/archive
+        confirm() { echo ASKED; local -n answerRef=$4; [[ ${answer} == canceled ]] && return 1; answerRef=${answer}; }
+        [[ ${only} != extract ]] && verifySecureArchive "$1" -i "$2"
+        [[ ${only} != verify ]] && extractSecureArchive "$1" -i "$2" -o "$3"
+        exit 0'
+    # lint-skip-end
+    for answer in 0 canceled; do
+        for only in verify extract; do
+            output="${ only="${only}" answer="${answer}" bash -c "${script}" _ "${archiveFile}" "${keyFile}" "${outputDir}" 2>&1; }"
+            assertNotEqual 0 $? "declining (${answer}) to ${only} must fail"
+            assertContains 'the archive was not decrypted' "${output}"
+            assertEqual '' "${ ls "${outputDir}"; }" "nothing may be extracted"
+        done
+    done
+    output="${ only='' answer=1 bash -c "${script}" _ "${archiveFile}" "${keyFile}" "${outputDir}" 2>&1; }"
+    assertEqual 0 $? "continuing must verify and extract: ${output}"
+    assertEqual 1 "${ grep -c ASKED <<< "${output}"; }" "it must ask once"
+    assertFile "${outputDir}/file1.txt"
+}
+
+# A restore has asked about the disk already, so opening its archive does not ask again
+
+testRestoreAsksOnceAboutDisk() {
+    local output
+    # lint-skip-start (a script for another shell)
+    output="${ rayvnTest_NoRamTemp=1 bash -c '
+        rayvnTest_ModifiableFunctions=1
+        source rayvn.up valt/archive valt/source
+        confirm() { echo ASKED; local -n answerRef=$4; answerRef=1; }
+        _sourceSecureDir workDir 10 "the restored data"
+        _makeInnerDir "$1" innerDir
+        [[ -d ${workDir} && -d ${innerDir} ]] && echo MADE' _ "${archiveFile}" 2>&1; }"
+    # lint-skip-end
+    assertContains MADE "${output}"
+    assertEqual 1 "${ grep -c ASKED <<< "${output}"; }" "it must ask once: ${output}"
 }
 
 # ─── Extract ─────────────────────────────────────────────────────────────────
@@ -899,19 +958,12 @@ testArchiveNameWithoutUser() {
     assertEqual 'valt' "${ unset USER; id() { echo 1234; return 1; }; _archiveUser; }" "a user with only a number has no name"
 }
 
-# Verifying or extracting without RAM-backed temp storage warns that the archive is decrypted on disk
+# With RAM-backed temp storage, opening an archive says nothing about the disk (without, see testAsksBeforeDecryptingOnDisk)
 
-testDiskTempWarns() {
+testDiskTempSaysWhy() {
     local archive; archive="${ newSecureArchive -C "${testInputDir}" file1.txt -i "${keyFile}" -R "${pubFile}" -n disk \
         -o "${ makeTempDir; }" 2> /dev/null; }" || fail "creating the archive failed"
-    local output; output="${ (
-        local rayvnTest_NoRamTemp=1
-        extractSecureArchive -i "${keyFile}" -o "${ makeTempDir; }" "${archive}" > /dev/null
-        verifySecureArchive -i "${keyFile}" "${archive}" > /dev/null
-    ) 2>&1; }" || fail "extracting with disk temp storage failed: ${output}"
-    assertContains $'the archive is decrypted\nin a temporary directory on disk' "${output}"
-    (( ${ grep -c 'in a temporary directory on disk' <<< "${output}"; } == 2 )) ||
-        fail "both extract and verify must warn: ${output}"
+    local output
     output="${ extractSecureArchive -i "${keyFile}" -o "${ makeTempDir; }" "${archive}" 2>&1 > /dev/null; }"
     [[ ${output} != *'on disk'* ]] || fail "RAM-backed storage must not warn"
 
@@ -921,9 +973,10 @@ testDiskTempWarns() {
         rayvnTest_ModifiableFunctions=1; source rayvn.up "valt/archive"
         makeSecureTempDir() { local -n _dirRef=$1 _ramRef=$2; _dirRef="${ makeTempDir; }"; _ramRef=0; }
         secureTempShortage() { echo "it needs $1 MB"; }
+        confirm() { local -n answerRef=$4; answerRef=1; }
         verifySecureArchive -i "$1" "$2"
     ' - "${keyFile}" "${archive}" 2>&1; }" || fail "${output}"
-    assertContains 'temp storage (it needs 66 MB): the archive is decrypted' "${output}"
+    assertContains 'to decrypt the archive in (it needs 66 MB).' "${output}"
 }
 
 # ─── Included files ──────────────────────────────────────────────────────────

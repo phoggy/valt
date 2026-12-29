@@ -468,5 +468,5 @@ rayvn-tmp install    # install a LaunchDaemon to mount it at boot (requires sudo
 rayvn-tmp uninstall  # remove the LaunchDaemon (requires sudo)
 ```
 
-If none is available, valt uses the disk instead: it asks first when it creates an archive, and warns you when it
-verifies or extracts one, or makes a key.
+If none is available, valt asks before it uses the disk instead to make an archive or a backup, or to open or check one. It only
+warns you when what would be there is your key info, or a paper key being made.

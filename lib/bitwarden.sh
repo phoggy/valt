@@ -170,7 +170,7 @@ logoutFromVault() {
 #   each bw command takes a few seconds to start.
 
 vaultExportSizeMb() {
-    local items; captureSecret items bw list items || fail "could not list the vault's items"
+    local +x items; captureSecret items bw list items || fail "could not list the vault's items"
     _vaultListedItems="${items}" # in this shell: ${ }, which valt calls this with, does not fork
     local attachmentBytes
     attachmentBytes="${ printf '%s' "${items}" | jq '[.[] | .attachments[]? | .size | tonumber] | add // 0'; }"
@@ -205,7 +205,7 @@ exportVault() {
     local -n attachmentsRef_=$3
     local -n organizationRef_=$4
     local -n trashedRef_=$5
-    local items_ trash_ spinnerId_ expected_ count_=0
+    local +x items_ trash_ spinnerId_ expected_ count_=0
     if [[ -n ${_vaultListedItems} ]]; then # from vaultExportSizeMb, just before: bw export reads the vault itself
         items_="${_vaultListedItems}"
         _vaultListedItems=''
@@ -284,7 +284,7 @@ assertVaultEmpty() {
     local serverUrl="$1"
     local spinnerId
     startSpinner spinnerId "Checking vault"
-    local vault
+    local +x vault
     captureSecret vault bw export --raw --format json || fail "could not export the vault to check it"
     [[ ${ printf '%s' "${vault}" | jq '.collections != null'; } == true ]] && fail "Cannot restore to an Organization vault (yet)."
     local items folders
@@ -353,7 +353,7 @@ restoreVault() {
     local -n itemsRef_=$3
     local -n foldersRef_=$4
     local -n attachmentsRef_=$5
-    local newVault_ items_ folders_ attachments_=0 spinnerId_
+    local +x newVault_ items_ folders_ attachments_=0 spinnerId_
     local -a attachmentItemIds_=()
     local -A idMap_=()
 
@@ -460,7 +460,7 @@ _init_valt_bitwarden() {
     declare -gi _vaultPartlyRestored=0 # 1 from when restoreVault starts to import until it is done
     declare -g _vaultProgress='' # exportVault and restoreVault -p set a local of this name, which their helpers see
     declare -gA _vaultItemFolders=() # item name → its folder's name, in the vault last restored
-    declare -g _vaultListedItems=''  # the items vaultExportSizeMb listed, for exportVault to use once
+    declare -g +x _vaultListedItems=''  # the items vaultExportSizeMb listed, for exportVault to use once
     declare -g _vaultProgressSpinner='' # the spinner of _vaultShowProgress, while it runs
     declare -g _vaultEmail='' # the email address of the opened vault's account, see vaultEmail
 }
@@ -648,7 +648,7 @@ _vaultRestoreAttachmentItems() {
     local -n idsRef_=$3
     local -n idMapRef_=$4
     local total_=${#idsRef_[@]} count_=0
-    local oldId_ index_ newItem_ newId_ indexedName_ name_
+    local +x oldId_ index_ newItem_ newId_ indexedName_ name_
     for oldId_ in "${idsRef_[@]}"; do
         (( count_++ ))
         _vaultShowProgress "Preparing items for attachments" ${count_} ${total_}

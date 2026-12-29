@@ -472,6 +472,8 @@ extractPublicArchive() {
     mapfile -t members < <( tar "${_tarReadArgs[@]}" -tJf "${privateArchive}" ) || fail
     local member
     for member in "${members[@]}"; do
+        [[ ${member} =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || # tar could take it for an option
+            fail "not a secure archive:" path "${privateArchive}"
         [[ ${member} == "${_archiveEncryptedName}" ]] || pubFiles+=("${member}")
     done
     tar "${_tarReadArgs[@]}" -xJf "${privateArchive}" -C "${tmpDir}" "${pubFiles[@]}" || fail
@@ -695,6 +697,7 @@ _init_valt_archive() {
     # valt 0.5 and earlier.
 
     declare -gr _archiveAgePubName="age.pub"
+    declare -gi _archiveDiskAgreed=0 # whether the user agreed to decrypt on disk (see _makeInnerDir)
     declare -gr _archiveReadMeName="README.txt"
     declare -gr _archivePayloadName="payload.tar"
     declare -gr _archiveManifestName="manifest.json"
@@ -1228,16 +1231,22 @@ _innerDirSizeMb() {
 }
 
 # Makes the secure temp dir that an archive's inner (decrypted) part is expanded in, setting the named var to its path,
-# and warns if it is not RAM-backed (see makeSecureTempDir).
+# if it cannot be RAM-backed (see makeSecureTempDir), asks whether to go on with one on disk, and stops unless told to. Asks
+# only once, and not if a restore already has (see _sourceSecureDir). Args: archiveFile dirRef
 
 _makeInnerDir() {
     local archiveFile="$1"
     local -n dirRef_=$2
-    local isRamBacked sizeMb; sizeMb="${ _innerDirSizeMb "${archiveFile}"; }"
+    local isRamBacked choice sizeMb; sizeMb="${ _innerDirSizeMb "${archiveFile}"; }"
     makeSecureTempDir dirRef_ isRamBacked ${sizeMb}
-    (( isRamBacked )) && return 0
+    (( isRamBacked || _archiveDiskAgreed )) && return 0
+    declare -F _sourceStopWaiting > /dev/null && _sourceStopWaiting # a restore's spinner, before asking
     local shortage; shortage="${ secureTempShortage ${sizeMb}; }"
-    warn "Could not create secure RAM backed temp storage${shortage:+ (${shortage})}: the archive is decrypted" nl \
-        "in a temporary directory on disk, deleted on exit, which is not quite as secure as RAM."
+    warn "Could not create secure RAM backed temp storage to decrypt the archive in${shortage:+ (${shortage})}."
+    show "   It would be on disk and deleted on exit, but deleted files may still be recoverable."
     showSecureTempAdvice ${sizeMb}
+    echo
+    confirm "Do you want to continue?" no yes choice || fail "stopped: the archive was not decrypted"
+    (( choice == 1 )) || fail "stopped: the archive was not decrypted"
+    _archiveDiskAgreed=1
 }

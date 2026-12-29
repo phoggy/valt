@@ -99,7 +99,7 @@ readPassword() {
 
 passwordStrength() {
     local -n passwordRef_="$1"
-    local password_="${passwordRef_}"
+    local +x password_="${passwordRef_}"
     local useCase_="$2"
     local threatLevel_="${3:-professional}"
     local -n scoreRef_="$4"
@@ -223,7 +223,7 @@ _generatePassphrase() {
 
 _readConfirmedPassword() {
     local prompt="$1" useCase="${2:-}" threatLevel="${3:-}" timeout="${4:-}"
-    local password confirmed
+    local +x password confirmed
     local confirmPrompt; confirmPrompt="${ padString "Confirm" ${#prompt} before; }"
     readPassword "${prompt}" password "${useCase}" "${threatLevel}" "${timeout}"
     case $? in
@@ -256,7 +256,7 @@ _showPasswordTimeout() {
 # As readPassword, with the terminal functions, and ttyFd, using the terminal.
 
 _readPasswordAtTerminal() {
-    local result_ count_=0 mask_ key_
+    local +x result_ count_=0 mask_ key_
 
     local prompt_; prompt_="${ show bold "$1: "; }"
     local -n resultRef_="$2"

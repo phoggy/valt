@@ -23,9 +23,9 @@ hasNotBeenPwned() {
     local -n passwordRef_=$1
     local -n apiErrorRef_=$2; apiErrorRef_=0
     local -n breachCountRef_=$3; breachCountRef_=0
-    local hash_; captureSecret hash_ _pwnedHash "${passwordRef_}"
+    local +x hash_; captureSecret hash_ _pwnedHash "${passwordRef_}"
     local prefix_=${hash_:0:5}
-    local suffix_=${hash_:5}
+    local +x suffix_=${hash_:5}
     local results_; results_=${ curl -m 10 -s --fail -H 'Add-Padding: true' "${_pwnedPasswordsApiUrl}/range/${prefix_}"; }
     local apiResult_=$?
     (( apiResult_ )) || _isPwnedReply "${results_}" || apiResult_=8

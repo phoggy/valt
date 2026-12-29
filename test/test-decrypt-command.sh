@@ -26,6 +26,7 @@ main() {
     testDecryptArchiveKeepsExistingFiles
     testDecryptShowsIncludedNotes
     testPassphraseAskedWhenRedirected
+    testTypedPassphraseNotInEnvironment
     testRestoreCommandIsConfirmed
 
     return 0
@@ -355,6 +356,41 @@ EOF
     assertEqual 'some plaintext' "${ cat "${dir}/out"; }" "${output}"
     assertContains 'Enter passphrase for' "${ stripAnsi "${output}"; }"
     [[ ${output} != *"${phrase}"* ]] || fail "the passphrase typed must not be shown: ${output}"
+}
+
+# No program that valt runs is given the passphrase typed at the prompt in its environment, even if variables with the names
+# that valt and rayvn use are in valt's own: bash would pass on what they are set to
+
+testTypedPassphraseNotInEnvironment() {
+    command -v expect > /dev/null || { echo "expect is not installed: skipped"; return 0; }
+    local dir phrase='typed-scratch-passphrase' pubKey privateKey name; dir="${ makeTempDir; }"
+    ( rayvnTest_ValtKeyPassphrase="${phrase}"; skipKeyPassphraseAdvice=1; newValtKeys 'typed' "${dir}" pubKey privateKey ) \
+        > /dev/null 2>&1 || fail "could not make a key"
+    echo 'some plaintext' > "${dir}/plain.txt"
+    encrypt "${dir}/plain.txt" -R "${dir}/typed.pub" -o "${dir}/plain.age" || fail
+    mkdir "${dir}/bin" || fail
+    for name in stty age gawk rm; do
+        printf '%s\n' '#!/usr/bin/env bash' "env >> '${dir}/env'" "exec '${ type -P ${name}; }' \"\$@\"" \
+            > "${dir}/bin/${name}" && chmod +x "${dir}/bin/${name}" || fail
+    done
+    # lint-skip-start (an expect script)
+    cat > "${dir}/typed.exp" << 'EOF'
+set timeout 120
+lassign $argv dir phrase
+cd $dir
+set env(PATH) "$dir/bin:$env(PATH)"
+foreach name {_promptInput _promptResult result_ resultRef_ phraze plain_ password_ anyName} { set env($name) "" }
+spawn -noecho env -u rayvnTest_NonInteractive rayvnTest_ValtKeyPassphrase= bash -c "stty rows 40 cols 120; valt decrypt plain.age -i typed.key -o - > out"
+expect {
+    -ex "\033\[6n" { send "\033\[10;1R"; sleep 0.5; send "$phrase\r"; exp_continue }
+    eof
+}
+EOF
+    # lint-skip-end
+    local output; output="${ expect "${dir}/typed.exp" "${dir}" "${phrase}" 2>&1; }"
+    assertEqual 'some plaintext' "${ cat "${dir}/out"; }" "${output}"
+    assertInFile 'TERM=' "${dir}/env"
+    ! grep "${phrase}" "${dir}/env" || fail "a program was given the passphrase in its environment"
 }
 
 # The program that someone else's archive chose is shown, and run only after a yes; your own archive's is not asked about

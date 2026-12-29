@@ -2023,7 +2023,7 @@ sourcesCmd() {
 
 passphraseCmd() {
     require 'valt/password'
-    local phrase i
+    local +x phrase i
     for (( i = 0; i < _opts['count']; i++ )); do
         if [[ -n ${_opts['separator']+set} ]]; then
             generatePassphrase phrase "${_opts['words']}" "${_opts['separator']}"
@@ -2038,7 +2038,7 @@ passphraseCmd() {
 passwordCmd() {
     require 'valt/password'
     (( _opts['min'] <= _opts['max'] )) || passwordCmdUsage "--min must not be greater than --max."
-    local password i
+    local +x password i
     for (( i = 0; i < _opts['count']; i++ )); do
         generatePassword password "${_opts['min']}" "${_opts['max']}"
         echo "${password}"
@@ -2051,7 +2051,7 @@ passCheckCmd() {
         checkSecretStrength
         return
     fi
-    local secret apiError breachCount
+    local +x secret apiError breachCount
     readSecret "Enter password or passphrase" secret
     hasNotBeenPwned secret apiError breachCount
     case $? in
@@ -2188,7 +2188,7 @@ SECTION="--+-+-----+-++(-++(---++++(---+( SHARED FUNCTIONS )+---)++++---)++-)++-
 # Returns 1 if it is unsafe to use, or 2 if it is strong enough but known breaches could not be checked.
 
 checkSecretStrength() {
-    local secret score line
+    local +x secret score line
     local -a report=()
     readSecret "Enter password or passphrase" secret
     passwordStrength secret "${_opts['use-case']}" "${_opts['threat-level']}" score report
@@ -3256,5 +3256,18 @@ paperKeyCommandWithOptions() {
     echo "${command[*]}"
 }
 
+# Stops passing on the variables in valt's environment whose names are like those of its own variables (not all capitals): if
+# one had the name of a variable that holds a secret, bash would pass the secret on to the programs that valt runs. Leaves
+# proxy settings, a rayvn project's home and rayvn's own. Must run before anything else.
+
+keepEnvironmentPrivate() {
+    set +o allexport # which SHELLOPTS in the environment can turn on: it exports whatever is set
+    local name
+    while IFS= read -r name; do
+        [[ ${name} == *[[:lower:]]* && ! ${name} =~ ^_?rayvn|_proxy$|Home$ ]] && declare -g +x "${name}"
+    done < <( compgen -e )
+}
+
+keepEnvironmentPrivate
 source rayvn.up 'rayvn/core' 'valt/keys' || exit
 main "$@"

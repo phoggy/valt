@@ -284,7 +284,7 @@ writeValtPublicKey() {
     # The common lines come first, up to the private signing key; the public encryption key is in the age key's comment
 
     local -a pubLines=()
-    local line agePublicKey='' inCommon=1
+    local +x line agePublicKey='' inCommon=1
     for line in "${plain[@]}"; do
         [[ ${line} == "${_slhDsaPrivateKeyPrefix}"* || ${line} == "${_ed25519PrivateKeyPrefix}"* ]] && inCommon=0
         (( inCommon )) && pubLines+=("${line}")
@@ -326,7 +326,7 @@ updateValtSigningKey() {
     _prepareKey "${keyFile}"
     local -a plain=() updated=() signingPublicKey=() signingPrivateKey=()
     _valtKeyLines "${keyFile}" false plain
-    local line
+    local +x line
     for line in "${plain[@]}"; do
         [[ ${line} == "${_slhDsaPrivateKeyPrefix}"* ]] || continue
         eraseVars plain
@@ -336,7 +336,7 @@ updateValtSigningKey() {
     # Put the new public key before the old one, and the new private key in place of the old one
 
     _newSigningKeyPair signingPublicKey signingPrivateKey
-    local addedPublic=0 addedPrivate=0 signingLine
+    local +x addedPublic=0 addedPrivate=0 signingLine
     for line in "${plain[@]}"; do
         if [[ ${line} == "${_ed25519PublicKeyPrefix}"* ]] && (( ! addedPublic )); then
             for signingLine in "${signingPublicKey[@]}"; do
@@ -713,7 +713,13 @@ _init_valt_keys() {
     require 'valt/settings' 'valt/encrypt' 'valt/decrypt'  'valt/sign' 'rayvn/config' 'rayvn/prompt' 'rayvn/terminal'
 
     declare -grx valtProjectUrl='https://github.com/phoggy/valt'
-    declare -g _valtFirstKeyPassphrase='' # see readNewKeyPassphraseFirst
+    declare -g +x _valtFirstKeyPassphrase='' # see readNewKeyPassphraseFirst
+
+    # bash exports a variable, even a local one, if one of that name was in valt's own environment. Use +x for each that
+    # holds a passphrase, a private key or a vault's contents, so that it is never passed to the programs that valt runs
+    # (an array never is).
+
+    declare -g +x rayvnTest_ValtKeyPassphrase
 
     declare -grx valtPublicKeySuffix='pub'
     declare -grx valtPrivateKeySuffix='key'
@@ -771,7 +777,7 @@ _newValtKeys() {
     local agePublicKey
     local agePrivateKey=()
     local valtPubKey=()
-    local index line
+    local +x index line
     _assertKeyFileDoesNotExist "${keyFile}"
     _assertKeyFileDoesNotExist "${publicKeyFile}"
     _assertKeyFileDoesNotExist "${publicSigningKeyFile}"
@@ -780,7 +786,7 @@ _newValtKeys() {
     # Get a good passphrase first, offering advice and generated ones (see _readNewKeyPassphrase), unless it was read
     # already (see readNewKeyPassphraseFirst)
 
-    local newKeyPassphrase=''
+    local +x newKeyPassphrase=''
     if [[ -n ${_valtFirstKeyPassphrase} ]]; then
         newKeyPassphrase="${_valtFirstKeyPassphrase}"
         eraseVars _valtFirstKeyPassphrase
@@ -947,13 +953,17 @@ _extractKey() {
 _newSigningKeyPair() {
     local -n publicRef_=$1
     local -n privateRef_=$2
-    local dir_; _signingKeyTempDir dir_ # minisign can only write the new key to a file
-    local publicFile="${dir_}/signing.pub" privateFile="${dir_}/signing.key"
-    minisign -G -p "${publicFile}" -s "${privateFile}" -W > /dev/null || fail
+    local dir_; dir_="${ makeTempDir; }" || fail
+    local publicFile="${dir_}/signing.pub"
+
+    # The private key goes to a pipe, so that it is never in a file. (-f, as minisign takes the pipe for an existing one.)
+
+    mapfile -t privateRef_ < <( minisign -G -f -W -p "${publicFile}" -s /dev/fd/3 3>&1 > /dev/null )
+    wait $! || fail "minisign could not make a key"
+    (( ${#privateRef_[@]} == 2 )) || fail "minisign did not make a key as expected"
     [[ ${ minisignAlgorithm "${publicFile}"; } == 'slh-dsa' ]] || fail "minisign did not make an SLH-DSA key"
     mapfile -t publicRef_ < "${publicFile}" || fail
-    mapfile -t privateRef_ < "${privateFile}" || fail
-    rm "${publicFile}" "${privateFile}" &> /dev/null
+    rm "${publicFile}" &> /dev/null
 }
 
 # Sets the named array to the lines of a new post-quantum age key, failing unless it has all the lines that a valt key
@@ -961,7 +971,7 @@ _newSigningKeyPair() {
 
 _newAgeKey() {
     local -n linesRef_=$1
-    local key_ prefix_ index_
+    local +x key_ prefix_ index_
     local errors_; errors_="${ makeTempFile; }" # age-keygen also writes the public key here
     if ! captureSecret key_ age-keygen -pq 2> "${errors_}"; then
         fail "age-keygen could not make a post-quantum key, which needs age 1.3 or later:" nl \
@@ -996,7 +1006,7 @@ _signingKeyTempDir() {
 _decryptKeyLines() {
     local keyFile="$1"
     local -n linesRef_=$2
-    local plain_
+    local +x plain_
 
     captureSecret plain_ _age --decrypt --passphrase-for "${keyFile}" < "${keyFile}" || fail
     mapfile -t linesRef_ < <(printf '%s\n' "${plain_}")
@@ -1031,7 +1041,7 @@ _valtKeyLinesExcept() {
     local -a plain=()
     _valtKeyLines "${keyFile}" false plain
     linesRef_=()
-    local line prefix keep
+    local +x line prefix keep
     for line in "${plain[@]}"; do
         [[ ${line} == '#' ]] && continue
         keep=1
@@ -1077,7 +1087,7 @@ _signingKeyLines() {
 
     local -a plain=() lines=()
     _valtKeyLines "${keyFile}" ${allowPublic} plain
-    local prefix line
+    local +x prefix line
     for prefix in "${prefixes[@]}"; do
         for line in "${plain[@]}"; do
             [[ ${line} == "${prefix}"* ]] && lines+=("${line:${#prefix}}")
@@ -1206,7 +1216,7 @@ _readNewKeyPassphrase() {
     (( allowWeakKeyPassphrase )) && strengthUseCase=''
     local prompt='Passphrase for the new key'
     local confirmPrompt; confirmPrompt="${ padString "Confirm" ${#prompt} before; }"
-    local first_ second_ status rejected=''
+    local +x first_ second_ status rejected=''
     while true; do
         if (( offerGenerated )); then
             _chooseGeneratedPassphrase "${rejected}"
@@ -1248,7 +1258,7 @@ _readNewKeyPassphrase() {
 
 readNewKeyPassphraseFirst() {
     local brief=${1:-0} timeout=${2:-}
-    declare -g _valtFirstKeyPassphrase=''
+    declare -g +x _valtFirstKeyPassphrase=''
     _readNewKeyPassphrase _valtFirstKeyPassphrase ${brief} "${timeout}"
 }
 
@@ -1262,7 +1272,7 @@ _chooseGeneratedPassphrase() {
     local reason="${1:-}"
     local -a phrases=() choices=("Yes, it's in my password manager" "Yes, I've written it down for now"
                                  "Show me different ones" "Cancel")
-    local phrase line i choiceIndex status rows=50 cols=100 width perRow count
+    local +x phrase line i choiceIndex status rows=50 cols=100 width perRow count
     while true; do
         phrases=() width=0
         for (( i = 0; i < 32; i++ )); do
@@ -1283,9 +1293,10 @@ _chooseGeneratedPassphrase() {
                 "shown:" nl
         line=''
         for (( i = 0; i < count; i++ )); do
-            line+="  ${ show -n bold cyan "${ padString "${phrases[i]}" $(( width + 2 )); }"; }"
+            printf -v phrase '%-*s' $(( width + 2 )) "${phrases[i]}" # not ${ }, which bash may keep in a file on disk
+            line+="  ${phrase}"
             if (( (i + 1) % perRow == 0 || i == count - 1 )); then
-                echo "${line}"
+                show bold cyan literal "${line}"
                 line=''
             fi
         done

@@ -394,7 +394,7 @@ _age() {
 
         # Yep, get it.
 
-        local phraze
+        local +x phraze
         if [[ -n ${passphraseVar} ]]; then
             phraze="${!passphraseVar}"
         elif [[ -n ${rayvnTest_ValtKeyPassphrase} ]]; then
