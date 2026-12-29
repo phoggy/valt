@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 
 main() {
-    testSecretsAreNotWrittenToDisk # before init replaces functions it uses
+    testSecretsAreNotWrittenToDisk # these two before init replaces functions they use
+    testStrengthCheckerProblemsFail
     init "$@"
 
     testReadPasswordDefaultsToNoStrengthCheck
@@ -222,7 +223,7 @@ exec 9>&1 # within $( ), 1 is its pipe
 [[ -f /dev/fd/9 && $(links /dev/fd/9) == 0 ]] && echo "${name}" >> "${0%/*}/in-files"
 case "${name}" in
     phraze) echo "made up words" ;;
-    mrld) cat > /dev/null; echo '{"level": 4, "description": "strong", "report": []}' ;;
+    mrld) cat > /dev/null; echo '{"level": 4, "description": "strong", "report": [{"time": "a day", "actor": "for", "detail": "x", "primary": true}]}' ;;
     curl) echo "0000000000000000000000000000000000A:1" ;; # nothing goes to the network
     tr) exec /usr/bin/tr "$@" ;;
 esac
@@ -239,6 +240,42 @@ EOF
     ) || fail
     local found; found="${ grep -v curl "${bin}/in-files" 2> /dev/null; }" # curl is only given 5 characters of the hash
     assertEqual '' "${found}" "output captured in a file"
+}
+
+# A checker that breaks, or says something else, must not pass for one that says a password is strong
+
+testStrengthCheckerProblemsFail() {
+    local bin; bin="${ makeTempDir; }"
+    local item='{"time": "a day", "actor": "for", "detail": "x", "primary": true}'
+    local rest='"description": "strong", "report": ['"${item}"']'
+    local good='{"level": 4, '"${rest}"'}'
+    # lint-skip-start (scripts)
+    printf '%s\n' '#!/usr/bin/env bash' 'cat > /dev/null; cat "${0%/*}/report"; exit "$(< "${0%/*}/status")"' > "${bin}/mrld"
+    printf '%s\n' '#!/usr/bin/env bash' 'echo "0000000000000000000000000000000000A:1"' > "${bin}/curl"
+    # lint-skip-end
+    chmod +x "${bin}"/* || fail
+    local PATH="${bin}:${PATH}"
+    local phrase='made up words' score='' report=() out result
+
+    _checkWith() { # status report
+        echo "$1" > "${bin}/status"; echo "$2" > "${bin}/report"
+        out="${ ( passwordStrength phrase file '' score report && echo accepted ) 2>&1; }"; result=$?
+    }
+
+    _checkWith 0 "${good}"; assertEqual 0 "${result}" "${out}"
+    _checkWith 101 "${good}"; assertContains 'mrld failed' "${out}"
+    (( result != 0 )) || fail "accepted though mrld failed"
+
+    local bad; for bad in '' 'thread panicked' "${good}${good}" "[${good}]" '{}' 'null' "${good%\}}" \
+        "{\"level\": 3.5, ${rest}}" "{\"level\": 5, ${rest}}" "{\"level\": 0, ${rest}}" "{\"level\": \"4\", ${rest}}" \
+        "{\"level\": null, ${rest}}" "{${rest}}" "{\"level\": [4], ${rest}}" \
+        '{"level": 4, "description": "strong", "report": []}' '{"level": 4, "description": "strong"}' \
+        '{"level": 4, "report": ['"${item}"']}' "${good/true/false}"; do
+        _checkWith 0 "${bad}"
+        (( result != 0 )) || fail "accepted: ${bad}"
+        assertContains 'not as expected' "${out}" "${bad}"
+        [[ ${out} != *accepted* ]] || fail "accepted: ${bad}"
+    done
 }
 
 source rayvn.up 'rayvn/test' 'valt/password'

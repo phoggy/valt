@@ -3286,5 +3286,5 @@ keepEnvironmentPrivate() {
 }
 
 keepEnvironmentPrivate
-source rayvn.up 'rayvn/core' 'valt/keys' || exit
+source rayvn.up 'valt/keys' || exit
 main "$@"

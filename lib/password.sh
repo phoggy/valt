@@ -154,7 +154,7 @@ readPassword() {
 #                              Age's default scrypt work factor).
 #   threatLevel (string)       Guessing power to judge the strength verdict against: 'casual', 'motivated',
 #                              'professional', or 'nation-state' (default: 'professional').
-#   scoreRef (intRef)          Name of the variable to receive the 0-4 strength score.
+#   scoreRef (intRef)          Name of the variable to receive the 1-4 strength score.
 #   resultArrayRef (arrayRef)  Name of the array variable to populate with the formatted strength report.
 #
 # · RETURNS
@@ -162,6 +162,10 @@ readPassword() {
 #   0  Password appears safe to use.
 #   1  Password is unsafe: present in a known breach, or strength score is below 3.
 #   2  Password is strong enough but breach status could not be checked (e.g. offline).
+#
+# · NOTES
+#
+#   Fails if the strength could not be checked, i.e. mrld failed or its report is not as expected.
 
 passwordStrength() {
     local -n passwordRef_="$1"
@@ -201,7 +205,9 @@ passwordStrength() {
     # and --verbose "report" field), so there's nothing left to do here but ask it and render
     # what it returns.
 
-    captureSecret json_ _strengthReportJson "${password_}" "${useCase_}" "${threatLevel_}"
+    captureSecret json_ _strengthReportJson "${password_}" "${useCase_}" "${threatLevel_}" || \
+        fail "could not check the strength: mrld failed"
+    _isStrengthReport "${json_}" || fail "could not check the strength: mrld's report is not as expected"
     score_="${ printf '%s' "${json_}" | jq -r '.level'; }"
     scoreDesc_="${ printf '%s' "${json_}" | jq -r '.description'; }"
 
@@ -395,6 +401,18 @@ _readConfirmedPassword() {
 
 _strengthReportJson() {
     printf '%s\n' "$1" | mrld --verbose --use-case "$2" --threat-level "$3"
+}
+
+# Whether mrld's report has all that passwordStrength reads, so that nothing else can pass for a rating. Args: json
+
+_isStrengthReport() {
+    printf '%s' "$1" | jq --slurp --exit-status '
+        length == 1 and (.[0] |
+            ([.level] | inside([1, 2, 3, 4])) and
+            (.description | type == "string" and . != "") and
+            (.report | type == "array" and length > 0 and
+                all(.[]; ([.time, .actor, .detail] | all(type == "string")) and (.primary | type == "boolean"))) and
+            any(.report[]; .primary))' > /dev/null 2>&1
 }
 
 # Says, on the terminal, that a password prompt gave up waiting, and what to do. Args: seconds
