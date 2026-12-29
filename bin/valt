@@ -5,7 +5,7 @@
 usage() {
     echo
     show bold "Public key encryption and signing for files, archives and backups, using" cyan "age" bold "and" cyan "minisign" glue bold "."
-    show bold "Collects your Bitwarden vault, your 2FAS export and more into one backup: see" blue "valt sources" glue bold "."
+    show "Collects your Bitwarden vault, your 2FAS export and more into one backup: see" blue "valt sources" glue "."
     echo
     show "Usage:" bold blue "${scriptName}" "COMMAND [OPTIONS]"
     echo
@@ -152,19 +152,18 @@ SECTION="--+-+-----+-++(-++(---++++(---+( ARGUMENT PARSING )+---)++++---)++-)++-
 
 # rayvn:cli cliSpec
 declare -gA cliSpec=(
-    # Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the creation of
-    # your key pair, which becomes your default key, and its paper key. The commands that need your own key (keys,
-    # encrypt, decrypt, archive, backup, restore, verify and paper) do this first while you have no key, unless one is
-    # given with --identity; this runs it at any time. With a default key
-    # already, it offers the guide and shows how to create another key: it never replaces a key.
+    # Get started with valt: read the guide, then create your key pair and its paper key. The key becomes your default
+    # key. The commands that need your own key (keys, encrypt, decrypt, archive, backup, restore, verify and paper) do
+    # this first while you have no key, unless one is given with --identity; this runs it at any time. With a default
+    # key already, it offers the guide and shows how to create another key: it never replaces a key.
     ['setup']='setup(--help|-h)'
 
     # Open the guide to keys, passphrases and the paper key, installed with valt, in your web browser. Where there is
     # no browser to open it in (e.g. over ssh), shows where to read it instead: on this computer, or online.
     ['guide']='guide(--help|-h)'
 
-    # Generate an age key pair, with the private key encrypted by a passphrase, plus a PDF paper key as backup
-    # documentation. A strong passphrase is highly encouraged; advice and an opportunity to generate one will be offered.
+    # Create a key pair, and a paper key (a PDF to print) as its backup. The private key is encrypted with a passphrase. A
+    # strong passphrase is highly encouraged; advice and an opportunity to generate one will be offered.
     #   --name        Name for the key files, e.g. bob -> bob.pub, bob.key (default: your user name, so that shared public keys say whose they are; asked for if it is too generic, e.g. root).
     #   --output-dir  Directory for the key files (default: the valt config directory).
     #   --force       Replace existing key files, once the new ones have been created (asking first, at a terminal). The old ones are kept, renamed NAME-replaced-TIMESTAMP, with their paper key, since files encrypted to the old key need it.
@@ -226,7 +225,7 @@ declare -gA cliSpec=(
     # customization details.
     ['paper']='paper(file? --name|-n:str --key-info|-k:file --template|-t:file --style|-c:file --help|-h)'
 
-    # Fill in the paper key's personal information (your key info) in a web page: the letter, the people who can
+    # Fill in the paper key's personal information (your key info) in a web page. This is a letter, who can
     # help, and notes. The page opens in your browser with the current values; when you save it, valt imports it into
     # the key info file and offers to regenerate the paper key.
     #   KEY_FILE     The private key whose key info to fill in (default: the shared key info; see Key Info for Each Key, below).
@@ -369,8 +368,8 @@ declare -gA cliSpec=(
     #   --symbols  The symbols that may be used, '' for none (default: '!@#$%^&*').
     ['password']='password(--length|-l:+int=20 --symbols|-s:str? --help|-h)'
 
-    # Check a password or passphrase: rate its strength, and look it up in the HaveIBeenPwned
-    # database of known data breaches. You will be prompted for it; it is read from standard input
+    # Check how strong a password or passphrase is, and whether it is in a known data breach. Breaches
+    # are looked up in the HaveIBeenPwned database. You will be prompted for the password; it is read from standard input
     # if that is not a terminal.
     #   --use-case      What it protects: 'account' (an online account, whose password hashes could be stolen and attacked quickly) or 'file' (an encrypted file or private key, such as a valt key, protected by age's deliberately slow hashing).
     #   --threat-level  How capable an attacker to judge strength against.
@@ -417,8 +416,8 @@ declare -gA cliSpec=(
     # 'valt config'), or NAME.key in the valt config directory, NAME being your user name.
     ['default-key']='defaultKey(file? --clear --help|-h)'
 
-    # Show valt's settings, kept in valt.conf in the valt config directory, or change one: the default key,
-    # backup preferences, and the backup sources' settings (e.g. bitwarden:server). An environment variable
+    # Show valt's settings, or change one. The settings are the default key, backup preferences, and the backup sources'
+    # settings (e.g. bitwarden:server), kept in valt.conf in the valt config directory. An environment variable
     # named for a setting overrides it. Backups ask for the settings they need the first time.
     #   ARGS...  A setting's NAME, to output its value, or NAME VALUE... to save it (several, for a list; an empty VALUE removes it). Put '--' first if a VALUE starts with '-'.
     #   --unset  Remove the value of the setting NAME, so that its default applies.
@@ -537,9 +536,9 @@ parseArchiveCreateArgs() {
 
 archiveCreateCmdUsage() {
     echo
-    show bold "Create a signed, encrypted secure archive (.valt) from files and directories. Its public companion"
-    show bold "(.valt.pub) is created with it. Your own public key is always a recipient unless --no-self is given."
-    show bold "You will be prompted for the passphrase that protects your private key."
+    show bold "Create a signed, encrypted secure archive (.valt) from files and directories." literal "Its public companion"
+    echo "(.valt.pub) is created with it. Your own public key is always a recipient unless --no-self is given."
+    echo "You will be prompted for the passphrase that protects your private key."
     echo
     show "Usage:" bold blue "valt archive create" "[INPUT...] [-f] [-i IDENTITY] [-n NAME] [--no-mac-metadata] [--no-self]"
     echo "                           [-o OUTPUT-DIR] [-r RECIPIENT]... [-R RECIPIENT-FILE]... [-u USER-TEXT]"
@@ -613,7 +612,7 @@ parseArchiveExtractArgs() {
 
 archiveExtractCmdUsage() {
     echo
-    show bold "Verify and extract a secure archive (.valt). Same as 'valt decrypt ARCHIVE'."
+    show bold "Verify and extract a secure archive (.valt)." literal "Same as 'valt decrypt ARCHIVE'."
     echo
     show "Usage:" bold blue "valt archive extract" "ARCHIVE [--extract] [-f] [--from FROM] [-i IDENTITY] [-o OUTPUT-DIR]"
     echo
@@ -659,8 +658,8 @@ parseArchiveVerifyArgs() {
 
 archiveVerifyCmdUsage() {
     echo
-    show bold "Verify both signatures of a secure archive (.valt) without extracting it. The inner signature is"
-    show bold "checked after decrypting, so you will be prompted for the passphrase that protects your private key."
+    show bold "Verify both signatures of a secure archive (.valt) without extracting it." literal "The inner signature is"
+    echo "checked after decrypting, so you will be prompted for the passphrase that protects your private key."
     echo
     show "Usage:" bold blue "valt archive verify" "ARCHIVE [--from FROM] [-i IDENTITY]"
     echo
@@ -771,9 +770,10 @@ parseConfigArgs() {
 
 configCmdUsage() {
     echo
-    show bold "Show valt's settings, kept in valt.conf in the valt config directory, or change one: the default"
-    show bold "key, backup preferences, and the backup sources' settings (e.g. bitwarden:server). An environment"
-    show bold "variable named for a setting overrides it. Backups ask for the settings they need the first time."
+    show bold "Show valt's settings, or change one." literal "The settings are the default key, backup preferences, and the"
+    echo "backup sources' settings (e.g. bitwarden:server), kept in valt.conf in the valt config directory. An"
+    echo "environment variable named for a setting overrides it. Backups ask for the settings they need the"
+    echo "first time."
     echo
     show "Usage:" bold blue "valt config" "[ARGS...] [--edit] [--path] [--unset]"
     echo
@@ -821,8 +821,8 @@ parseDecryptArgs() {
 
 decryptCmdUsage() {
     echo
-    show bold "Decrypt an encrypted file, or verify and extract a secure archive (.valt). You will be prompted for"
-    show bold "the passphrase that protects the private key."
+    show bold "Decrypt an encrypted file, or verify and extract a secure archive (.valt)." literal "You will be prompted for"
+    echo "the passphrase that protects the private key."
     echo
     show "Usage:" bold blue "valt decrypt" "FILE [--extract] [-f] [--from FROM] [-i IDENTITY] [-o OUTPUT]"
     echo
@@ -934,9 +934,9 @@ parseEncryptArgs() {
 
 encryptCmdUsage() {
     echo
-    show bold "Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig2). Your own"
-    show bold "public key is always a recipient unless --no-self is given. Use 'valt archive create' for"
-    show bold "directories or multiple files."
+    show bold "Encrypt a single file to FILE.age and sign it with your private key (FILE.age.minisig2)." literal "Your own"
+    echo "public key is always a recipient unless --no-self is given. Use 'valt archive create' for"
+    echo "directories or multiple files."
     echo
     show "Usage:" bold blue "valt encrypt" "FILE [-a] [--delete] [-f] [-i IDENTITY] [--no-self] [--no-sign] [-o OUTPUT]"
     echo "                    [-r RECIPIENT]... [-R RECIPIENT-FILE]... [--verify]"
@@ -982,8 +982,8 @@ parseGuideArgs() {
 guideCmdUsage() {
     echo
     show bold "Open the guide to keys, passphrases and the paper key, installed with valt, in your web browser."
-    show bold "Where there is no browser to open it in (e.g. over ssh), shows where to read it instead: on this"
-    show bold "computer, or online."
+    echo "Where there is no browser to open it in (e.g. over ssh), shows where to read it instead: on this"
+    echo "computer, or online."
     echo
     show "Usage:" bold blue "valt guide"
     echo
@@ -1027,9 +1027,9 @@ parseKeyInfoArgs() {
 
 keyInfoCmdUsage() {
     echo
-    show bold "Fill in the paper key's personal information (your key info) in a web page: the letter, the people"
-    show bold "who can help, and notes. The page opens in your browser with the current values; when you save it,"
-    show bold "valt imports it into the key info file and offers to regenerate the paper key."
+    show bold "Fill in the paper key's personal information (your key info) in a web page." literal "This is a letter, who"
+    echo "can help, and notes. The page opens in your browser with the current values; when you save it, valt"
+    echo "imports it into the key info file and offers to regenerate the paper key."
     echo
     show "Usage:" bold blue "valt key-info" "[KEY_FILE] [-d DOWNLOADS] [-e] [-k KEY-INFO] [-n NAME] [--own] [-t TIMEOUT]"
     echo
@@ -1117,9 +1117,9 @@ parseKeysArgs() {
 
 keysCmdUsage() {
     echo
-    show bold "Generate an age key pair, with the private key encrypted by a passphrase, plus a PDF paper key as"
-    show bold "backup documentation. A strong passphrase is highly encouraged; advice and an opportunity to"
-    show bold "generate one will be offered."
+    show bold "Create a key pair, and a paper key (a PDF to print) as its backup." literal "The private key is encrypted with"
+    echo "a passphrase. A strong passphrase is highly encouraged; advice and an opportunity to generate one"
+    echo "will be offered."
     echo
     show "Usage:" bold blue "valt keys" "[-d | --no-default] [--allow-weak-passphrase] [-f] [-k KEY-INFO] [-n NAME]"
     echo "                 [--no-advice] [--no-pdf] [--no-verify] [-o OUTPUT-DIR] [-q] [-c STYLE]"
@@ -1217,9 +1217,9 @@ parsePaperArgs() {
 
 paperCmdUsage() {
     echo
-    show bold "Generate the paper key PDF for an existing key pair, personalized from your key info. The PDF is"
-    show bold "written next to the key and replaces any existing one, so this can be re-run whenever your key info"
-    show bold "changes. The passphrase is not required, since the private key is included in its encrypted form."
+    show bold "Generate the paper key PDF for an existing key pair, personalized from your key info." literal "The PDF is"
+    echo "written next to the key and replaces any existing one, so this can be re-run whenever your key info"
+    echo "changes. The passphrase is not required, since the private key is included in its encrypted form."
     echo
     show "Usage:" bold blue "valt paper" "[KEY_FILE] [-k KEY-INFO] [-n NAME] [-c STYLE] [-t TEMPLATE]"
     echo
@@ -1266,9 +1266,9 @@ parsePassCheckArgs() {
 
 passCheckCmdUsage() {
     echo
-    show bold "Check a password or passphrase: rate its strength, and look it up in the HaveIBeenPwned database of"
-    show bold "known data breaches. You will be prompted for it; it is read from standard input if that is not a"
-    show bold "terminal."
+    show bold "Check how strong a password or passphrase is, and whether it is in a known data breach." literal "Breaches are"
+    echo "looked up in the HaveIBeenPwned database. You will be prompted for the password; it is read from"
+    echo "standard input if that is not a terminal."
     echo
     show "Usage:" bold blue "valt pass-check" "[-b] [-t THREAT-LEVEL] [-u account|file]"
     echo
@@ -1316,10 +1316,10 @@ parsePassphraseArgs() {
 
 passphraseCmdUsage() {
     echo
-    show bold "Generate random passphrases to choose from. Passphrases are made of words chosen at random from a"
-    show bold "list of 17,576, so they are much easier to remember than random passwords of similar strength. The"
-    show bold "list is cleared once you have recorded one, and is never in the terminal's scrollback. If output is"
-    show bold "piped or redirected, one passphrase is written instead."
+    show bold "Generate random passphrases to choose from." literal "Passphrases are made of words chosen at random from a"
+    echo "list of 17,576, so they are much easier to remember than random passwords of similar strength. The"
+    echo "list is cleared once you have recorded one, and is never in the terminal's scrollback. If output is"
+    echo "piped or redirected, one passphrase is written instead."
     echo
     show "Usage:" bold blue "valt passphrase" "[-s SEPARATOR] [-w WORDS]"
     echo
@@ -1353,9 +1353,9 @@ parsePasswordArgs() {
 
 passwordCmdUsage() {
     echo
-    show bold "Generate a random password, with at least one lowercase letter, capital, digit and symbol. It is"
-    show bold "cleared once you have recorded it, and is never in the terminal's scrollback. If output is piped or"
-    show bold "redirected, it is just written."
+    show bold "Generate a random password, with at least one lowercase letter, capital, digit and symbol." literal "It is"
+    echo "cleared once you have recorded it, and is never in the terminal's scrollback. If output is piped or"
+    echo "redirected, it is just written."
     echo
     show "Usage:" bold blue "valt password" "[-l LENGTH] [-s SYMBOLS]"
     echo
@@ -1392,9 +1392,9 @@ parsePublicKeyArgs() {
 
 publicKeyCmdUsage() {
     echo
-    show bold "Recreate the public key file (.pub) for a private key, e.g. if it was lost. The private key contains"
-    show bold "everything in the public key file, so the result is identical to the one made with the key. You will"
-    show bold "be asked for the private key's passphrase."
+    show bold "Recreate the public key file (.pub) for a private key, e.g. if it was lost." literal "The private key contains"
+    echo "everything in the public key file, so the result is identical to the one made with the key. You will"
+    echo "be asked for the private key's passphrase."
     echo
     show "Usage:" bold blue "valt public-key" "[KEY_FILE] [-f] [-o OUTPUT]"
     echo
@@ -1472,11 +1472,11 @@ parseSetupArgs() {
 
 setupCmdUsage() {
     echo
-    show bold "Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the"
-    show bold "creation of your key pair, which becomes your default key, and its paper key. The commands that need"
-    show bold "your own key (keys, encrypt, decrypt, archive, backup, restore, verify and paper) do this first"
-    show bold "while you have no key, unless one is given with --identity; this runs it at any time. With a default"
-    show bold "key already, it offers the guide and shows how to create another key: it never replaces a key."
+    show bold "Get started with valt: read the guide, then create your key pair and its paper key." literal "The key becomes"
+    echo "your default key. The commands that need your own key (keys, encrypt, decrypt, archive, backup,"
+    echo "restore, verify and paper) do this first while you have no key, unless one is given with --identity;"
+    echo "this runs it at any time. With a default key already, it offers the guide and shows how to create"
+    echo "another key: it never replaces a key."
     echo
     show "Usage:" bold blue "valt setup"
     echo
@@ -1535,8 +1535,8 @@ parseVerifyArgs() {
 
 verifyCmdUsage() {
     echo
-    show bold "Verify a key pair, and optionally files encrypted or archived with it. You will be prompted for the"
-    show bold "passphrase that protects the private key, once."
+    show bold "Verify a key pair, and optionally files encrypted or archived with it." literal "You will be prompted for the"
+    echo "passphrase that protects the private key, once."
     echo
     show "Usage:" bold blue "valt verify" "[FILE...] [--from FROM] [-i IDENTITY]"
     echo

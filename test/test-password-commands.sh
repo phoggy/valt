@@ -141,8 +141,15 @@ set keys [split [lindex $argv 0] " "]
 set next 0
 spawn env -u rayvnTest_NonInteractive VALT_NO_PAPER_KEY_REMINDERS=1 bash -c [lindex $argv 1]
 expect {
-    -ex "\x1b\[6n" { send "\x1b\[30;1R"; exp_continue }
-    "to cancel" { sleep 0.5; send [subst -nocommands -novariables [lindex $keys $next]]; incr next; exp_continue }
+    -ex "\x1b\[6n" {
+        # A question asks where the cursor is, then hides it, and is then ready for a key
+        send "\x1b\[30;1R"
+        expect -ex "\x1b\[?25l" {}
+        sleep 0.5
+        send [subst -nocommands -novariables [lindex $keys $next]]
+        incr next
+        exp_continue
+    }
     eof {}
     timeout { puts "TIMED OUT" }
 }
