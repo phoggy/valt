@@ -102,11 +102,11 @@ ${RECOVER_COMMANDS}
 
      You should see: Signature and comment signature verified
 
-  5. Extract the contents:
+  5. Extract the contents into a new directory, showing each file:
 
-       tar xJf ${PAYLOAD_NAME}
+       mkdir extracted && tar xvJf ${PAYLOAD_NAME} -C extracted
 
-  The files are now in your current directory.
+  The files are now in the directory named extracted.
 
   Linux's tar may say "Ignoring unknown extended header keyword" many times, for an archive made on a
   Mac: that does no harm.

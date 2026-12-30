@@ -24,6 +24,7 @@ main() {
     testPublicReadmeNoNotes
     testPublicReadmeWithNotes
     testPrivateReadmeStructure
+    testReadmesManualSteps
     testPrivateReadmeNoNotes
     testPrivateReadmeWithNotes
     testReadmeKeepsSpecialCharacters
@@ -326,6 +327,26 @@ testPrivateReadmeStructure() {
     assertInFile 'Verify' "${readme}"
     assertInFile 'minisign -V' "${readme}"
     assertNotInFile 'age -d' "${readme}"
+}
+
+# The commands that each README lists for extracting by hand work as given, and put the contents in a directory of their
+# own, showing them. Those of age are left out, as they ask for the passphrase: what they make is copied instead.
+
+testReadmesManualSteps() {
+    local source dir line output
+    local -a lines
+    for source in "${outerExtractDir}" "${innerExtractDir}"; do
+        dir="${ makeTempDir; }"
+        cp "${source}"/* "${dir}" && cp "${innerExtractDir}/decrypted.tar.xz" "${dir}" || fail
+        mapfile -t lines < <(gawk '/^▋/{ in_ = /Extract Manually/ } in_ && /^       (minisign|tar|mkdir) /' "${dir}/${_archiveReadMeName}")
+        (( ${#lines[@]} >= 2 )) || fail "no commands found in ${source}"
+        for line in "${lines[@]}"; do
+            output="${ bash -c "cd ${dir@Q} && ${line}" 2>&1; }" || fail "'${line}' failed: ${output}"
+        done
+        assertContains 'subdir/file3.txt' "${output}" "the last command must show the files"
+        assertInFile 'nested content' "${dir}/extracted/subdir/file3.txt"
+        [[ ! -e ${dir}/file1.txt ]] || fail "the contents must not be among the archive's own files"
+    done
 }
 
 testPrivateReadmeNoNotes() {
