@@ -26,8 +26,12 @@ The tag of every release after 0.10.0 is signed with the maintainer's key, whose
 SHA256:ErAkumj15oZ7Fca6uchd7OIM7HN1SWI7o+wO7eCyxQA
 ```
 
-The [valt site](https://rayvn.ink/valt/) shows it too: the two should match. To check a release, put its version in place of
-`VERSION`:
+The ["Is valt safe?"](https://rayvn.ink/valt/safety/#check-it-yourself) page shows it too: the two should match.
+
+**On GitHub:** open the release from the [releases page](https://github.com/phoggy/valt/releases), and click **Verified**. The
+key fingerprint shown there should be the one above, without `SHA256:`. This takes GitHub's word for it.
+
+**Yourself, with git:** put the release's version in place of `VERSION`:
 
 ```bash
 git clone https://github.com/phoggy/valt
@@ -36,5 +40,7 @@ echo 'phynix@phoggy.me ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMdhqok8jQdMwNgG1iDQM
 git -c gpg.ssh.allowedSignersFile=../release-signers tag -v vVERSION
 ```
 
-It should say `Good "git" signature for phynix@phoggy.me`, with that fingerprint. Homebrew and Nix do not check this
-signature when they install valt.
+It should say `Good "git" signature for phynix@phoggy.me`, with that fingerprint.
+
+Both check the release on GitHub, not the copy you installed: Homebrew and Nix do not check this signature when they
+install valt.
