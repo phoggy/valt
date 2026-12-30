@@ -387,6 +387,10 @@ restoreVault() {
     local uploaded_=0
     (( attachments_ > 0 )) && _vaultUploadAttachments "${attachmentsDir_}" idMap_ "${attachments_}" uploaded_
 
+    # The vault may have the note of an earlier restore, so give each its own name. Only the name can tell them apart in a
+    # list, since importing sets the dates of all items to now
+
+    printf -v _vaultRestoreNoteName '🔥 Restored Vault %(%F %H:%M)T' "${EPOCHSECONDS}"
     _vaultSpinner spinnerId_ "Adding restore note"
     _vaultAddNote "${source_}" "${items_}" "${folders_}" "${uploaded_}"
     _vaultSpinnerDone spinnerId_ "${_vaultDoneCheck}"
@@ -429,7 +433,8 @@ restoredVaultItemFolder() {
     fi
 }
 
-# ◇ Outputs the name of the note restoreVault adds to the vault.
+# ◇ Outputs the name of the note that restoreVault added to the vault, which has the date and time of the restore, e.g.
+#   '🔥 Restored Vault 2026-12-30 11:52'. Outputs nothing if it has not added one.
 
 restoreNoteName() {
     echo "${_vaultRestoreNoteName}"
@@ -453,7 +458,7 @@ _init_valt_bitwarden() {
     declare -gr _vaultFileName='vault.json'
     declare -gr _vaultImportFileName='import-vault.json'
     declare -gr _vaultAttachmentsDirName='attachments'
-    declare -gr _vaultRestoreNoteName='🔥 Restored Vault'
+    declare -g _vaultRestoreNoteName='' # set by restoreVault
     declare -gr _vaultDoneCheck=". ${successCheckMark}"
     declare -gi _vaultUsingParentSession=0
     declare -gi _vaultLoggedIn=0

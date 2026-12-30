@@ -183,7 +183,8 @@ assertRestored() {
     assertEqual 'one.key two.key' "${ jq -r '[.attachments[].fileName] | sort | join(" ")' <<< "${keys}"; }"
     local aid; aid="${ jq -r '.attachments[] | select(.fileName == "one.key") | .id' <<< "${keys}"; }"
     assertEqual 'key one' "${ cat "${vault}/files/${aid}"; }"
-    [[ -n ${ jq -r '.items[] | select(.name == "🔥 Restored Vault") | .id' "${state}"; } ]] || fail "the restore note must be added"
+    [[ ${ jq -r '.items[] | select(.name | startswith("🔥")) | .name' "${state}"; } =~ ^🔥\ Restored\ Vault\ [0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}$ ]] ||
+        fail "the restore note must be added, with a name that says when: ${ jq -c '[.items[].name]' "${state}"; }"
 }
 
 testValtBackupAndRestore() {
@@ -208,10 +209,11 @@ testValtBackupAndRestore() {
     assertContains "Bitwarden vault: 2 items, 1 folder, 2 attachments" "${output}"
     assertContains $' ✔\n\n  • Prepared 1 item for attachments\n  • Uploaded 2 attachments\n' "${output}" \
         "the steps as bullets, without their check marks"
-    assertContains "A note named '🔥 Restored Vault' was added" "${output}"
+    local note; note="${ jq -r '.items[] | select(.name | startswith("🔥")) | .name' "${target}/state.json"; }"
+    assertContains "A note named '${note}' was added" "${output}"
     assertRestored "${target}"
     assertEqual 'logout' "${ tail -n 1 "${target}/log"; }" "closing must log out, after the restore"
-    [[ ${ jq -r '.items[] | select(.name == "🔥 Restored Vault") | .notes' "${target}/state.json"; } == *"${backup##*/}"* ]] ||
+    [[ ${ jq -r '.items[] | select(.name | startswith("🔥")) | .notes' "${target}/state.json"; } == *"${backup##*/}"* ]] ||
         fail "the restore note must name the backup"
 }
 
