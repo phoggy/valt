@@ -111,7 +111,7 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
 
    ```bash
    if [[ -n "${tryHome}" && -f "${tryHome}/.valt-try" ]]; then
-       cd / && rm -rf -- "${tryHome}" && echo "Deleted ${tryHome}"
+       cd / && rm -rf -- "${tryHome}" && echo "Deleted ${tryHome}. Now close this window."
    else
        echo "Nothing deleted: it is already gone, or this is not the window from step 2"
    fi
