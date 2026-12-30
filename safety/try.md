@@ -29,7 +29,8 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    valt setup
    ```
 
-4. **Back up the vault.** `bw`, not valt, asks for the throwaway account's email address and password:
+4. **Back up the vault.** valt encrypts and signs the backup with the key from step 3, which is now your default key, and
+   asks for its passphrase. `bw`, not valt, asks for the throwaway account's email address and password:
 
    ```bash
    valt backup bitwarden -o "${HOME}"
