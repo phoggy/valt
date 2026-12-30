@@ -83,11 +83,13 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    the path of your throwaway key instead: `~/.config/valt/NAME.key`, where NAME is your user name on this computer, or
    the name you chose in step 3.
 
-   Then look for your made-up logins in the vault's export:
+   Then look for your made-up entries in the vault's export. This lists their names:
 
    ```bash
-   cat extracted/sources/valt/bitwarden/vault.json
+   grep '"name"' extracted/sources/valt/bitwarden/vault.json
    ```
+
+   To see everything in it, passwords included, use `cat` in place of `grep '"name"'`.
 
    When you're done, go back to the home directory:
 
