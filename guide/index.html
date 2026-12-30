@@ -182,7 +182,11 @@ description: "valt's approach, how its keys and paper key work, where to keep th
             secret that gives you access to all of your encrypted data.</p>
         <p>Since human memory <em>is</em> fallible, it is extremely important that you keep it on paper somewhere secure,
             in case you forget it or become incapacitated: that is what the paper key is for. If you use a password
-            manager (<em>strongly recommended</em>), store your keys and passphrase in it too.</p>
+            manager (<em>strongly recommended</em>), store your keys and passphrase in it too. But never only there: if
+            you were locked out of your password manager, you would need the passphrase to open its backup.</p>
+        <p><strong>Make it a new one.</strong> Don't use your password manager's master password, or any other password
+            you already have. If one of them leaked, both would be open, and whoever gets your paper key may get the
+            passphrase with it.</p>
 
         <h3>Strength depends on what it protects</h3>
         <p>How long a password takes to crack depends on how an attacker can try guesses:</p>
@@ -208,40 +212,40 @@ description: "valt's approach, how its keys and paper key work, where to keep th
                  printf '%s' 'EXAMPLE' | valt pass-check -u file      (the 1024 cores line)
              The lines the rating is based on are underlined in a terminal. Each estimate shows the rating on the first
              line of its report (-u account or -u file), and whether the password is breached, colored as valt colors
-             it: red below good or if breached, otherwise green. Last updated 2026-11-05 (mrld 0.1.16). -->
+             it: red below good or if breached, otherwise green. Last updated 2026-12-29 (mrld 0.1.18). -->
         <div class="table-scroll">
         <table class="examples">
             <tr><th>Example</th><th>To remember</th><th>Online account, if breached<br><span
                 class="sub">by how the site hashes passwords</span></th><th>valt key</th></tr>
             <tr><td><span class="pw">Summer2024!</span><span class="kind">“complex” password</span></td>
                 <td>easy</td>
-                <td class="weak account"><span class="hash">slow</span>46 minutes<br><span class="hash">fast</span>under a second<span class="rating">very weak, breached</span></td>
-                <td class="weak">7 hours<span class="rating">very weak, breached</span></td></tr>
+                <td class="weak account"><span class="hash">slow</span>6 seconds<br><span class="hash">fast</span>under a second<span class="rating">very weak, breached</span></td>
+                <td class="weak">1 minute<span class="rating">very weak, breached</span></td></tr>
             <tr><td><span class="pw">My dog Oscar</span><span class="kind">short phrase</span></td>
                 <td>easy</td>
-                <td class="weak account"><span class="hash">slow</span>6 days<br><span class="hash">fast</span>under a second<span class="rating">very weak</span></td>
-                <td class="weak">2 months<span class="rating">weak</span></td></tr>
+                <td class="weak account"><span class="hash">slow</span>51 minutes<br><span class="hash">fast</span>under a second<span class="rating">very weak</span></td>
+                <td class="weak">8 hours<span class="rating">very weak</span></td></tr>
             <tr><td><span class="pw">Tr0ub4dor&amp;3</span><span class="kind">word with substitutions</span></td>
                 <td>hard</td>
-                <td class="weak account"><span class="hash">slow</span>3 months<br><span class="hash">fast</span>10 seconds<span class="rating">very weak, breached</span></td>
-                <td class="weak">3 years<span class="rating">good, but breached</span></td></tr>
+                <td class="weak account"><span class="hash">slow</span>1 day<br><span class="hash">fast</span>under a second<span class="rating">very weak, breached</span></td>
+                <td class="weak">11 days<span class="rating">weak, breached</span></td></tr>
             <tr><td><span class="pw">BkZB&amp;XWGj%3Tx</span><span class="kind">random password</span></td>
                 <td>hard</td>
                 <td class="weak account"><span class="hash">slow</span>31 years<br><span class="hash">fast</span>16 minutes<span class="rating">very weak</span></td>
                 <td class="strong">303 years<span class="rating">strong</span></td></tr>
             <tr><td><span class="pw">tulip anvil morsel 7</span><span class="kind">random words and a digit</span></td>
                 <td>fair</td>
-                <td class="strong account"><span class="hash">slow</span>3 million years<br><span class="hash">fast</span>3 years<span class="rating">good</span></td>
-                <td class="strong">33 million years<span class="rating">strong</span></td></tr>
-            <tr><td><span class="pw">repossess thursday flaky lazy</span><span class="kind">random passphrase</span></td>
+                <td class="weak account"><span class="hash">slow</span>351 years<br><span class="hash">fast</span>3 hours<span class="rating">very weak</span></td>
+                <td class="strong">3 thousand years<span class="rating">strong</span></td></tr>
+            <tr><td><span class="pw">repossess thursday flaky lazy mulberry</span><span class="kind">random passphrase</span></td>
                 <td>fair</td>
-                <td class="strong account"><span class="hash">slow</span>57 million years<br><span class="hash">fast</span>57 years<span class="rating">strong</span></td>
-                <td class="strong">560 million years<span class="rating">strong</span></td></tr>
+                <td class="strong account"><span class="hash">slow</span>210 million years<br><span class="hash">fast</span>210 years<span class="rating">strong</span></td>
+                <td class="strong">2 billion years<span class="rating">strong</span></td></tr>
         </table>
         </div>
         <p><span class="pw">Summer2024!</span> meets the usual rules (upper and lower case, a digit and a symbol) yet
             is very weak everywhere, and <span class="pw">Tr0ub4dor&amp;3</span>, the password from the xkcd comic
-            below, is good only as a valt key. Both have also turned up in thousands of data breaches, so valt rejects
+            below, is weak even as a valt key. Both have also turned up in thousands of data breaches, so valt would reject
             them whatever their estimate: attackers try known passwords first.</p>
         <p>A good passphrase requires randomness, and we humans are very bad at that. There's a famous
             <a href="https://xkcd.com/936/">xkcd comic</a> on this subject that ends with this gem:</p>
@@ -353,7 +357,7 @@ description: "valt's approach, how its keys and paper key work, where to keep th
             are <code>account</code> and <code>professional</code>.</p>
         <!-- The output, and its styles, are copied by hand from valt pass-check in a terminal: update them if that
              changes. -->
-        <pre class="terminal"><span class="prompt">$ </span>echo 'repossess thursday flaky lazy' | valt pass-check -u file
+        <pre class="terminal"><span class="prompt">$ </span>echo 'repossess thursday flaky lazy mulberry' | valt pass-check -u file
 
 ✅ <span class="t-ok">strong</span> (<span class="t-ok">4/4</span>) <span class="t-ok">against professional file attacker</span>, <span class="t-ok">no known breaches</span>
 
@@ -361,9 +365,9 @@ Strength score based on the underlined crack time scenario:
 
 - <b>longer than the age of the universe</b> to crack for motivated attacker (<i>offline attack, scrypt hash, single core</i>)
 - <b>longer than the age of the universe</b> to crack for motivated attacker (<i>offline attack, scrypt hash, 32 cores</i>)
-- <b>4 billion years</b> to crack for professional attacker (<i>offline attack, scrypt hash, 128 cores</i>)
-- <b><u>560 million years</u></b> to crack for professional attacker (<i>offline attack, scrypt hash, 1024 cores</i>)
-- <b>5 million years</b> to crack for nation-state attacker (<i>offline attack, scrypt hash, 100,000-core cluster</i>)
+- <b>longer than the age of the universe</b> to crack for professional attacker (<i>offline attack, scrypt hash, 128 cores</i>)
+- <b><u>2 billion years</u></b> to crack for professional attacker (<i>offline attack, scrypt hash, 1024 cores</i>)
+- <b>21 million years</b> to crack for nation-state attacker (<i>offline attack, scrypt hash, 100,000-core cluster</i>)
 
 See <a class="t-link" href="https://haveibeenpwned.com/Passwords">https://haveibeenpwned.com/Passwords</a> for more on password breaches.
 See <a class="t-link" href="https://github.com/phoggy/mrld#methodology-and-sources">https://github.com/phoggy/mrld#methodology-and-sources</a> for how these estimates are calculated.</pre>

@@ -20,6 +20,7 @@ See [Design Notes](#design-notes) below for details.
 | [**verifyValtKeys**](#verifyvaltkeys) | Verifies a valt key pair by encrypting sample text with the public key, then decrypting with the private key and comparing results. |
 | [**keyType**](#keytype) | Outputs the key type suffix for a valt key file, either "pub" or "key". |
 | [**recipient**](#recipient) | Extracts the public encryption key from a valt key file and writes it to standard output. |
+| [**useOwnRecipient**](#useownrecipient) | In recipient args, replaces a private key's own public key file (NAME.pub, next to NAME.key) with the public encryption key taken from the private key itself, so that what is encrypted can be read with it whatever the file holds. |
 | [**writeValtPublicKey**](#writevaltpublickey) | Writes the public key file (.pub) for a valt private key, recreating it from the private key, which contains everything in it. |
 | [**updateValtSigningKey**](#updatevaltsigningkey) | Writes a copy of a valt private key that signs with an Ed25519 key, as keys made by valt 0.5 and earlier do, with a new post-quantum (SLH-DSA) signing key in its place, and the copy's public key. |
 | [**verifyUpdatedValtKey**](#verifyupdatedvaltkey) | Verifies a key updated by updateValtSigningKey against the key it was made from, by using both, as a person would after the update. |
@@ -127,6 +128,25 @@ Will accept a private key that will require passphrase input to decrypt.
 | | |
 |---|---|
 | `keyFile` *(string)* | Path to the key file. |
+{: .usage-table}
+
+### useOwnRecipient()
+
+In recipient args, replaces a private key's own public key file (NAME.pub, next to NAME.key) with the public
+encryption key taken from the private key itself, so that what is encrypted can be read with it whatever the file
+holds. Fails if the file has another: someone may have changed it, to be able to read what is encrypted to it. Other
+recipients are left as they are. Requires the private key's passphrase if there is one to replace.
+
+
+*usage*
+
+`useOwnRecipient keyFile argsRef`
+{: .usage-signature}
+
+| | |
+|---|---|
+| `keyFile` *(file)* | Path to the valt private key file. |
+| `argsRef` *(arrayRef)* | Recipient args: any of `-R` PATH, `--recipient-file` PATH, `-r` RECIPIENT and `--recipient` RECIPIENT. |
 {: .usage-table}
 
 ### writeValtPublicKey()

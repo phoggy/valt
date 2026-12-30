@@ -58,8 +58,8 @@ Commands
     public-key   Recreate a public key file (.pub) from its private key.
     default-key  Show or set the default private key file, used when no key is given.
     config       Show or change valt's settings: the default key, backup preferences and more.
-    passphrase   Generate random passphrases.
-    password     Generate random passwords.
+    passphrase   Generate random passphrases to choose from.
+    password     Generate a random password.
     pass-check   Check a password or passphrase: its strength, and whether it is in a known breach.
 
 Use COMMAND --help for additional details.
@@ -98,9 +98,9 @@ them automatically once completion is configured in your shell.
 ### valt keys
 
 ```
-Generate an age key pair, with the private key encrypted by a passphrase, plus a PDF paper key as
-backup documentation. A strong passphrase is highly encouraged; advice and an opportunity to
-generate one will be offered.
+Create a key pair, and a paper key (a PDF to print) as its backup. The private key is encrypted with
+a passphrase. A strong passphrase is highly encouraged; advice and an opportunity to generate one
+will be offered.
 
 Usage: valt keys [-d | --no-default] [--allow-weak-passphrase] [-f] [-k KEY-INFO] [-n NAME]
                  [--no-advice] [--no-pdf] [--no-verify] [-o OUTPUT-DIR] [-q] [-c STYLE]
@@ -194,9 +194,9 @@ customization details.
 ### valt key-info
 
 ```
-Fill in the paper key's personal information (your key info) in a web page: the letter, the people
-who can help, and notes. The page opens in your browser with the current values; when you save it,
-valt imports it into the key info file and offers to regenerate the paper key.
+Fill in the paper key's personal information (your key info) in a web page. This is a letter, who
+can help, and notes. The page opens in your browser with the current values; when you save it, valt
+imports it into the key info file and offers to regenerate the paper key.
 
 Usage: valt key-info [KEY_FILE] [-d DOWNLOADS] [-e] [-k KEY-INFO] [-n NAME] [--own] [-t TIMEOUT]
 
@@ -546,9 +546,10 @@ Usage: valt sources [PROJECT...]
 ### valt config
 
 ```
-Show valt's settings, kept in valt.conf in the valt config directory, or change one: the default
-key, backup preferences, and the backup sources' settings (e.g. bitwarden:server). An environment
-variable named for a setting overrides it. Backups ask for the settings they need the first time.
+Show valt's settings, or change one. The settings are the default key, backup preferences, and the
+backup sources' settings (e.g. bitwarden:server), kept in valt.conf in the valt config directory. An
+environment variable named for a setting overrides it. Backups ask for the settings they need the
+first time.
 
 Usage: valt config [ARGS...] [--edit] [--path] [--unset]
 
@@ -569,14 +570,14 @@ valt rates strength with [mrld](https://github.com/phoggy/mrld), and checks for 
 ### valt passphrase
 
 ```
-Generate random passphrases. Passphrases are made of words chosen at random from a list of 17,576,
-so they are much easier to remember than random passwords of similar strength. Use 'valt pass-check'
-to check the strength of one.
+Generate random passphrases to choose from. Passphrases are made of words chosen at random from a
+list of 17,576, so they are much easier to remember than random passwords of similar strength. The
+list is cleared once you have recorded one, and is never in the terminal's scrollback. If output is
+piped or redirected, one passphrase is written instead.
 
-Usage: valt passphrase [-n COUNT] [-s SEPARATOR] [-w WORDS]
+Usage: valt passphrase [-s SEPARATOR] [-w WORDS]
 
     -w, --words WORDS          The number of words in each passphrase. (default: 5)
-    -n, --count COUNT          The number of passphrases to generate. (default: 1)
     -s, --separator SEPARATOR  The text between words, '' for none (default: a space).
     -h, --help                 Print this help message.
 ```
@@ -584,23 +585,23 @@ Usage: valt passphrase [-n COUNT] [-s SEPARATOR] [-w WORDS]
 ### valt password
 
 ```
-Generate random passwords, using letters, digits and symbols, with a random length between --min and
---max. Use 'valt pass-check' to check the strength of one.
+Generate a random password, with at least one lowercase letter, capital, digit and symbol. It is
+cleared once you have recorded it, and is never in the terminal's scrollback. If output is piped or
+redirected, it is just written.
 
-Usage: valt password [-n COUNT] [--max MAX] [--min MIN]
+Usage: valt password [-l LENGTH] [-s SYMBOLS]
 
-    --min MIN          The minimum length. (default: 24)
-    --max MAX          The maximum length. (default: 32)
-    -n, --count COUNT  The number of passwords to generate. (default: 1)
-    -h, --help         Print this help message.
+    -l, --length LENGTH    The number of characters. (default: 20)
+    -s, --symbols SYMBOLS  The symbols that may be used, '' for none (default: '!@#$%^&*').
+    -h, --help             Print this help message.
 ```
 
 ### valt pass-check
 
 ```
-Check a password or passphrase: rate its strength, and look it up in the HaveIBeenPwned database of
-known data breaches. You will be prompted for it; it is read from standard input if that is not a
-terminal.
+Check how strong a password or passphrase is, and whether it is in a known data breach. Breaches are
+looked up in the HaveIBeenPwned database. You will be prompted for the password; it is read from
+standard input if that is not a terminal.
 
 Usage: valt pass-check [-b] [-t THREAT-LEVEL] [-u account|file]
 
@@ -628,11 +629,11 @@ leaves this computer (see https://haveibeenpwned.com/API/v3#PwnedPasswords).
 ### valt setup
 
 ```
-Get started with valt: an offer to open the guide to keys, passphrases and the paper key, then the
-creation of your key pair, which becomes your default key, and its paper key. The commands that need
-your own key (keys, encrypt, decrypt, archive, backup, restore, verify and paper) do this first
-while you have no key, unless one is given with --identity; this runs it at any time. With a default
-key already, it offers the guide and shows how to create another key: it never replaces a key.
+Get started with valt: read the guide, then create your key pair and its paper key. The key becomes
+your default key. The commands that need your own key (keys, encrypt, decrypt, archive, backup,
+restore, verify and paper) do this first while you have no key, unless one is given with --identity;
+this runs it at any time. With a default key already, it offers the guide and shows how to create
+another key: it never replaces a key.
 
 Usage: valt setup
 

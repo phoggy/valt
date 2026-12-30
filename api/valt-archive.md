@@ -30,8 +30,9 @@ See [Secure Archives](#secure-archives) below for details.
 ### newSecureArchive()
 
 Create an encrypted, signed archive from one or more files, directories and archives. The archive file path is written to
-standard output. Also creates the public version of the archive (same path plus ".pub" suffix) unless --no-public. See
-Secure Archives below for details.
+standard output. Also creates the public version of the archive (same path plus ".pub" suffix) unless --no-public. If
+there is no RAM-backed storage to work in, asks whether to use the disk, and fails if not. See Secure Archives below
+for details.
 
 
 *usage*
@@ -45,7 +46,7 @@ Secure Archives below for details.
 | `-r, --recipient RECIPIENT` | Encrypt to the specified RECIPIENT. See the recipient() function in 'valt/keys'. |
 | `-R, --recipient-file PATH` | Encrypt to one or more recipients. PATH can be a valt key or contain a list of recipients (see the newRecipientsFile() function in 'valt/keys'). Valt private key files require passphrase input for decryption. Can be repeated. |
 | `-f, --force` | Overwrite any existing output file (default: fail). |
-| `-n, --name NAME` | Specify the archive file name prefix (default: ${USER}). |
+| `-n, --name NAME` | The start of the archive's file name, before the timestamp (default: your user name). |
 | `-z, --zone ZONE` | The time zone for the timestamp in the name: 'local' (the system time zone), 'UTC', or a zone name such as 'America/Los_Angeles' (default: local). |
 | `-u, --user-text TEXT` | User text to include in readme. Can contain '\n'. |
 | `-o, --output-dir DIR` | Specify the archive destination directory path (default: ${PWD}). |
@@ -59,16 +60,17 @@ Secure Archives below for details.
 *example*
 
 ```bash
-newSecureArchive project/ -R bob.pub                                  # archive project/ dir to ${USER}.valt in ${PWD}
-newSecureArchive project/ -R bob.pub -n backup -t -o ~/backups        # timestamped name, written to ~/backups
-newSecureArchive -C ~/dev/ projectX foo.txt -R bob.pub                # -C sets source root ~/dev/ and adds subsequent inputs
-newSecureArchive -C ~/dev/ projectX -C ~/docs/ notes.txt -R bob.pub   # each -C sets a new source root for subsequent inputs
+newSecureArchive project/ -i my.key -R bob.pub                          # USER-TIMESTAMP.valt in ${PWD}
+newSecureArchive project/ -i my.key -R bob.pub -n backup -o ~/backups   # backup-TIMESTAMP.valt in ~/backups
+newSecureArchive -C ~/dev projectX foo.txt -i my.key -R bob.pub         # both inputs are in ~/dev
+newSecureArchive -C ~/dev projectX -C ~/docs notes.txt -i my.key -R bob.pub   # each -C applies to the inputs after it
 ```
 
 ### verifySecureArchive()
 
 Verify the signatures of a secure archive. Checks both the outer encrypted archive signature
-and the inner payload signature (requires decryption with the private key), and the manifest's, if any.
+and the inner payload signature (requires decryption with the private key), and the manifest's, if any. If there is
+no RAM-backed storage to decrypt it in, asks whether to use the disk, and fails if not.
 
 
 *usage*
@@ -88,7 +90,9 @@ and the inner payload signature (requires decryption with the private key), and 
 
 Verify and extract the contents of a secure archive into a directory.
 Checks both the outer and inner signatures before decrypting and extracting the payload. Files get the permissions
-they were archived with; directories that already exist keep theirs. If anything to be extracted already exists, fails before extracting, unless --force.
+they were archived with; directories that already exist keep theirs. If anything to be extracted already exists, fails
+before extracting, unless --force. If there is no RAM-backed storage to decrypt it in, asks whether to use the disk,
+and fails if not.
 
 
 *usage*

@@ -14,8 +14,10 @@ Password and passphrase generation, secure input and strength estimates.
 
 | | |
 |---|---|
-| [**generatePassword**](#generatepassword) | Generates a random password of random length within a given range. |
+| [**generatePassword**](#generatepassword) | Generates a random password of letters, digits and symbols, with at least one lowercase letter, capital, digit and symbol. |
 | [**generatePassphrase**](#generatepassphrase) | Generates a random passphrase using the Orchard Street Long word list (17,576 words) via phraze. |
+| [**choosePassphrase**](#choosepassphrase) | Shows random passphrases on the terminal for the user to choose one of and record, then asks whether they have. |
+| [**showNewPassword**](#shownewpassword) | Shows a random password on the terminal for the user to record, then asks whether they have. |
 | [**readConfirmedPassword**](#readconfirmedpassword) | Interactively prompts for a password twice and stores the confirmed result in resultVarRef. |
 | [**readPassword**](#readpassword) | Interactively prompts for a password, storing the result in resultVarRef. |
 | [**passwordStrength**](#passwordstrength) | Evaluates password strength and breach status, populating a formatted report array. |
@@ -23,7 +25,8 @@ Password and passphrase generation, secure input and strength estimates.
 
 ### generatePassword()
 
-Generates a random password of random length within a given range.
+Generates a random password of letters, digits and symbols, with at least one lowercase letter, capital, digit and
+symbol. Fails if it is too short for that.
 
 
 *args*
@@ -31,8 +34,8 @@ Generates a random password of random length within a given range.
 | | |
 |---|---|
 | `resultVarName` *(stringRef)* | Name of the variable to receive the password. |
-| `[minLength]` *(int)* | Minimum password length (default: 24). |
-| `[maxLength]` *(int)* | Maximum password length (default: 32). |
+| `[length]` *(int)* | Password length (default: 20). |
+| `[symbols]` *(string)* | The symbols that may be used, '' for none (default: '!@#$%^&*'). |
 {: .args-table}
 
 ### generatePassphrase()
@@ -47,6 +50,59 @@ Generates a random passphrase using the Orchard Street Long word list (17,576 wo
 | `resultVarName` *(stringRef)* | Name of the variable to receive the passphrase. |
 | `[wordCount]` *(int)* | Number of words in the passphrase (default: 5). |
 | `[separator]` *(string)* | String placed between words, '' for none (default: ' '). |
+{: .args-table}
+
+### choosePassphrase()
+
+Shows random passphrases on the terminal for the user to choose one of and record, then asks whether they have. The
+list is on the terminal's alternate screen, so that it never goes into the scrollback, and is gone once answered.
+As many as fit are shown, up to 32, in columns. "Show me different ones" and "Cancel" are added to the choices.
+Fails unless interactive, or if the window is too small: nothing else keeps the list out of the scrollback.
+
+
+*args*
+
+| | |
+|---|---|
+| `choicesVar` *(arrayRef)* | Name of the array var containing the answers that mean one was recorded. |
+| `resultVar` *(stringRef)* | Name of the variable to receive the index of the answer given. |
+| `[afterwards]` *(string)* | What happens once the list is cleared, to end "This list is then cleared," (default: ''). |
+| `[reason]` *(string)* | Text to show first, e.g. why one that was entered was rejected (default: ''). |
+| `[wordCount]` *(int)* | Number of words in each passphrase (default: 5). |
+| `[separator]` *(string)* | String placed between words, '' for none (default: ' '). |
+{: .args-table}
+
+*returns*
+
+| | |
+|---|---|
+| `0` | the user recorded one |
+| `124` | no answer in 5 minutes (time to record one) |
+| `130` | cancelled |
+{: .args-table}
+
+### showNewPassword()
+
+Shows a random password on the terminal for the user to record, then asks whether they have. Like the list shown by
+choosePassphrase, it is on the terminal's alternate screen, so that it never goes into the scrollback, and is gone
+once answered. Fails unless interactive, or if the window is too small.
+
+
+*args*
+
+| | |
+|---|---|
+| `[length]` *(int)* | Password length (default: 20). |
+| `[symbols]` *(string)* | The symbols that may be used, '' for none (default: '!@#$%^&*'). |
+{: .args-table}
+
+*returns*
+
+| | |
+|---|---|
+| `0` | the user recorded it |
+| `124` | no answer in 5 minutes (time to record it) |
+| `130` | cancelled |
 {: .args-table}
 
 ### readConfirmedPassword()
@@ -113,7 +169,7 @@ later elements give more detail.
 | `passVar` *(stringRef)* | Name of the variable holding the password to check. |
 | `useCase` *(string)* | 'account' (online/offline attacks against a service whose password hashing you don't control) or 'file' (offline attacks against an Age-encrypted file or private key, at Age's default scrypt work factor). |
 | `threatLevel` *(string)* | Guessing power to judge the strength verdict against: 'casual', 'motivated', 'professional', or 'nation-state' (default: 'professional'). |
-| `scoreRef` *(intRef)* | Name of the variable to receive the 0-4 strength score. |
+| `scoreRef` *(intRef)* | Name of the variable to receive the 1-4 strength score. |
 | `resultArrayRef` *(arrayRef)* | Name of the array variable to populate with the formatted strength report. |
 {: .args-table}
 
@@ -125,3 +181,8 @@ later elements give more detail.
 | `1` | Password is unsafe: present in a known breach, or strength score is below 3. |
 | `2` | Password is strong enough but breach status could not be checked (e.g. offline). |
 {: .args-table}
+
+*notes*
+
+
+Fails if the strength could not be checked, i.e. mrld failed or its report is not as expected.

@@ -43,8 +43,8 @@ The bitwarden source's Settings hook: the server, e.g. https://vault.bitwarden.c
 ### sourceBitwardenOpen()
 
 The bitwarden source's Open hook: logs in to and unlocks the vault; on restore, on the server the backup came from,
-and checks that the vault is empty. Then says which vault it will export, or restore into: by its account's email
-address, if known (see vaultEmail).
+and checks that the vault is empty. If someone else made the backup, asks before logging in to a server that it names.
+Then says which vault it will export, or restore into: by its account's email address, if known (see vaultEmail).
 
 
 *args*

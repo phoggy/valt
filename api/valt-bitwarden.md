@@ -29,7 +29,7 @@ Bitwarden vaults, with the Bitwarden CLI: logging in, exporting with attachments
 | [**warnIfPartlyRestored**](#warnifpartlyrestored) | If restoreVault began importing, but did not finish, warn that the vault holds only part of the backup, and say how to empty it, since a vault must be empty to restore to. |
 | [**restoreVault**](#restorevault) | Restore an exported vault (see exportVault) into the unlocked, empty vault. |
 | [**restoredVaultItemFolder**](#restoredvaultitemfolder) | Outputs where an item named NAME is in the vault last restored (see restoreVault). |
-| [**restoreNoteName**](#restorenotename) | Outputs the name of the note restoreVault adds to the vault. |
+| [**restoreNoteName**](#restorenotename) | Outputs the name of the note that restoreVault added to the vault, which has the date and time of the restore, e.g. '🔥 Restored Vault 2026-12-30 11:52'. |
 | [**vaultEmail**](#vaultemail) | Outputs the email address of the account whose vault openVault (or useParentVaultSession) opened, or nothing if that is not known. |
 {: .list-table}
 
@@ -119,7 +119,8 @@ Uses the items vaultExportSizeMb listed, if it was called since the last export,
 Download the attachments of vault items into a directory, as DIR/ITEM_ID/FILE_NAME: the layout that restore
 expects, with the original file names. Only items that 'bw export' includes are downloaded: those not in an
 organization or in the trash. Tries each up to 3 times, and fails if it still cannot be downloaded. A second
-attachment with the same name in an item gets a _2 (_3, ...) suffix before its extension. The vault must be unlocked. Given exportVault's -p, shows how many it has downloaded.
+attachment with the same name in an item gets a _2 (_3, ...) suffix before its extension. The vault must be unlocked.
+Given exportVault's -p, shows how many it has downloaded.
 
 
 *args*
@@ -203,7 +204,8 @@ name. Shows no secret: only names.
 
 ### restoreNoteName()
 
-Outputs the name of the note restoreVault adds to the vault.
+Outputs the name of the note that restoreVault added to the vault, which has the date and time of the restore, e.g.
+'🔥 Restored Vault 2026-12-30 11:52'. Outputs nothing if it has not added one.
 
 ### vaultEmail()
 
