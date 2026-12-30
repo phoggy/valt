@@ -57,17 +57,19 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    a failsafe, for anyone who has to open a backup and can't install valt, or would rather not. Trying it shows that your
    data never depends on valt: standard tools are enough.
 
-   This step uses `age` and `minisign` directly. If you installed valt with Homebrew, you have them. With Nix, valt keeps
-   its own copies to itself, so first run this, which makes them available in this window:
+   This step uses `age` and `minisign` directly. Whether you have them depends on how you installed valt:
 
-   ```bash
-   tools="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths github:phoggy/valt/release#tools)"
-   export PATH="${tools}/bin:${PATH}"
-   ```
+   - **With Homebrew:** you have them. There is nothing to do.
+   - **With Nix:** valt keeps its own copies to itself. Run this to make them available in this window:
 
-   If you installed them another way, check that `age --version` says 1.3 or later, and `minisign -v` 2.0 or later. Ubuntu
-   24.04's packages are too old, but both projects have Linux downloads: [age](https://github.com/FiloSottile/age/releases) and
-   [minisign](https://github.com/jedisct1/minisign/releases).
+     ```bash
+     tools="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths github:phoggy/valt/release#tools)"
+     export PATH="${tools}/bin:${PATH}"
+     ```
+
+   - **Another way:** check that `age --version` says 1.3 or later, and `minisign -v` 2.0 or later. Ubuntu 24.04's packages
+     are too old, but both projects have Linux downloads: [age](https://github.com/FiloSottile/age/releases) and
+     [minisign](https://github.com/jedisct1/minisign/releases).
 
    Every backup contains a README that explains how to open it without valt. To see it, unpack the backup's outer layer into
    a new directory:
