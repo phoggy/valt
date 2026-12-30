@@ -380,7 +380,7 @@ lassign $argv dir phrase
 cd $dir
 set env(PATH) "$dir/bin:$env(PATH)"
 foreach name {_promptInput _promptResult result_ resultRef_ phraze plain_ password_ anyName} { set env($name) "" }
-spawn -noecho env -u rayvnTest_NonInteractive rayvnTest_ValtKeyPassphrase= bash -c "stty rows 40 cols 120; valt decrypt plain.age -i typed.key -o - > out"
+spawn -noecho env -u rayvnTest_NonInteractive rayvnTest_ValtKeyPassphrase= TERM=xterm-256color bash -c "stty rows 40 cols 120; valt decrypt plain.age -i typed.key -o - > out"
 expect {
     -ex "\033\[6n" { send "\033\[10;1R"; sleep 0.5; send "$phrase\r"; exp_continue }
     eof

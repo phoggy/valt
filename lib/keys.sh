@@ -957,9 +957,11 @@ _newSigningKeyPair() {
     local publicFile="${dir_}/signing.pub"
 
     # The private key goes to a pipe, so that it is never in a file. (-f, as minisign takes the pipe for an existing one.)
+    # The last line is minisign's status, not from 'wait $!', since bash can, rarely, no longer know the process.
 
-    mapfile -t privateRef_ < <( minisign -G -f -W -p "${publicFile}" -s /dev/fd/3 3>&1 > /dev/null )
-    wait $! || fail "minisign could not make a key"
+    mapfile -t privateRef_ < <( minisign -G -f -W -p "${publicFile}" -s /dev/fd/3 3>&1 > /dev/null; echo $? )
+    (( ${#privateRef_[@]} )) && [[ ${privateRef_[-1]} == 0 ]] || fail "minisign could not make a key"
+    unset 'privateRef_[-1]'
     (( ${#privateRef_[@]} == 2 )) || fail "minisign did not make a key as expected"
     [[ ${ minisignAlgorithm "${publicFile}"; } == 'slh-dsa' ]] || fail "minisign did not make an SLH-DSA key"
     mapfile -t publicRef_ < "${publicFile}" || fail

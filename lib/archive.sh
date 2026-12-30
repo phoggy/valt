@@ -1100,8 +1100,13 @@ _isEmptyDir() {
 _placeExtracted() {
     local from="$1" to="$2" source target status=0
     local -a sources=()
-    mapfile -d '' -t sources < <(find "${from}" -mindepth 1 -maxdepth 1 -print0)
-    wait $! || return 1 # find's status: do not take a directory that cannot be listed for an empty one
+
+    # Last is find's status: do not take a directory that cannot be listed for an empty one. Not from 'wait $!', since bash
+    # can, rarely, no longer know the process
+
+    mapfile -d '' -t sources < <(find "${from}" -mindepth 1 -maxdepth 1 -print0; printf '%s\0' $?)
+    (( ${#sources[@]} )) && [[ ${sources[-1]} == 0 ]] || return 1
+    unset 'sources[-1]'
 
     # First what goes into directories that exist, as they may be writable, or on another volume, where this one is not
 
