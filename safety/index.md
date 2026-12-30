@@ -140,7 +140,7 @@ which changes. valt runs on rayvn, so get both:
 
 ```bash
 git clone --branch v0.11.0 https://github.com/phoggy/valt
-git clone --branch v0.13.0 https://github.com/phoggy/rayvn
+git clone --branch v0.13.1 https://github.com/phoggy/rayvn
 ```
 
 Open the directory that holds both in the tool, and give it this:
