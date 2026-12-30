@@ -710,7 +710,7 @@ testExtractMovesProtectedEntries() {
     assertEqual 'in documents' "${ cat "${destDir}/Documents/file"; }"
     assertMode 555 "${destDir}/readonly"
     assertEqual 3 "${ ls -A "${destDir}" | wc -l | tr -d ' '; }" "no hidden directory may be left"
-    if (( onMacOS )); then
+    if (( onMacOS && _bsdTar )); then # GNU tar (e.g. in Nix) keeps neither in an archive
         assertContains 'deny delete' "${ /bin/ls -lde "${destDir}/Documents"; }" "its access control list must be kept"
         assertContains 'uchg' "${ /bin/ls -lO "${destDir}/locked"; }" "its lock must be kept"
         assertEqual 'locked' "${ cat "${destDir}/locked"; }"
