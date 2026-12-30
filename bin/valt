@@ -1668,7 +1668,7 @@ runSetup() {
     keysCmd
     echo
     if [[ ${mode} == setup ]]; then
-        show bold "You're set up." "Try" bold blue "valt encrypt FILE" "or" bold blue "valt backup" glue "."
+        show bold "You're set up." "To encrypt a file, run" bold blue "valt encrypt FILE" glue "; to make a backup," bold blue "valt backup" glue "."
     else
         show bold "You're set up." "Now run:" bold blue "${ _setupRunAgain "${mode}"; }"
     fi
