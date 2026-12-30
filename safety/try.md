@@ -15,7 +15,7 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    and a password you use nowhere else. Add a few made-up logins and a note. (Attachments need a paid plan.)
 
    If you already use Bitwarden or another password manager, save this account's email address and password in your own
-   vault: you will need them more than once, and can then copy and paste them. The passphrase from step 3 can go there too.
+   vault: you will need them more than once, and can then copy and paste them.
 
 2. **Open a new terminal window, and give it an empty home directory,** so that valt and `bw` don't use your own files and
    settings. Run everything below in that window, and nothing else:
@@ -32,8 +32,11 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    valt setup
    ```
 
-   It ends by saying how to encrypt a file or make a backup. Go on to step 4, which has the
-   exact command to use here.
+   If you saved the account in your password manager, add the passphrase to that entry, as the next steps ask for it. That is
+   a good place for a real key's passphrase too, but never the only one: if you were locked out of your password
+   manager, you would need the passphrase to open its backup.
+
+   Setup ends by saying how to encrypt a file or make a backup. Go on to step 4, which has the exact command to use here.
 
 4. **Back up the vault.** valt encrypts and signs the backup with the key from step 3, which is now your default key, and
    asks for its passphrase. `bw`, not valt, asks for the throwaway account's email address and password:
