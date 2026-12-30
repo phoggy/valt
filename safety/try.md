@@ -46,10 +46,11 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    both for a real key, but not for this one: ignore the warning, and choose **stop asking**.
 
 5. **Open the backup without valt.** You would normally never do this: valt does it all with one command, as in step 6. It is
-   the failsafe, for a day when valt is gone or no longer runs, and trying it shows that your data doesn't depend on valt.
+   a failsafe, for anyone who has to open a backup and can't install valt, or would rather not. Trying it shows that your
+   data never depends on valt: standard tools are enough.
 
-   This step uses `age` and `minisign` directly. If you installed valt with Homebrew, you have them. With Nix, valt keeps its own copies to itself, so first run this, which makes them available in this
-   window:
+   This step uses `age` and `minisign` directly. If you installed valt with Homebrew, you have them. With Nix, valt keeps
+   its own copies to itself, so first run this, which makes them available in this window:
 
    ```bash
    tools="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths github:phoggy/valt/release#tools)"
