@@ -29,6 +29,9 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    valt setup
    ```
 
+   It ends by saying how to encrypt a file or make a backup. Go on to step 4, which has the
+   exact command to use here.
+
 4. **Back up the vault.** valt encrypts and signs the backup with the key from step 3, which is now your default key, and
    asks for its passphrase. `bw`, not valt, asks for the throwaway account's email address and password:
 
