@@ -86,7 +86,7 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    Then look for your made-up logins in the vault's export:
 
    ```bash
-   cat sources/valt/bitwarden/vault.json
+   cat extracted/sources/valt/bitwarden/vault.json
    ```
 
    When you're done, go back to the home directory:
