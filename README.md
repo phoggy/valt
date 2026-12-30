@@ -421,6 +421,32 @@ echo 'experimental-features = nix-command flakes' >> ~/.config/nix/nix.conf
 To remove Nix later: after the Determinate installer, run `/nix/nix-installer uninstall`; after the Mac x86 one, see
 [Uninstalling Nix](https://nix.dev/manual/nix/latest/installation/uninstall).
 
+## Tab Completion
+
+In bash and zsh, the tab key can complete valt's commands and options. This needs a line or two in your shell's start-up
+files, so the first time you run valt in a terminal, it may offer to add them. It shows you the exact lines, changes
+nothing unless you say yes, and asks only once. They are marked "added by rayvn": that is the library valt is built with, which
+makes the offer. To undo it, delete those lines.
+
+There is no offer if you have the lines already, or if your shell has no start-up file yet. To add them yourself:
+
+- **zsh** (the default on macOS): in `~/.zshrc`
+
+  ```bash
+  autoload -Uz compinit && compinit
+  ```
+
+  If you installed valt with Nix, put this line before it:
+
+  ```bash
+  fpath=(~/.nix-profile/share/zsh/site-functions $fpath)
+  ```
+
+- **bash** 4.2 or later (macOS's own is older): set up [bash-completion](https://github.com/scop/bash-completion), as its
+  instructions say. Homebrew installs it with valt; with Nix, install it with your package manager.
+
+Then open a new terminal. To be asked again, delete `~/.config/rayvn/.completions-offered`.
+
 ## Going Back or Uninstalling
 
 To go back to an earlier version with Nix, see [Install with Nix](#install-with-nix); Homebrew has only the latest one.
@@ -434,7 +460,8 @@ key at once. Before you delete any of it, remember that whatever is encrypted to
 key, or its paper key, and its passphrase. Without valt, the paper key's instructions still work.
 
 Also left are rayvn's settings, in `~/.config/rayvn` and `~/.cache/rayvn`, and, if you backed up a Bitwarden vault, the
-Bitwarden CLI and its own settings.
+Bitwarden CLI and its own settings. If you let it add lines for [tab completion](#tab-completion), delete those from your
+shell's start-up files.
 
 ## Reporting a Problem
 
