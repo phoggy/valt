@@ -271,6 +271,27 @@ div.ap-wrapper div.ap-player {
   --term-color-background: #2b2b30;
 }
 
+// Copy buttons: always visible, not only when the mouse is over the code (touch screens have none), and to the left of it,
+// in a space of their own, so that long lines do not scroll under them.
+div.highlighter-rouge {
+  padding-left: 1.75rem;
+
+  > button {
+    opacity: 1;
+    left: 0;
+    right: auto;
+    padding: 0.8rem 0.25rem 0.5rem 0.75rem;
+
+    svg {
+      opacity: 0.7;
+    }
+
+    &:hover svg, &:focus svg {
+      opacity: 1;
+    }
+  }
+}
+
 // Fenced code block outer container and inner highlight
 div.highlighter-rouge,
 .highlight,

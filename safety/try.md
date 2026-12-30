@@ -9,18 +9,18 @@ permalink: /safety/try/
 # Try valt without risk
 
 This backs up a made-up Bitwarden vault, erases it and brings it back, without touching your own vault, keys or settings.
-You need valt, the Bitwarden CLI (`bw`), and a second email address. For step 5 you also need `age` and `minisign` 2.0 or
-later: Homebrew installs them with valt, Nix doesn't, and the ones in Ubuntu 24.04 are too old.
+You need valt, the Bitwarden CLI (`bw`), and a second email address.
 
 1. **Make a throwaway Bitwarden account** at [vault.bitwarden.com](https://vault.bitwarden.com) with the second address
    and a password you use nowhere else. Add a few made-up logins and a note. (Attachments need a paid plan.)
 
-2. **Use an empty home directory,** so that valt and `bw` don't use your own files and settings. Do everything below in
-   this one terminal:
+2. **Open a new terminal window, and give it an empty home directory,** so that valt and `bw` don't use your own files and
+   settings. Run everything below in that window, and nothing else:
 
    ```bash
-   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME BITWARDENCLI_APPDATA_DIR BW_SESSION
-   realHome="$HOME"; export HOME="$(mktemp -d)"; cd
+   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
+   unset BITWARDENCLI_APPDATA_DIR BW_SESSION
+   tryHome="$(mktemp -d)" && touch "$tryHome/.valt-try" && export HOME="$tryHome" && cd && clear
    ```
 
 3. **Make a throwaway key,** with a new passphrase. You can ignore the advice about a paper key:
@@ -35,16 +35,51 @@ later: Homebrew installs them with valt, Nix doesn't, and the ones in Ubuntu 24.
    valt backup bitwarden -o "$HOME"
    ```
 
-5. **Open the backup without valt.** Extract the outer file, and follow the "Extract Manually" steps in its README:
+   Bitwarden may also ask for a code ("New device verification required"), since the empty home directory makes `bw` look
+   like a new device. It emails the code to the throwaway account's address.
+
+   Afterwards, valt warns that the key has no paper key, and asks whether you have backed up the key file. You would want
+   both for a real key, but not for this one: ignore the warning, and choose **stop asking**.
+
+5. **Open the backup without valt.** This step uses `age` and `minisign` directly. If you installed valt with Homebrew, you
+   have them. With Nix, valt keeps its own copies to itself, so first run this, which makes them available in this
+   window:
 
    ```bash
-   mkdir look && tar xf backup-*.valt -C look && less look/README.txt
+   tools="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths github:phoggy/valt/release#tools)"
+   export PATH="$tools/bin:$PATH"
    ```
 
-   You should find your made-up logins in the export.
+   If you installed them another way, check that `age --version` says 1.3 or later, and `minisign -v` 2.0 or later. Ubuntu
+   24.04's packages are too old, but both projects have Linux downloads: [age](https://github.com/FiloSottile/age/releases) and
+   [minisign](https://github.com/jedisct1/minisign/releases).
 
-6. **Erase the vault, then restore it.** On the web site, delete everything in the throwaway vault, folders too, and empty its trash.
-   Then:
+   Every backup contains a README that explains how to open it without valt. To see it, unpack the backup's outer layer into
+   a new directory:
+
+   ```bash
+   mkdir look && cd look && tar xf ../backup-*.valt && cat README.txt
+   ```
+
+   Find "Extract Manually" in the README, and run the commands it lists, one at a time. Where a command has `<key>`, put
+   the path of your throwaway key instead: `~/.config/valt/NAME.key`, where NAME is your user name on this computer, or
+   the name you chose in step 3.
+
+   Then look for your made-up logins in the vault's export:
+
+   ```bash
+   cat sources/valt/bitwarden/vault.json
+   ```
+
+   When you're done, go back to the home directory:
+
+   ```bash
+   cd
+   ```
+
+6. **Erase the vault, then restore it.** On the web site, first check that you are logged in to the **throwaway** account:
+   this cannot be undone! Go to Settings → My account and, in the red "Danger zone" section, click **Purge vault**, then
+   enter the account's master password to confirm. Then:
 
    ```bash
    valt restore backup-*.valt
@@ -52,7 +87,19 @@ later: Homebrew installs them with valt, Nix doesn't, and the ones in Ubuntu 24.
 
    Look at the vault on the web site: everything should be back.
 
-7. **Clean up.** Close the terminal. The temporary home directory holds
-   only throwaway data. Delete the account in its settings on the web site.
+7. **Clean up.** Delete the temporary home directory, which holds the throwaway key, the backup and what you extracted:
+
+   ```bash
+   if [ -n "$tryHome" ] && [ -f "$tryHome/.valt-try" ]; then
+       cd / && rm -rf -- "$tryHome" && echo "Deleted $tryHome"
+   else
+       echo "Nothing deleted: it is already gone, or this is not the window from step 2"
+   fi
+   ```
+
+   It deletes only a directory that step 2 made, which it knows by the empty file `.valt-try` that step 2 puts there.
+
+   Then close that terminal window, since its home directory is gone, and delete the throwaway account in its settings on
+   the web site. To try again, start from step 1 with a new window.
 
 If something didn't work, or you had to guess, please [tell us](https://github.com/phoggy/valt/issues).

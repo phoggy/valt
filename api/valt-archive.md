@@ -23,6 +23,7 @@ See [Secure Archives](#secure-archives) below for details.
 | [**archiveRestorePathways**](#archiverestorepathways) | Set the named array to the ways an archive's manifest offers to restore it that are available here, in order of preference. |
 | [**runArchiveRestore**](#runarchiverestore) | Restore an archive the way its manifest says, by one of the ways archiveRestorePathways lists. |
 | [**showArchiveRestoreCommands**](#showarchiverestorecommands) | Output the commands to restore an archive the way its manifest says, one way per paragraph (with the program installed, with Nix, with Homebrew), whether or not each is available here. |
+| [**showArchiveRestoreCommand**](#showarchiverestorecommand) | Output the command, or commands, that runArchiveRestore runs for one way to restore an archive, one per line. |
 | [**showIncludedFiles**](#showincludedfiles) | Show the files an archive includes (see Included files), extracted to a directory. |
 {: .list-table}
 
@@ -177,6 +178,24 @@ the Homebrew commands tap and trust it first.
 | `[signerFile]` *(string)* | The public key file of whoever made the archive, if given, to pass on to valt (`--from`). |
 {: .args-table}
 
+### showArchiveRestoreCommand()
+
+Output the command, or commands, that runArchiveRestore runs for one way to restore an archive, one per line. What
+the manifest chose is quoted where a shell needs it, so that a command means the same if it is copied.
+
+
+*args*
+
+| | |
+|---|---|
+| `manifestFile` *(file)* | The archive's manifest. |
+| `pathway` *(string)* | 'installed', 'nix' or 'brew'. |
+| `archive` *(string)* | The archive's path or name, as shown in the commands. |
+| `keyFile` *(string)* | The private key file's path, or a placeholder such as '<private-key-file>'. |
+| `[indent]` *(int)* | Spaces to indent by (default: 0). |
+| `[signerFile]` *(string)* | The public key file of whoever made the archive, if given. |
+{: .args-table}
+
 ### showIncludedFiles()
 
 Show the files an archive includes (see Included files), extracted to a directory: a header, then the given
@@ -270,8 +289,10 @@ For example, from a program named notekeeper:
 Before extracting, `valt decrypt` says what the archive is and offers to restore it with the program, in whichever
 ways this computer can: the program if it is installed, Nix (running the pinned release without installing it), or
 Homebrew (installing it first). It extracts the files only if asked to (`--extract`), and warns when the manifest
-discourages it. Nothing in the archive is run: the manifest only names a published program. Like the rest of the
-archive, it is only accepted when signed by the key that decrypts it. The archive's README gives the same commands.
+discourages it. Like the rest of the archive, a manifest is only accepted when signed by the key that decrypts it, or
+the one given with `--from`. The manifest chooses the program and its arguments, so the command is always shown before it
+is run, and, for an archive someone else made, only run if the user then says yes. The archive's README gives the same
+commands. So that what is shown is what is run, the tool, args, nix and brew must be printable ASCII.
 
 ### Included files
 

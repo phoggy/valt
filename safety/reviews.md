@@ -1,78 +1,66 @@
 ---
 layout: default
-title: What the reviews found
+title: Reviews and known limits
 parent: Is valt safe?
 nav_order: 2
 permalink: /safety/reviews/
 ---
 
-# What the reviews found
+# Reviews and known limits
 
-In December 2026, before inviting people to try valt, I had Claude, an AI model from Anthropic, review valt and rayvn in
-detail, twice. Each review was made in four passes, each of a different part or question. A separate step then checked the
-findings against the code, most of them with a script that shows the problem.
+## How valt was reviewed
 
-**These are not independent audits.** Claude also helped to write the code. They are published so that you can see what was
-looked for, what was wrong, and what is still open.
+In December 2026, before inviting people to try valt, I had Claude, Anthropic's AI, review valt and rayvn several times,
+looking for ways that they could expose secrets, lose data or fail when you need to recover. Most of the reviews used Fable
+5.2, the model that Anthropic recommends for demanding reasoning, and the others Opus 5.6. Two of them, one with each
+model, started fresh, with only [the prompt that you can use yourself](/valt/safety/#ask-an-ai-to-review-it).
 
-| Review | Of | Findings | Fixed in |
-|---|---|---|---|
-| 22 December | The versions before valt 0.9.0 and rayvn 0.11.0 | 77 | valt 0.9.0 and 0.10.0, rayvn 0.11.0 to 0.12.0 |
-| 25 December | valt 0.10.0 and rayvn 0.12.0, with later changes | 44 | valt 0.11.0 and rayvn 0.13.0 |
+- **The two that started fresh found no malicious code,** and nothing that sends secrets where they shouldn't go.
+- **The reviews did find bugs, some of them serious.** For example, parts of a vault could reach the disk during a backup, and
+  someone else's archive could run a command that valt didn't show. All the serious ones are fixed, in valt 0.11.0 and
+  rayvn 0.13.0 or the releases before them.
+- **What they listed is either fixed, or checked and found not to be a problem, or below.** Some smaller points, in tools for
+  people who write programs with rayvn and in how a few errors read, are left for later releases.
 
-One finding of the first review was rejected, and parts of a few others. Not all of the second review's are fixed: see
-[Still open](#still-open). Fixes were tested on macOS and Linux, and reviewed again.
+Fable 5.2 also reviewed [mrld](https://github.com/phoggy/mrld), my program that rates each new passphrase. It found nothing
+malicious, but mrld accepted some passphrases that are easy to guess. That is fixed in mrld 0.1.18.
 
-## The most serious, all fixed
+**This is not an independent audit.** Claude also helped to write the code, and nobody independent has audited it yet. This is
+also a beta: keep the backups you have now while you try it.
 
-**Secrets that could reach the disk or other programs**
-- During a Bitwarden backup, parts of the unencrypted vault could be written to temporary files on disk, and pressing
-  ctrl-c could leave the exported vault behind.
-- On a Mac without memory-backed storage, the unencrypted signing key was written to disk while signing.
-- bash itself kept some captured secrets in temporary files on macOS.
-- If valt was killed while it decrypted a file, what it had decrypted stayed in a hidden directory. The next valt command now
-  removes it.
-- Part of a passphrase's SHA-1 hash, and the key info for a paper key, were visible to other programs for a moment, in a
-  command's arguments.
-
-**Lost data, or backups that weren't complete**
-- A Bitwarden backup with missing attachments was reported as made.
-- A newer 2FAS export could be deleted as if it were an older one.
-- Extracting an archive could overwrite files that were already there, or leave files cut short if the disk filled up.
-- `valt archive create` reported success if you declined, with no archive made.
-
-**Recovery that would have failed**
-- The command printed on paper keys for comparing the checksum never gave the printed one. **Paper keys made before valt
-  0.9.0 should be printed again.**
-- Restoring with the Nix recovery command told heirs to run a program they did not have.
-- A photo of the QR code that could not be read gave an empty key file, with no error.
-
-**Checks that said too much**
-- `valt verify` could say that a signature verified when it had not been checked.
-- An error from the breach service was taken as "not found in any breach".
-- A signed file was checked and then opened again to decrypt it, so someone who could write to its directory might have
-  replaced it in between.
-
-**rayvn**
-- A settings file could run commands.
-- Anyone who could connect to your computer could have interfered with the sign-in of a rayvn program that uses OAuth.
-  valt doesn't.
-
-## Still open
+## Known limits
 
 None of these is known to expose a secret or lose data in ordinary use.
 
-- To decrypt exactly what it checked, valt makes a temporary copy of a signed file. If there is no space for one, it warns,
-  and opens the file again instead.
-- With no network, a Bitwarden backup shows errors from `bw` that are hard to read.
-- With no terminal and no key, `valt encrypt` gives the right message, then a second, wrong one.
-- With Nix on macOS, the `rayvn-tmp` command is not on the PATH.
-- If several containers or computers share the same temporary storage, a rayvn program in one can remove the temporary
-  files of a program still running in another.
-- Several smaller problems in rayvn's tools for people who write programs with it: tests, lint fixes, new projects.
+**Files and archives**
+- A single `.age` file with no signature is decrypted with only a warning, unless you use `--from`. That is on purpose, as
+  `age` files from elsewhere have none.
+- valt does not notice if someone replaces your newest backup with an older one of yours, or renames a file that you signed.
+- The README outside an archive can't be encrypted, and isn't signed. Someone who can change the archive could change its
+  instructions, so give people who may need them a copy of their own.
+
+**Temporary storage**
+- If valt can't keep the unencrypted vault in memory during a backup, or what is in an archive while it opens or checks it,
+  it asks before using the disk. If you agree, and the computer then loses power, that stays on the disk until the next valt
+  command removes it.
+- valt checks a file's signature and then decrypts it, both from a temporary copy, so that nobody can swap the file in
+  between. If there is no space for a copy, it warns you and uses the file itself, so someone who can write to that file could
+  swap it in that short time.
+- If you have set up containers to share a temporary directory (e.g. Docker with `-v /tmp:/tmp`), or your computers use one on
+  a network drive, don't run valt in two of them at once. Each can't see that the other is running, so it may remove the
+  other's temporary files as leftovers, and that command could then fail.
+
+**Other programs**
+- Programs that valt runs during a Bitwarden backup could read its session key.
+- Some ways to restore download a program from GitHub or Homebrew and run it, so you are trusting those accounts, mine
+  included.
+- valt itself backs up Bitwarden and 2FAS. Other projects built with rayvn can add more sources, such as another password
+  manager. If you install one, its code runs inside valt, where it could read your key's passphrase and whatever is being
+  backed up, so install only those that you trust as much as valt. `valt sources` lists the sources you have.
+- Someone who controls your shell's environment, or your computer, can change what valt does.
 
 ## What was not covered
 
-- age, minisign, `bw` and the other programs that valt runs.
+- age, minisign, `bw` and the other programs that valt runs, except mrld.
 - Windows, where valt runs only in WSL (Windows' own Linux environment).
 - Anything an independent expert would have thought of and Claude did not.

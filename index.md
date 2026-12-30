@@ -38,6 +38,9 @@ That goal shapes the design:
   from *sources* such as your Bitwarden vault, attachments included, and your authenticator app's tokens (see
   [Backups](#backups)).
 
+**valt handles your most valuable secrets, so be wary of it.** [Is valt safe?](/valt/safety/) says what it can see, what it
+does with that, how to try it with nothing at stake, and how to check it yourself.
+
 ## First Look
 
 ```bash
@@ -69,9 +72,6 @@ valt backup bitwarden 2fas         # backs up a Bitwarden vault and 2FAS tokens 
 
 See the [CLI reference](/valt/cli/) for every command and option.
 
-**valt handles your most valuable secrets, so be wary of it.** [Is valt safe?](/valt/safety/) says what it can see, what it
-does with that, how to try it with nothing at stake, and how to check it yourself.
-
 ## Install
 
 With [Homebrew](https://brew.sh):
@@ -92,16 +92,14 @@ nix profile add github:phoggy/valt/release
 
 See the [README](https://github.com/phoggy/valt#installation) for installing Nix, upgrading and other options.
 
-## Checking a Release
+## Tab Completion
 
-The tag of every release after 0.10.0 is signed. The fingerprint of the key is:
+The first time you run valt in a terminal, it may offer to add a line or two to your shell's start-up files (`~/.zshrc`,
+or `~/.bashrc` and `~/.bash_profile`), so that the tab key completes its commands and options. It shows you the exact lines,
+changes nothing unless you say yes, and asks only once. They are marked "added by rayvn", the library valt is built with. To undo
+it, delete them.
 
-```
-SHA256:ErAkumj15oZ7Fca6uchd7OIM7HN1SWI7o+wO7eCyxQA
-```
-
-See [SECURITY.md](https://github.com/phoggy/valt/blob/main/SECURITY.md#checking-who-made-a-release) for how to check a
-release with it.
+See the [README](https://github.com/phoggy/valt#tab-completion) for adding them yourself.
 
 ## Backups
 
