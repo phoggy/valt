@@ -16,9 +16,15 @@ looking for ways that they could expose secrets, lose data or fail when you need
 model, started fresh, with only [the prompt that you can use yourself](/valt/safety/#ask-an-ai-to-review-it).
 
 - **The two that started fresh found no malicious code,** and nothing that sends secrets where they shouldn't go.
-- **The reviews did find bugs, some of them serious.** For example, parts of a vault could reach the disk during a backup, and
-  someone else's archive could run a command that valt didn't show. All the serious ones are fixed, in valt 0.11.0 and
-  rayvn 0.13.0 or the releases before them.
+- **The reviews did find bugs, some of them serious.** All the serious ones are fixed, in valt 0.11.0 and rayvn 0.13.0 or
+  the releases before them. Two examples:
+  - **A copy of the vault could be left on the disk.** During a backup or restore, valt kept the unencrypted vault in memory,
+    but bash, the language valt is written in, was itself writing the entries, passwords included, to a temporary file. It
+    deleted the file at once, but deleted data can sometimes be recovered, unless the disk is encrypted. This happened every
+    time on a Mac, and with larger vaults on Linux. valt 0.9.0 fixed it, by no longer using the parts of bash that do this with
+    the vault, and a test checks that.
+  - **Someone else's archive could run a command that valt didn't show.** An archive can say which program restores it. valt
+    0.11.0 always shows the exact command first, and runs it for someone else's archive only if you say yes.
 - **What they listed is either fixed, or checked and found not to be a problem, or below.** Some smaller points, in tools for
   people who write programs with rayvn and in how a few errors read, are left for later releases.
 
