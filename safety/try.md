@@ -45,8 +45,10 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    Afterwards, valt warns that the key has no paper key, and asks whether you have backed up the key file. You would want
    both for a real key, but not for this one: ignore the warning, and choose **stop asking**.
 
-5. **Open the backup without valt.** This step uses `age` and `minisign` directly. If you installed valt with Homebrew, you
-   have them. With Nix, valt keeps its own copies to itself, so first run this, which makes them available in this
+5. **Open the backup without valt.** You would normally never do this: valt does it all with one command, as in step 6. It is
+   the failsafe, for a day when valt is gone or no longer runs, and trying it shows that your data doesn't depend on valt.
+
+   This step uses `age` and `minisign` directly. If you installed valt with Homebrew, you have them. With Nix, valt keeps its own copies to itself, so first run this, which makes them available in this
    window:
 
    ```bash
