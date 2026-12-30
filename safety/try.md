@@ -71,11 +71,12 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
      are too old, but both projects have Linux downloads: [age](https://github.com/FiloSottile/age/releases) and
      [minisign](https://github.com/jedisct1/minisign/releases).
 
-   Every backup contains a README that explains how to open it without valt. To see it, unpack the backup's outer layer into
-   a new directory:
+   Every backup contains a README that explains how to open it without valt. To see it, unpack the backup's outer layer (of
+   the newest one, if you made several) into a new directory:
 
    ```bash
-   mkdir look && cd look && tar xf ../backup-*.valt && cat README.txt
+   cd && mkdir -p look && cd look
+   tar xf "$(printf '%s\n' ../backup-*.valt | tail -1)" && cat README.txt
    ```
 
    Find "Extract Manually" in the README, and run the commands it lists, one at a time. Where a command has `<key>`, put
@@ -99,7 +100,7 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    enter the account's master password to confirm. Then:
 
    ```bash
-   valt restore backup-*.valt
+   cd && valt restore "$(printf '%s\n' backup-*.valt | tail -1)"
    ```
 
    Look at the vault on the web site: everything should be back.
