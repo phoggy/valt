@@ -143,7 +143,8 @@ snapshotCollect() {
 }
 
 # ◇ A snapshot source's Restore hook (see Snapshot sources): saves its export, still encrypted, with its signature,
-#   into the restore's directory for the source, after checking the signature.
+#   into the restore's directory for the source, after checking that whoever made the backup signed it (see
+#   sourceSignerFile in valt/source).
 #
 # · ARGS
 #

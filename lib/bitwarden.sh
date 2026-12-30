@@ -231,7 +231,8 @@ exportVault() {
 # ◇ Download the attachments of vault items into a directory, as DIR/ITEM_ID/FILE_NAME: the layout that restore
 #   expects, with the original file names. Only items that 'bw export' includes are downloaded: those not in an
 #   organization or in the trash. Tries each up to 3 times, and fails if it still cannot be downloaded. A second
-#   attachment with the same name in an item gets a _2 (_3, ...) suffix before its extension. The vault must be unlocked. Given exportVault's -p, shows how many it has downloaded.
+#   attachment with the same name in an item gets a _2 (_3, ...) suffix before its extension. The vault must be unlocked.
+#   Given exportVault's -p, shows how many it has downloaded.
 #
 # · ARGS
 #
