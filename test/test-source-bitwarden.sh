@@ -368,12 +368,13 @@ proc settle {} { # answers where the cursor is until it is no longer asked
 set command [lassign $argv answer]
 spawn -noecho {*}$command
 stty rows 40 cols 150 < $spawn_out(slave,name)
+# The cursor request is last, as it may have arrived with a question, and a match drops all that came before it
 expect {
-    -ex "\033\[6n" { send "\033\[10;1R"; exp_continue }
     "Log in to https://theirs.example.com?" {
         settle; if {$answer eq "yes"} { send "\033\[C"; sleep 0.5 }; send "\r"
         exp_continue
     }
+    -ex "\033\[6n" { send "\033\[10;1R"; exp_continue }
     eof
 }
 EOF

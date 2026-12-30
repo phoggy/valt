@@ -420,10 +420,11 @@ set keys [lassign $argv dir]
 set command [join [lrange $keys 1 end]]
 set env(PATH) "$dir/bin:$env(PATH)"
 spawn -noecho env -u rayvnTest_NonInteractive bash -c "stty rows 40 cols 150; $command"
+# The cursor request is last, as it may have arrived with a question, and a match drops all that came before it
 expect {
-    -ex "\033\[6n" { send "\033\[10;1R"; exp_continue }
     "What next?" { settle; send "\r"; exp_continue }
     "Run it?" { settle; if {[lindex $keys 0] eq "yes"} { send "\033\[C"; sleep 0.5 }; send "\r"; exp_continue }
+    -ex "\033\[6n" { send "\033\[10;1R"; exp_continue }
     eof
 }
 EOF
