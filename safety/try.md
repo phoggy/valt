@@ -14,6 +14,9 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
 1. **Make a throwaway Bitwarden account** at [vault.bitwarden.com](https://vault.bitwarden.com) with the second address
    and a password you use nowhere else. Add a few made-up logins and a note. (Attachments need a paid plan.)
 
+   If you already use Bitwarden or another password manager, save this account's email address and password in your own
+   vault: you will need them more than once, and can then copy and paste them. The passphrase from step 3 can go there too.
+
 2. **Open a new terminal window, and give it an empty home directory,** so that valt and `bw` don't use your own files and
    settings. Run everything below in that window, and nothing else:
 
@@ -110,6 +113,6 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    It deletes only a directory that step 2 made, which it knows by the empty file `.valt-try` that step 2 puts there.
 
    Then close that terminal window, since its home directory is gone, and delete the throwaway account in its settings on
-   the web site. To try again, start from step 1 with a new window.
+   the web site, and its entry in your own vault if you made one. To try again, start from step 1 with a new window.
 
 If something didn't work, or you had to guess, please [tell us](https://github.com/phoggy/valt/issues).
