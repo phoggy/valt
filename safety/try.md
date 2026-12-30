@@ -20,7 +20,7 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    ```bash
    unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
    unset BITWARDENCLI_APPDATA_DIR BW_SESSION
-   tryHome="$(mktemp -d)" && touch "$tryHome/.valt-try" && export HOME="$tryHome" && cd && clear
+   tryHome="$(mktemp -d)" && touch "${tryHome}/.valt-try" && export HOME="${tryHome}" && cd && clear
    ```
 
 3. **Make a throwaway key,** with a new passphrase. You can ignore the advice about a paper key:
@@ -32,8 +32,11 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
 4. **Back up the vault.** `bw`, not valt, asks for the throwaway account's email address and password:
 
    ```bash
-   valt backup bitwarden -o "$HOME"
+   valt backup bitwarden -o "${HOME}"
    ```
+
+   `-o "${HOME}"` puts the backup in the empty home directory, where the next steps look for it. Without it, valt would ask
+   where to keep your backups.
 
    Bitwarden may also ask for a code ("New device verification required"), since the empty home directory makes `bw` look
    like a new device. It emails the code to the throwaway account's address.
@@ -47,7 +50,7 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
 
    ```bash
    tools="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths github:phoggy/valt/release#tools)"
-   export PATH="$tools/bin:$PATH"
+   export PATH="${tools}/bin:${PATH}"
    ```
 
    If you installed them another way, check that `age --version` says 1.3 or later, and `minisign -v` 2.0 or later. Ubuntu
@@ -90,8 +93,8 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
 7. **Clean up.** Delete the temporary home directory, which holds the throwaway key, the backup and what you extracted:
 
    ```bash
-   if [ -n "$tryHome" ] && [ -f "$tryHome/.valt-try" ]; then
-       cd / && rm -rf -- "$tryHome" && echo "Deleted $tryHome"
+   if [[ -n "${tryHome}" && -f "${tryHome}/.valt-try" ]]; then
+       cd / && rm -rf -- "${tryHome}" && echo "Deleted ${tryHome}"
    else
        echo "Nothing deleted: it is already gone, or this is not the window from step 2"
    fi
