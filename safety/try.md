@@ -32,9 +32,8 @@ You need valt, the Bitwarden CLI (`bw`), and a second email address.
    valt setup
    ```
 
-   If you saved the account in your password manager, add the passphrase to that entry, as the next steps ask for it. That is
-   a good place for a real key's passphrase too, but never the only one: if you were locked out of your password
-   manager, you would need the passphrase to open its backup.
+   Save the passphrase with the account's password. A password manager is a good place for a real key's passphrase too, but
+   never the only one: if you were locked out of it, you would need the passphrase to open its backup.
 
    Setup ends by saying how to encrypt a file or make a backup. Go on to step 4, which has the exact command to use here.
 
