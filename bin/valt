@@ -1592,7 +1592,6 @@ setupCmd() {
         return 0
     fi
     require 'valt/guide'
-    echo
     showHeader "Welcome back"
     show "Your default key is" path "${ tildePath "${keyFile}"; }" glue "."
     offerGuide
@@ -1635,7 +1634,6 @@ runSetup() {
     local mode="$1"
     require 'valt/guide' 'rayvn/prompt' 'valt/paper-keys' # paper-keys for valtConfigDir, the key's directory
     declare -g _setupRunning=1
-    echo
     if valtGuideSeen; then
         showHeader "Welcome back"
         show "Let's create your key pair, starting with its passphrase."
