@@ -142,9 +142,8 @@ testEncryptNoSelf() {
 
 testEncryptRejectsMixedRecipients() {
     local file; newPlainFile file
-    local dir; dir="${ makeTempDir; }"
-    age-keygen -o "${dir}/classic.txt" 2> /dev/null || fail
-    local classic; classic="${ age-keygen -y "${dir}/classic.txt"; }"
+    # Not made here, as age-keygen 1.4 makes post-quantum keys
+    local classic='age1f2tdfaek6r4c0sgyvlg72ymrjsn2eq37uh4g2d24cv5gx44ujy6s07tprn'
     local output; output="${ valt encrypt -i "${keyFile}" -r "${classic}" "${file}" 2>&1; }"
     assertNotEqual 0 $? "mixing post-quantum and classic recipients must fail"
     assertContains "Cannot encrypt to both post-quantum keys" "${output}"
